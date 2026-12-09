@@ -72,6 +72,13 @@ under, before any solver code exists.
 **Design.** [§3](design.md#3-position-in-the-zu-family),
 [§12](design.md#12-build-portability-and-cran).
 
+**Tuned (2026-12-09).** The first quick run's `clang23` leg took 5m45s,
+4m50s of it building every Suggests from source on R-devel (the Rcpp,
+RcppEigen, lme4 chain about 2.5 minutes). `tools/ci-binaries.R`, the
+R-CMD-check caller's `pre-install`, installs them as cran.r-universe.dev
+binaries on the R-devel Linux legs instead. The full profile and the
+`quick-containers` list are untouched.
+
 ## Stage 1 — Vendor PRIMA
 
 **Issue.** [#3](https://github.com/pedrobtz/zuprima/issues/3), sub-issue of

@@ -122,6 +122,9 @@ workflow on `r-lib/actions`. No workflow of its own yet.
 
 - `R-CMD-check.yaml`: `profile: auto`; the default runner legs plus Windows
   on R-devel (full profile only). Weekly full run Saturday 14:38 UTC.
+  `pre-install: Rscript tools/ci-binaries.R` takes the Suggests as
+  cran.r-universe.dev binaries on the R-devel Linux legs, which keeps the
+  quick `clang23` leg under five minutes.
 - `coverage.yaml`: `native: true`, running `tools/ci-run-tests.R` with
   `ZUPRIMA_HEAVY_TESTS=true`.
 - `assurance.yaml`: `ungated-jobs: fail`.
