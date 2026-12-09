@@ -1,17 +1,19 @@
 # ctest: PRIMA as zuprima vendors and patches it (src/prima/, src/zpr_prima_hooks.c),
-# built and run without R (roadmap Stage 1). tools/ci/platform.sh runs it
-# with gfortran and with flang; later stages run alloc-failure and mutation
-# against it.
+# with zuprima's run layer (src/zpr_run.c) and build probe
+# (src/zpr/zpr_probe.f90), built and run without R (roadmap Stages 1 and
+# 2). tools/ci/platform.sh runs it with gfortran and with flang;
+# alloc-failure.yaml and mutation.yaml run its programs too.
 #
 #   make                     build with $(FC) and $(CC), run every test
 #   make FC=flang-new-18     the same with another Fortran compiler
 #   make fixtures-check      compare with tests/testthat/fixtures/
+#   make programs            build the test programs, run nothing
 #   make clean
 #
 # Each compiler builds in its own directory, build/<compiler>/, and
-# fixtures-check in build/<compiler>-fixtures/. A compiler
-# message about src/prima/ or src/zpr_prima_hooks.c fails the build
-# ("warnings" target), as R CMD check would report it.
+# fixtures-check in build/<compiler>-fixtures/. A compiler message about
+# the objects from src/ fails the build ("warnings" target), as R CMD
+# check would report it.
 #
 # GNU make. The Fortran objects are compiled one at a time, in the order of
 # src/Makevars.in, which is an order their modules allow.
@@ -35,12 +37,13 @@ SRC = ../src
 B = build/$(notdir $(FC))
 
 PRIMA_OBJECTS := $(shell sed -n 's|^  \(prima/[^ ]*\.o\) \\$$|\1|p' $(SRC)/Makevars.in)
-OBJECTS = $(addprefix $(B)/,$(PRIMA_OBJECTS)) $(B)/zpr_prima_hooks.o
+OBJECTS = $(addprefix $(B)/,$(PRIMA_OBJECTS)) $(B)/zpr/zpr_probe.o \
+  $(B)/zpr_prima_hooks.o $(B)/zpr_run.o
 LIB = $(B)/libzprima.a
 CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
 
 .NOTPARALLEL:
-.PHONY: all test warnings fixtures-check compare-fixtures clean
+.PHONY: all test programs warnings fixtures-check compare-fixtures clean
 
 all: test
 
@@ -58,13 +61,17 @@ $(LIB): $(OBJECTS)
 
 warnings: $(LIB)
 	@if cat $(addsuffix .err,$(OBJECTS)) | grep . > /dev/null; then \
-	  echo "compiler messages about the vendored code:"; \
+	  echo "compiler messages about the code from src/:"; \
 	  cat $(addsuffix .err,$(OBJECTS)); exit 1; \
-	else echo "no compiler message about src/prima/ or src/zpr_prima_hooks.c"; fi
+	else echo "no compiler message about the code from src/"; fi
 
 $(B)/prima-test: prima-test.c problems.h $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c prima-test.c -o $(B)/prima-test.o
 	$(FC) $(LDFLAGS) -o $@ $(B)/prima-test.o $(LIB)
+
+$(B)/run-test: run-test.c problems.h $(LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c run-test.c -o $(B)/run-test.o
+	$(FC) $(LDFLAGS) -o $@ $(B)/run-test.o $(LIB)
 
 $(B)/hooks-test: hooks-test.f90 $(LIB)
 	$(FC) $(FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
@@ -74,8 +81,11 @@ $(B)/fixtures: fixtures.c problems.h $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FIXTURE_CFLAGS) -c fixtures.c -o $(B)/fixtures.o
 	$(FC) $(LDFLAGS) -o $@ $(B)/fixtures.o $(LIB)
 
-test: warnings $(B)/prima-test $(B)/hooks-test
+programs: $(B)/prima-test $(B)/run-test $(B)/hooks-test
+
+test: warnings programs
 	$(B)/prima-test
+	$(B)/run-test
 	$(B)/hooks-test
 
 # The vendored, patched build against upstream's (design D11): every line of
@@ -85,7 +95,10 @@ test: warnings $(B)/prima-test $(B)/hooks-test
 fixtures-check:
 	$(MAKE) B=$(B)-fixtures FFLAGS="$(FFLAGS) $(NO_FMA)" CFLAGS="$(CFLAGS) $(NO_FMA)" compare-fixtures
 
-compare-fixtures: $(B)/fixtures
+# run-test --no-fma: the probe agrees that this build has no fused
+# multiply-add, so the R tests' fixtures_exact() would say yes here.
+compare-fixtures: $(B)/fixtures $(B)/run-test
+	$(B)/run-test --no-fma
 	@status=0; \
 	for s in uobyqa newuoa bobyqa lincoa cobyla; do \
 	  f=../tests/testthat/fixtures/prima-$$s.json; \

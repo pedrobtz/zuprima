@@ -12,7 +12,7 @@ one sub-issue per stage.
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
 | 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | 2026-12-09 |
-| 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | | |
+| 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | [#17](https://github.com/pedrobtz/zuprima/pull/17) | 2026-12-09 |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | | |
 | 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | |
@@ -249,9 +249,26 @@ error or interrupt in `fn` never unwinds through Fortran.
 - Every test above exists, compares against its named oracle, and was seen
   to fail.
 
+**Deviations.** 2026-12-09: the guards are `R_tryCatch()` (errors and
+interrupts, with `R_CheckUserInterrupt()` inside it) within
+`R_UnwindProtect()`, not `R_tryCatchError()` and `R_ToplevelExec()`
+(design D17). PRIMA's warnings are pre-empted or signalled after the run
+(design D16), with a test per warning site BOBYQA can reach in
+`test-warnings.R` and PRIMA's side in `ctest/run-test.c`. The fixtures
+are compared bit for bit only where the build's own probe shows no fused
+multiply-add (design §13). `alloc-failure.yaml` and `mutation.yaml` run
+on a schedule and on dispatch, as r-actions' examples do, not on pull
+requests; GitHub dispatches a workflow only once it is on the default
+branch, so this stage's sweeps ran locally in a Linux container, and
+their findings are an issue: PRIMA cannot survive a failed allocation
+(#19). Large `n`, measured locally, overflows the C stack from about
+`n = 350` in a flang build (#18). Mutation covers the C that `ctest/` links
+(`zpr_run.c`, `zpr_prima_hooks.c`); `zpr_eval.c`, `zpr_validate.c` and
+`zpr_result.c` call R and are the R suite's.
+
 **Design.** [§4](design.md#4-architecture), [§5](design.md#5-public-r-api-complete-v010-surface),
 [§6](design.md#6-return-codes), [§7](design.md#7-evaluation-semantics),
-[§9](design.md#9-errors), [§10](design.md#10-limits),
+[§9](design.md#9-errors-and-warnings), [§10](design.md#10-limits),
 [§11](design.md#11-memory-model).
 
 ## Stage 3 — All five solvers

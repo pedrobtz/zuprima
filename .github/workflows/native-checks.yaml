@@ -40,10 +40,12 @@ jobs:
   rchk:
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
     with:
-      # PRIMA's Fortran and its C interface call no R API, so rchk has
-      # nothing to find there (design section 8).
+      # PRIMA's Fortran and its C interface, and zuprima's own Fortran
+      # probe, call no R API, so rchk has nothing to find there (design
+      # section 8).
       exclude-objects: |
         prima/*
+        zpr/*
 
   analyzers:
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1

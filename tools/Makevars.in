@@ -23,10 +23,17 @@ PKG_LIBS = @ZPR_EXPORT_LDFLAGS@ $(FLIBS)
 
 # PRIMA's Fortran in build order (fortran/common/ffiles.txt, then each
 # solver's ffiles.txt, then the C interface), PRIMA's C interface, then
-# zuprima's own C.
+# zuprima's own Fortran and C. zpr/zpr_probe.f90 reports how this build
+# compiles PRIMA's arithmetic (fused multiply-add or not) for the tests; it
+# is in a subdirectory so that R still links the package as it does now.
 OBJECTS = \
 @PRIMA_OBJECTS@
+  zpr/zpr_probe.o \
   zpr_prima_hooks.o \
+  zpr_run.o \
+  zpr_eval.o \
+  zpr_validate.o \
+  zpr_result.o \
   zuprima.o
 
 # The first target is the default one: without this line, make would build

@@ -136,24 +136,26 @@ R: fn, x0, bounds, constraints, control
 validate  (R/prima.R, src/zpr_validate.c)
    - shapes, finiteness, x0 inside bounds (moved in, with a warning),
      npt range, rhobeg/rhoend, constraint rows; every check PRIMA's
-     own `validate()` would make, so PRIMA's never fires
+     own `validate()` would make, so PRIMA's never fires; every default
+     made explicit, and x0 moved where BOBYQA would start (D16)
    |
    v
 prima_minimize()  (vendored C interface, c/prima.c)
    |  calls back for every evaluation
    v
-evaluation trampoline  (src/zpr_eval.c)
+evaluation trampoline  (src/zpr_eval.c, src/zpr_run.c)
    - copy x into an R vector, call fn (and the constraint function)
-     under R_tryCatchError
-   - on an R error or interrupt: record the condition, return NaN,
-     and set terminate at the next callback
+     under R_tryCatch for errors and interrupts, inside R_UnwindProtect
+     (D17)
+   - on an R error, an interrupt or any other exit: record it, return
+     NaN, and set terminate at the next callback
    |
    v
 PRIMA's Fortran (vendored, fortran/common + one directory per solver)
    |
    v
-result  (src/zpr_result.c), then the recorded condition, if any,
-re-signalled from R
+result  (src/zpr_result.c), then PRIMA's warnings and the recorded
+condition, if any, signalled from R
 ```
 
 Two R-specific problems drive the design:
@@ -161,11 +163,15 @@ Two R-specific problems drive the design:
 1. **The objective is R code called from inside Fortran.** An R error or
    an interrupt must never unwind through Fortran frames: gfortran's
    allocatable locals would leak, and PRIMA's state would be left
-   half-updated. So every evaluation runs under `R_tryCatchError()`,
-   interrupts are polled through `R_ToplevelExec()`, and both turn into
-   an orderly termination: PRIMA's own `terminate` flag in the callback,
+   half-updated. So every evaluation runs under `R_tryCatch()` for
+   errors and interrupts, an interrupt is polled with
+   `R_CheckUserInterrupt()` inside it, and any other non-local exit (a
+   restart, an exiting handler outside the run for a warning `fn`
+   signals) is stopped by `R_UnwindProtect()` (D17). Each turns into an
+   orderly termination: PRIMA's own `terminate` flag in the callback,
    status `PRIMA_CALLBACK_TERMINATE`, then the original condition is
-   raised again in R after `prima_minimize()` has returned.
+   raised again in R, or the exit continued, after `prima_minimize()`
+   has returned.
 2. **PRIMA's callback has no user-data pointer** (`prima_callback_t` in
    `prima.h`), unlike the objective (`const void *data`). The callback
    reads the run's context from one static pointer set for the duration
@@ -359,15 +365,29 @@ add `$(FLIBS)` to `PKG_LIBS`: R adds the Fortran runtime to the link only
 when `src/` itself holds Fortran sources, and PRIMA's are in
 subdirectories.
 
-## 9. Errors
+## 9. Errors and warnings
 
-Every condition inherits `zuprima_error`: `zuprima_invalid_argument`
-(shapes, `x0` outside bounds beyond tolerance, infeasible bounds, `npt`
-out of range, `rhobeg` larger than half the smallest bound width),
+Every error inherits `zuprima_error`: `zuprima_invalid_argument`
+(shapes; `x0` outside the bounds by more than rounding error, that is
+by more than `EPS * max(1, |bound|)`, PRIMA's own measure of a point
+essentially on a bound; infeasible bounds, and bounds closer than
+`2 * EPS`; `npt`, `maxfun`, `rhoend` and `ctol` outside PRIMA's
+ranges; `rhobeg` larger than half the smallest bound width),
 `zuprima_invalid_value` (what `fn` returned), `zuprima_internal_error`
-(an `errstop` reached anyway). An R error inside `fn` is re-raised as
-itself, with the result so far attached as the condition's `result`
-field, so a long run that failed late is not lost.
+(an `errstop` reached anyway, a status validation should have made
+impossible, or PRIMA unable to allocate its result). An R error inside
+`fn` is re-raised as itself, with the result so far attached as the
+condition's `result` field, so a long run that failed late is not lost;
+so is an interrupt, after the run, and `zuprima_invalid_value` carries
+the result too.
+
+Every warning inherits `zuprima_warning` (D16):
+`zuprima_x0_adjusted` (BOBYQA would not start at `x0`: a coordinate
+outside the bounds by rounding error, or within `rhobeg` of a bound,
+moved as BOBYQA moves it; fields `x0` and `start`),
+`zuprima_solver_warning` (a warning of PRIMA's own that validation
+cannot predict, signalled after the run; fields `solver` and
+`message`) and `zuprima_large_problem` (§10).
 
 ## 10. Limits
 
@@ -376,6 +396,10 @@ field, so a long run that failed late is not lost.
   `"terminated"` before signalling the interrupt.
 - Dimensions: PRIMA's default integer kind; `n` above a few thousand is
   outside these methods' design and warns (`zuprima_large_problem`).
+  Decided 2026-12-09 (Stage 2): it warns above 2000, where BOBYQA's
+  quadratic models already take some 64 n² bytes (256 MB), and refuses
+  `n` above 46339, where `(n + 1)(n + 2)`, which `preproc.f90` computes
+  in default integers, overflows.
 
 ## 11. Memory model
 
@@ -423,6 +447,8 @@ growable C buffer owned by an external pointer.
   gfortran runtime's `_gfortran_os_error_at` (an automatic array or an
   `ALLOCATE` without `STAT=` that fails) and `_gfortran_runtime_error_at`,
   which end the process. R's compiled-code check does not list them.
+  Stage 2's sweeps reach both, and a segfault in PRIMA's `safealloc()`
+  (#19).
 
 ## 13. Testing
 
@@ -470,6 +496,21 @@ growable C buffer owned by an external pointer.
   glibc's. So "bit-identical on x86_64 gfortran legs" means Linux
   (glibc) legs without FMA; Stage 2 must not assert it on macOS or
   Windows.
+- Decided 2026-12-09 (Stage 2): bit-identity is asserted only where the
+  build qualifies, because `-ffp-contract=off` in `Makevars` draws an R
+  CMD check warning. `src/zpr/zpr_probe.f90`, compiled with PRIMA's own
+  flags, computes `a * b + c` at `a = 1 + 2^-30`, `b = 1 - 2^-30`,
+  `c = -1`: 0 when the product is rounded before the sum, `-2^-60` when
+  the compiler fuses them, and it reports `compiler_version()`. The
+  tests' `fixtures_exact()` says yes on Linux, `x86_64-*-linux-gnu`,
+  gfortran (`GCC `) and 0; it has its own test, on synthetic facts.
+  Everywhere else the fixtures' optima must be reached "to `rhoend`":
+  the value within `rhoend` of the optimum's (relative above 1), `x`
+  within `sqrt(rhoend)`, since `f` grows with the square of the
+  distance; a build with FMA and `minqa::bobyqa()` land within 1e-4 of
+  the fixtures' `x` (measured on macOS x86_64 with `-march=haswell`,
+  where the plain build matches the four BOBYQA fixtures bit for bit
+  through R too).
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
@@ -503,6 +544,8 @@ evaluations dominate and fewer is better).
 | D13 | `lme4` contract | `par`, `fval`, `feval`, `conv`, `message`; by name |
 | D14 | Executable stack | patched out: module procedures, not internal (§8.2, 4) |
 | D15 | Fortran exports | the linker's export list, chosen by `configure` (§12) |
+| D16 | PRIMA's warnings | pre-empted where predictable; the rest signalled after the run (§9) |
+| D17 | Evaluation guards | `R_tryCatch()` inside `R_UnwindProtect()`, not `R_ToplevelExec()` (§4) |
 
 Reasons where they are not in the section cited:
 
@@ -542,6 +585,39 @@ Reasons where they are not in the section cited:
   for bit (§13).
 - D15 (2026-12-09, Stage 1): §12 meant visibility to do it, but neither
   Fortran compiler applies it. A version script is what zulm uses.
+- D16 (2026-12-09): option (a) of an expert review: PRIMA's warnings are
+  signalled to R users. R pre-empts what it can predict: it passes
+  PRIMA's default `rhobeg`, `min(1, min(upper - lower) / 4)` but at
+  least `EPS`, when none is given (BOBYQA's own default is 1, which
+  `preproc.f90:306` then revises with a warning); it moves an `x0`
+  within `rhobeg` of a bound as BOBYQA would (`preproc.f90:362`,
+  `bobyqa.f90:407-413`), signalled as `zuprima_x0_adjusted`; and it
+  refuses as errors what `preproc.f90` would revise with a warning
+  (`MAXFUN` 177, `NPT` 200, `RHOBEG` 306 and 320, `RHOEND` 326, `CTOL`
+  396), zero-gradient linear constraints (`lincoa.f90:718`) and bounds
+  with no space between them (`bobyqa.f90:311`). The remaining warnings
+  (such as `preproc.f90:378`, `RHOBEG` revised for rounding: bounds
+  `[1e6, 1e6 + 1]` with `rhobeg = 0.2`) are collected in C, every
+  message and a count, saved and restored around nested runs, and never
+  calling R from the hook; after the run R signals each with
+  `warning()`, class `c("zuprima_solver_warning", "zuprima_warning",
+  "warning", "condition")`, fields `solver` and `message`.
+  `zuprima_large_problem` is a `zuprima_warning`. There is no
+  `result$warnings` and no class per kind of warning. `cobyla.f90:435`
+  and `errstop` stay `zuprima_internal_error`.
+- D17 (2026-12-09, Stage 2): §4 named `R_tryCatchError()` and polling
+  interrupts through `R_ToplevelExec()`. `R_ToplevelExec()` runs its
+  function with no handlers established outside it, prints the error,
+  runs `options(error)`, and returns only `FALSE`: the condition, which
+  must be raised again with the result attached, is lost. And neither
+  guard stops a non-local exit that is not an error: a restart, or an
+  exiting handler outside the run for a warning or message from `fn`,
+  would still unwind through Fortran. So each evaluation runs under
+  `R_tryCatch()` for `error` and `interrupt`, with
+  `R_CheckUserInterrupt()` inside it, all inside `R_UnwindProtect()`,
+  whose clean-up function jumps (`longjmp`) back to the trampoline past
+  `R_UnwindProtect()`'s own frame only; after PRIMA returns,
+  `R_ContinueUnwind()` continues the exit. A test takes each path.
 
 ## 16. Open questions
 

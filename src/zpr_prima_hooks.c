@@ -13,16 +13,23 @@
 
 #include "zpr_prima_hooks.h"
 
-#define ZPR_MESSAGE_SIZE 512
 /* Longer than any number PRIMA formats (its MAX_NUM_STR_LEN is 1024). */
 #define ZPR_NUMBER_SIZE 1100
 
-static int zpr_errstop_n;
-static int zpr_errstop_last_code;
-static char zpr_errstop_text[ZPR_MESSAGE_SIZE];
-static int zpr_warning_n;
-static char zpr_warning_text[ZPR_MESSAGE_SIZE];
-static int zpr_fprint_n;
+/* Where the hooks write: the run's record between zpr_prima_hooks_push()
+ * and zpr_prima_hooks_pop(), this one otherwise. Not thread-safe, like
+ * PRIMA's C interface; R calls the solvers from one thread. */
+static zpr_prima_record zpr_default_record;
+static zpr_prima_record *zpr_current_record = &zpr_default_record;
+
+static void zpr_record_clear(zpr_prima_record *rec) {
+  rec->errstop_n = 0;
+  rec->errstop_code = 0;
+  rec->errstop_text[0] = '\0';
+  rec->warning_n = 0;
+  rec->warning_text[0][0] = '\0';
+  rec->fprint_n = 0;
+}
 
 /* "srname: msg", truncated to fit. */
 static void zpr_record(char *dst, const char *srname, int srname_len,
@@ -52,25 +59,32 @@ static void zpr_record(char *dst, const char *srname, int srname_len,
 
 void zpr_prima_errstop(const char *srname, int srname_len, const char *msg,
                        int msg_len, int code) {
+  zpr_prima_record *rec = zpr_current_record;
+
   /* The first error explains the run; later ones follow from it. */
-  if (zpr_errstop_n == 0) {
-    zpr_record(zpr_errstop_text, srname, srname_len, msg, msg_len);
-    zpr_errstop_last_code = code;
+  if (rec->errstop_n == 0) {
+    zpr_record(rec->errstop_text, srname, srname_len, msg, msg_len);
+    rec->errstop_code = code;
   }
-  zpr_errstop_n++;
+  rec->errstop_n++;
 }
 
 void zpr_prima_warning(const char *srname, int srname_len, const char *msg,
                        int msg_len) {
-  zpr_record(zpr_warning_text, srname, srname_len, msg, msg_len);
-  zpr_warning_n++;
+  zpr_prima_record *rec = zpr_current_record;
+
+  if (rec->warning_n < ZPR_MAX_WARNINGS) {
+    zpr_record(rec->warning_text[rec->warning_n], srname, srname_len, msg,
+               msg_len);
+  }
+  rec->warning_n++;
 }
 
 void zpr_prima_fprint(const char *string, int string_len, int to_file) {
   (void) string;
   (void) string_len;
   (void) to_file;
-  zpr_fprint_n++;
+  zpr_current_record->fprint_n++;
 }
 
 /* Copies the NUL-terminated src into Fortran's str, returns its length. */
@@ -198,35 +212,52 @@ int zpr_prima_str2int(const char *str, int str_len) {
   return (int) v;
 }
 
+zpr_prima_record *zpr_prima_hooks_push(zpr_prima_record *rec) {
+  zpr_prima_record *prev = zpr_current_record;
+
+  zpr_record_clear(rec);
+  zpr_current_record = rec;
+  return prev;
+}
+
+void zpr_prima_hooks_pop(zpr_prima_record *prev) {
+  zpr_current_record = prev;
+}
+
 void zpr_prima_hooks_reset(void) {
-  zpr_errstop_n = 0;
-  zpr_errstop_last_code = 0;
-  zpr_errstop_text[0] = '\0';
-  zpr_warning_n = 0;
-  zpr_warning_text[0] = '\0';
-  zpr_fprint_n = 0;
+  zpr_record_clear(zpr_current_record);
 }
 
 int zpr_prima_errstop_count(void) {
-  return zpr_errstop_n;
+  return zpr_current_record->errstop_n;
 }
 
 int zpr_prima_errstop_code(void) {
-  return zpr_errstop_last_code;
+  return zpr_current_record->errstop_code;
 }
 
 const char *zpr_prima_errstop_message(void) {
-  return zpr_errstop_text;
+  return zpr_current_record->errstop_text;
 }
 
 int zpr_prima_warning_count(void) {
-  return zpr_warning_n;
+  return zpr_current_record->warning_n;
+}
+
+int zpr_prima_hooks_pushed(void) {
+  return zpr_current_record != &zpr_default_record;
+}
+
+int zpr_prima_record_kept(const zpr_prima_record *rec) {
+  return rec->warning_n < ZPR_MAX_WARNINGS ? rec->warning_n : ZPR_MAX_WARNINGS;
 }
 
 const char *zpr_prima_warning_message(void) {
-  return zpr_warning_text;
+  int kept = zpr_prima_record_kept(zpr_current_record);
+
+  return zpr_current_record->warning_text[kept > 0 ? kept - 1 : 0];
 }
 
 int zpr_prima_fprint_count(void) {
-  return zpr_fprint_n;
+  return zpr_current_record->fprint_n;
 }

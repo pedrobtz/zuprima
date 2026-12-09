@@ -1,0 +1,34 @@
+# Mutation testing of zuprima's C (pedrobtz/r-actions' mutation.yml): which
+# small edits to the code no test notices. Reported, never gated: the
+# survivors want reading (assurance.md).
+#
+# The tests are ctest/'s programs, which run PRIMA and zuprima's run layer
+# without R, so the mutants are in the C they link: src/zpr_run.c and
+# src/zpr_prima_hooks.c. The rest of zuprima's C calls R and is checked by
+# the R suite; PRIMA's own C is upstream's.
+on:
+  # zuprima's slot in the portfolio's weekend window (ci.md): Saturday 14:xx UTC.
+  schedule:
+    - cron: "2 15 * * 6"
+  workflow_dispatch:
+
+name: mutation
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    uses: pedrobtz/r-actions/.github/workflows/mutation.yml@v1
+    with:
+      # One -c per file, as make does; -O0 from $MULL_CC is kept, since
+      # CFLAGS here has no -O.
+      build: >-
+        make -C ctest programs FC=gfortran CC="$MULL_CC"
+        CFLAGS="-g -std=c99"
+      tests: >-
+        ctest/build/gfortran/prima-test ctest/build/gfortran/run-test
+        ctest/build/gfortran/hooks-test
+      exclude: |
+        .*/src/prima/.*
+        .*/ctest/.*
