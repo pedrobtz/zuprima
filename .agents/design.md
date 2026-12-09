@@ -452,7 +452,12 @@ growable C buffer owned by an external pointer.
 - Measured 2026-12-09 (Stage 1): the vendored, patched build (gfortran
   13.3, `-O2`) reproduces the upstream fixtures (gfortran 13.3, upstream
   CMake's `-O3 -frecursive`, unpatched) bit for bit in all 23 runs, on
-  Ubuntu x86_64 (`ctest/`, `make fixtures-check`).
+  Ubuntu x86_64 (`ctest/`, `make fixtures-check`). On macOS x86_64
+  (gfortran 14.2) UOBYQA, BOBYQA, LINCOA and COBYLA match too, but NEWUOA
+  does not: its trust-region step calls `sin` and `cos`, and Apple's libm
+  rounds differently from glibc's. So "bit-identical on x86_64 gfortran
+  legs" means Linux (glibc) legs; Stage 2 must not assert it on macOS or
+  Windows.
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
