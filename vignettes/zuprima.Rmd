@@ -74,7 +74,7 @@ objective never takes R down: the run stops, and the error is raised again
 with the best result so far attached, so a long run that fails late is not
 lost.
 
-```{r, eval = FALSE}
+```{r, eval = TRUE}
 prima_minimize(rosen, x0, callback = function(x, value, ...) value < 1e-4)
 
 calls <- 0

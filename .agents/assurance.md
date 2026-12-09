@@ -8,7 +8,11 @@ columns as they are.
 - **Kinds:** `compiled` (PRIMA's Fortran and C, and zuprima's C) and
   `spec` (Powell's five published algorithms, through PRIMA). Not
   `untrusted-input`: the package reads R vectors and functions, no bytes.
-  Not `lifecycle`: nothing it returns outlives the call. Not `emits`.
+  Not `lifecycle`: nothing it returns outlives the call. The history
+  buffer's external pointer (design §11, D22) is made and dropped within
+  one `prima_minimize()` call and never returned, so no out-of-order use
+  can reach it; its unwind guard, the finalizer that frees it after a
+  restart or exiting handler, is tested in `test-history.R`. Not `emits`.
 - **Gaps:** each points at the roadmap stage issue that fills it.
 
 ## Kinds
@@ -55,6 +59,8 @@ One row per boundary the package crosses. An oracle knows the answer:
 | LINCOA                            | upstream-build fixtures; problems with published constrained optima       | `test-solvers.R`, `test-constraints.R` |
 | constraints and their arguments   | PRIMA itself: its warnings for the same input (LINCOA's zero rows and infeasible start, COBYLA's filter), and COBYLA's own evaluation of `x0` against zuprima's | `ctest/run-test.c` (sites, cobyla first); `test-validate.R`, `test-warnings.R` |
 | `nonlinear` called from Fortran   | a logging `nonlinear`: the point, the values PRIMA reports at `x`, and the condition it raised | `test-constraints.R` |
+| R callback called from Fortran    | a logging `fn` and `nonlinear`: the callback's `evaluations` are the calls so far, its `value` one `fn` returned (the least, without constraints) at its `x`, its `nonlinear` and `constraint_violation` recomputed there; no evaluation after `TRUE`; the condition it raised, raised again unchanged; the outer run of a nested one as without it | `test-callback.R`; `ctest/run-test.c` (progress) |
+| history of evaluations            | the logged points and values, and `fn` and the constraint violation recomputed in R at each row's `x` | `test-history.R` |
 | PRIMA's automatic solver choice   | the rule in upstream `python/prima/__init__.py`, one case per branch      | `test-method.R` |
 | `minqa` interface                 | `minqa`'s own examples, same optimum and fields                           | gap #7     |
 | `lme4` optimizer interface        | `lmer`/`glmer` fits matching `minqa::bobyqa` and lme4's default optimizer | gap #7     |
@@ -78,5 +84,6 @@ One row per limit the package enforces. "Straddled by" is the test of
 | bound width   | `2 * .Machine$double.eps`                  | `test-validate.R`; `ctest/run-test.c` (sites) |
 | large `n`     | variables, 2000 (`zuprima_large_problem`)  | `test-limits.R` |
 | largest `n`   | variables, 46339 (PRIMA's 32-bit `(n + 1)(n + 2)`) | `test-limits.R` |
+| history buffer | rows of `n + 2` doubles: `min(maxfun, 64)`, then doubling; refused unasked past 2^48 bytes or `PTRDIFF_MAX` (not reached: 2^48 bytes of history) | `test-history.R` (`maxfun` 63, 64, 65, 127, 128, 129; a test-only byte limit at each growth's size - 1, size and + 1) |
 | memory        | bytes, `zpr_run_memory()`'s estimate, allocated once before PRIMA starts; refused unasked past 2^48 or `PTRDIFF_MAX` | `test-memory.R` (a test-only limit at the estimate - 1, the estimate and + 1, each solver; problems past 2^48 and `PTRDIFF_MAX`); `ctest/heap-test.c` `make heap-check` (estimate at or above the measured peak heap, nothing left; gfortran, platforms.yaml) |
 <!-- markdownlint-enable MD013 -->
