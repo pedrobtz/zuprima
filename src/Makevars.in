@@ -17,8 +17,18 @@
 # $(FLIBS), the Fortran runtime: R adds it to the link only when src/ itself
 # holds Fortran sources, and PRIMA's are in subdirectories (Writing R
 # Extensions, section 1.2.1).
-PKG_CPPFLAGS = -Iprima/c/include -DPRIMAC_STATIC
+#
+# Automatic arrays on the heap (design D19): flang puts PRIMA's automatic
+# arrays on the C stack, where BOBYQA's overflow an 8 MB stack from about
+# n = 350. When the Fortran compiler takes it, configure puts flang's
+# -mmlir -fdynamic-heap-array, which moves them to the heap as upstream's
+# own build does, in PKG_FFLAGS, and -DZPR_HEAP_FLAG in PKG_CPPFLAGS for
+# zuprima's build information. gfortran does not take it, and already uses
+# the heap; on Windows both are empty. PKG_FFLAGS, not PKG_FCFLAGS: R
+# compiles .f90 files with P_FCFLAGS = $(PKG_FFLAGS) (etc/Makeconf).
+PKG_CPPFLAGS = -Iprima/c/include -DPRIMAC_STATIC @ZPR_HEAP_CPPFLAGS@
 PKG_CFLAGS = $(C_VISIBILITY)
+PKG_FFLAGS = @ZPR_HEAP_FFLAGS@
 PKG_LIBS = @ZPR_EXPORT_LDFLAGS@ $(FLIBS)
 
 # PRIMA's Fortran in build order (fortran/common/ffiles.txt, then each

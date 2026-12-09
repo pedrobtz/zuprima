@@ -31,6 +31,10 @@ FIXTURE_CFLAGS = -ffp-contract=off
 # to -march=x86-64-v3. fixtures-check turns contraction off, in its own
 # build; make test keeps the compiler's default, as R's build would.
 NO_FMA = -ffp-contract=off
+# flang puts automatic arrays on the C stack, where PRIMA's overflow it at
+# moderate sizes; R's build gives flang -mmlir -fdynamic-heap-array
+# (configure, design D19), and so does this, whatever FFLAGS says.
+HEAP_FFLAGS = $(if $(findstring flang,$(notdir $(FC))),-mmlir -fdynamic-heap-array)
 LDFLAGS =
 
 SRC = ../src
@@ -43,13 +47,13 @@ LIB = $(B)/libzprima.a
 CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
 
 .NOTPARALLEL:
-.PHONY: all test programs warnings fixtures-check compare-fixtures clean
+.PHONY: all test programs warnings fixtures-check compare-fixtures heap-check clean
 
 all: test
 
 $(B)/%.o: $(SRC)/%.f90
 	@mkdir -p $(dir $@)
-	$(FC) $(FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
+	$(FC) $(FFLAGS) $(HEAP_FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
 
 $(B)/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)

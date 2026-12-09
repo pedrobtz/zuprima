@@ -204,6 +204,48 @@ test_that("more than 46339 variables is refused", {
   )
 })
 
+# flang puts automatic arrays on the C stack unless given -mmlir
+# -fdynamic-heap-array, which configure adds when the compiler takes it
+# (design D19, #18). Without it, BOBYQA overflowed an 8 MB stack from about
+# n = 350, and COBYLA's filter from about 510 constraints with maxfun 2000.
+test_that("a flang build keeps PRIMA's automatic arrays off the stack", {
+  build <- zpr_build()
+  expect_type(build$heap_flag, "logical")
+  if (!grepl("flang", build$fortran, ignore.case = TRUE)) {
+    expect_false(build$heap_flag)
+    skip(paste("not built with flang:", build$fortran))
+  }
+  expect_true(build$heap_flag)
+})
+
+test_that("BOBYQA runs at n = 400 and COBYLA with 600 constraints (#18)", {
+  skip_if_not(
+    zpr_build()$heap_flag,
+    "built without -mmlir -fdynamic-heap-array"
+  )
+  n <- 400L
+  r <- prima_minimize(
+    sphere,
+    rep(1, n),
+    method = "bobyqa",
+    lower = -2,
+    upper = 2,
+    control = prima_control(maxfun = 2 * n + 2)
+  )
+  expect_identical(r$evaluations, 2L * n + 2L)
+  expect_lt(r$value, sphere(rep(1, n)))
+  # The filter, 600 by min(2000, maxfun) doubles, is allocated when COBYLA
+  # starts; ftarget = Inf ends the run at x0.
+  r <- prima_minimize(
+    sphere,
+    c(0, 0),
+    nonlinear = function(x) rep(-1, 600),
+    control = prima_control(maxfun = 2000, ftarget = Inf)
+  )
+  expect_identical(r$status, "ftarget_reached")
+  expect_length(r$nonlinear, 600)
+})
+
 # The least maxfun each solver takes (preproc.f90): n + 3 for NEWUOA, BOBYQA
 # and LINCOA, n + 2 for COBYLA, (n + 1)(n + 2) / 2 + 1 for UOBYQA, whose
 # first model interpolates that many points.

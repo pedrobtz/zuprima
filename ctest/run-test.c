@@ -449,38 +449,17 @@ static void test_lincoa_sites(void) {
   }
 }
 
-/* Is PRIMA built with flang? Its compiler_version() names it. */
-static int built_with_flang(void) {
-  char version[256];
-  int nchar = 0;
-
-  zpr_probe_compiler(version, (int) sizeof version - 1, &nchar);
-  version[nchar > 0 ? nchar : 0] = '\0';
-  for (int i = 0; version[i] != '\0'; i++) {
-    if ((version[i] == 'f' || version[i] == 'F') &&
-        strncmp(version + i + 1, "lang", 4) == 0) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
 /* preproc.f90:236, COBYLA's filter cut for memory: it keeps (m + n + 2)
  * doubles per filter entry, and at most MAXHISTMEM = 3e8 bytes, so for
  * n = 1 and MAXFUN at least the default filter size of 2000, m = 18748
  * cuts it to 1999 and m = 18747 does not. FTARGET = Inf ends each run at
  * x0, which satisfies every constraint.
  *
- * Not under flang: cobylb.f90's filter, CONFILT(M, MIN(MAXFILT, MAXFUN)),
- * is an automatic array, which flang puts on the stack, so these runs,
- * about 300 MB of it, overflow any usual stack; from about 510 constraints
- * at MAXFUN 2000 (#18). */
+ * cobylb.f90's filter, CONFILT(M, MIN(MAXFILT, MAXFUN)), is an automatic
+ * array, about 300 MB here: flang would put it on the stack, and the
+ * Makefile gives flang -mmlir -fdynamic-heap-array, as configure does R's
+ * build (design D19, #18). */
 static void test_cobyla_filter_site(void) {
-  if (built_with_flang()) {
-    printf("skip site preproc.f90:236: flang puts COBYLA's filter on the "
-           "stack (#18)\n");
-    return;
-  }
   for (int m = 18748; m >= 18747; m--) {
     double x0[1] = {0}, x[1];
     cobyla_data d = {0, m};

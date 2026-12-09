@@ -70,3 +70,14 @@ jobs:
         FCFLAGS = $(FFLAGS)
         FLIBS += $(shell $(FC) -print-file-name=libflang_rt.runtime.a)
         endif
+      # configure gives flang -mmlir -fdynamic-heap-array, which keeps
+      # PRIMA's automatic arrays off the C stack (design D19, #18), and
+      # --as-cran notes -mmlir as a non-portable flag. The note is accepted
+      # and explained in cran-comments.md; on CI it is known, so that the
+      # clang23 leg still fails on any other note. No other leg uses it.
+      # The line replaces the variable each r-hub image sets, so it repeats
+      # their lists (clang23, nosuggests, ubuntu-clang, ubuntu-gcc16, as of
+      # 2026-12-09) before -mmlir; a flag an image adds later shows as a
+      # NOTE until it is added here.
+      env: |
+        _R_CHECK_COMPILATION_FLAGS_KNOWN_=-Werror=implicit-function-declaration -Wno-error=enum-constexpr-conversion -Wp,-D_FORTIFY_SOURCE=3 -Wno-missing-template-arg-list-after-template-kw -Wno-deprecated-declarations -Wno-ignored-attributes -Wno-parentheses -Werror=format-security -fanalyzer -Wstrict-prototypes -mmlir
