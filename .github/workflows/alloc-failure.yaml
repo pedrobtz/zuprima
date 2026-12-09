@@ -30,7 +30,16 @@ jobs:
   # libR, so every allocation of the trampoline is still counted and failed:
   # R's in fn and nonlinear, the trampoline's, and the memory pre-check's,
   # which refuses the run with zuprima_cannot_allocate. The workload counts
-  # about 4,600 allocations past the floor, and the sweep takes them all.
+  # about 1,200 allocations past the floor, and the sweep takes them all.
+  #
+  # The exercise turns R's JIT off. R 4.6's TRE dereferences a null
+  # pointer when an allocation in a regex compile fails
+  # (src/extra/tre/tre-compile.c:1861, tre_ast_to_tnfa(); fixed in R-devel
+  # r91008), and the byte compiler calls grep() and sub() as it compiles
+  # fn. With the JIT on, that crash was 68 of the sweep's runs (#24).
+  # Without it, fn runs in R's interpreter and the workload compiles no
+  # regex; zuprima's R code calls none. Turn it back on once the runners'
+  # R carries the fix.
   #
   # ctest/run-test is not swept: PRIMA cannot survive a failed allocation of
   # its own, and the pre-check stands before it (design section 11, #19).

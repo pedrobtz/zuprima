@@ -10,6 +10,14 @@
 # With the argument "startup" it stops before the first run: the sweep's
 # baseline, so that the sweep starts at the runs' allocations rather than
 # in R's start-up and library().
+#
+# The JIT is off. R 4.6's TRE dereferences a null pointer when one of the
+# allocations in a regex compile fails (#24), and R's byte compiler
+# calls grep() and sub() as it compiles the closures below. Without the
+# JIT, fn runs in R's interpreter and nothing here compiles a regex:
+# zuprima's R code calls none. Turn it back on once the runners' R
+# carries R-devel's fix.
+invisible(compiler::enableJIT(0))
 library(zuprima)
 
 check <- function(ok, what) {
