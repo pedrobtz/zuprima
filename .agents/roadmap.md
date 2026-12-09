@@ -13,7 +13,7 @@ one sub-issue per stage.
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
 | 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | 2026-12-09 |
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | [#17](https://github.com/pedrobtz/zuprima/pull/17) | 2026-12-09 |
-| 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
+| 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | 2026-12-09 |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | | |
 | 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | |
 | 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | | |
@@ -316,6 +316,23 @@ with PRIMA's automatic choice and every constraint kind.
 **Design.** [§5](design.md#5-public-r-api-complete-v010-surface),
 [§6](design.md#6-return-codes), [§7](design.md#7-evaluation-semantics),
 [§18](design.md#18-acceptance-criteria-for-v010) item 4.
+
+**Deviations (2026-12-09).**
+
+- "The same optimum" as `minqa` and `nloptr` is asserted only where the
+  problem has one. Chained Rosenbrock in 6 variables has two local
+  minima, and so do its bounded and constrained variants; built with
+  fused multiply-add, LINCOA reaches the other one on three fixture
+  problems (design §13). On the fixture problems, a converged run, and
+  `minqa`'s and `nloptr`'s, must reach one of the minima upstream PRIMA's
+  runs of the problem converge to; `nloptr`'s COBYLA and zuprima's are
+  compared on the Hock and Schittkowski problems, whose minima are
+  unique and published.
+- A zero row in `A_ineq` or `A_eq` is refused for every solver (D18), so
+  `"zero_linear_constraint"` is never reached.
+- `zpr_eval.c` gained the call of `nonlinear` and an evaluation at `x0`
+  before PRIMA, both inside Stage 2's guards, which are unchanged: the
+  stage stays `quick`.
 
 ## Stage 4 — Callback and history
 
