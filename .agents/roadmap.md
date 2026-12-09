@@ -12,7 +12,7 @@ one sub-issue per stage.
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
 | 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | 2026-12-09 |
-| 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | | |
+| 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | [#17](https://github.com/pedrobtz/zuprima/pull/17) | 2026-12-09 |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | | |
 | 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | |
