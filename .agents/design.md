@@ -447,6 +447,8 @@ growable C buffer owned by an external pointer.
   gfortran runtime's `_gfortran_os_error_at` (an automatic array or an
   `ALLOCATE` without `STAT=` that fails) and `_gfortran_runtime_error_at`,
   which end the process. R's compiled-code check does not list them.
+  Stage 2's sweeps reach both, and a segfault in PRIMA's `safealloc()`
+  (#19).
 
 ## 13. Testing
 

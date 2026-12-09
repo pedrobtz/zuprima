@@ -260,7 +260,9 @@ multiply-add (design §13). `alloc-failure.yaml` and `mutation.yaml` run
 on a schedule and on dispatch, as r-actions' examples do, not on pull
 requests; GitHub dispatches a workflow only once it is on the default
 branch, so this stage's sweeps ran locally in a Linux container, and
-their findings are issues. Mutation covers the C that `ctest/` links
+their findings are an issue: PRIMA cannot survive a failed allocation
+(#19). Large `n`, measured locally, overflows the C stack from about
+`n = 350` in a flang build (#18). Mutation covers the C that `ctest/` links
 (`zpr_run.c`, `zpr_prima_hooks.c`); `zpr_eval.c`, `zpr_validate.c` and
 `zpr_result.c` call R and are the R suite's.
 

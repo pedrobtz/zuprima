@@ -208,7 +208,7 @@ These are fixed by the design before any code exists:
 - `ctest/run-test.c`: the run layer without R (stop, nesting, records),
   PRIMA's warning sites and the inputs just inside them,
   `zpr_bobyqa_start()` against PRIMA's first evaluated point, the probe;
-  `--alloc` is alloc-failure's workload.
+  `--alloc` is alloc-failure's workload and `--startup` its baseline.
 
 Planned (design §13): `nloptr` as an oracle, Moré–Garbow–Hillstrom
 problems.
@@ -241,7 +241,8 @@ workflow on `r-lib/actions`. No workflow of its own.
   (`-pedantic`), and `fixtures-check` on x86_64. Weekly Saturday 14:52.
 - `alloc-failure.yaml`: weekly Saturday 14:57 UTC and on dispatch; two
   sweeps, `tools/alloc-exercise.R` (the trampoline) and `ctest/run-test
-  --alloc` (PRIMA and the run layer without R).
+  --alloc` (PRIMA and the run layer without R), each from a baseline that
+  stops before the first run. Both are red until #19 is settled.
 - `mutation.yaml`: weekly Saturday 15:02 UTC and on dispatch; mutants in
   the C `ctest/` links (`zpr_run.c`, `zpr_prima_hooks.c`), killed by its
   three programs. Reported, never gated.
@@ -296,11 +297,13 @@ Known upstream issues left as they are, for Stage 2: `<solver>_c`
 deallocates `xl_loc` when `xu_loc` is allocated (`if (allocated(xu_loc))
 deallocate (xl_loc)`), so pass both bounds or neither; flang puts
 automatic arrays on the stack (upstream builds with `-mmlir
--fdynamic-heap-array`, which R cannot pass), a limit on large `n`;
-`safealloc()` assigns to the array before `validate()` sees a failed
-allocation (writing through an unallocated array), and `validate()` now
-returns; and the gfortran runtime's `_gfortran_os_error_at` still ends the
-process when an automatic array cannot be allocated. These are
-alloc-failure's to settle. And `prima_init_result()` frees `result->x`
+-fdynamic-heap-array`, which R cannot pass), so BOBYQA overflows an 8 MB
+stack from about `n = 350` (#18); `safealloc()` assigns to the array
+before `validate()` sees a failed allocation (writing through an
+unallocated array), and `validate()` now returns; and the gfortran
+runtime's `_gfortran_os_error_at` still ends the process when an
+automatic array cannot be allocated. Stage 2's alloc-failure sweeps
+found both, and both sweeps stay red on them (#19). And
+`prima_init_result()` frees `result->x`
 without setting it to `NULL` when its second `malloc()` fails, so
 `zpr_run_minimize()` frees nothing after `PRIMA_MEMORY_ALLOCATION_FAILS`.
