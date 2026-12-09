@@ -1,17 +1,32 @@
 Package: zuprima
-Title: What the Package Does (One Line, Title Case)
+Title: Powell's Derivative-Free Optimisation Solvers through 'PRIMA'
 Version: 0.0.0.9000
-Authors@R: 
-    person("First", "Last", , "first.last@example.com", role = c("aut", "cre"))
-Description: What the package does (one paragraph).
+Authors@R:
+    person("Pedro", "Baltazar", , "pedrobtz@gmail.com", role = c("aut", "cre", "cph"))
+Description: Minimises a function of several variables from its values
+    alone, without derivatives, through 'PRIMA', Zaikun Zhang's modern
+    'Fortran' implementation of M. J. D. Powell's five solvers: UOBYQA,
+    NEWUOA, BOBYQA, LINCOA and COBYLA
+    <https://github.com/libprima/prima>. One entry point handles bounds and
+    linear and nonlinear constraints, with front ends compatible with
+    'minqa' and an optimiser for 'lme4'.
 License: MIT + file LICENSE
-Config/roxygen2/version: 8.1.1
-Encoding: UTF-8
-Roxygen: list(markdown = TRUE)
-Suggests: 
+URL: https://pedrobtz.github.io/zuprima/,
+    https://github.com/pedrobtz/zuprima
+BugReports: https://github.com/pedrobtz/zuprima/issues
+Depends:
+    R (>= 4.1)
+Suggests:
     knitr,
+    lme4,
+    minqa,
+    nloptr,
     rmarkdown,
-    testthat (>= 3.0.0)
-Config/testthat/edition: 3
-URL: https://pedrobtz.github.io/zuprima/
+    testthat (>= 3.0.0),
+    withr
 VignetteBuilder: knitr
+Config/roxygen2/version: 8.1.1
+Config/testthat/edition: 3
+Encoding: UTF-8
+Language: en-GB
+Roxygen: list(markdown = TRUE)
