@@ -30,7 +30,7 @@ jobs:
   # libR, so every allocation of the trampoline is still counted and failed:
   # R's in fn and nonlinear, the trampoline's, and the memory pre-check's,
   # which refuses the run with zuprima_cannot_allocate. The workload counts
-  # about 4,700 allocations past the floor, and the sweep takes them all.
+  # about 4,600 allocations past the floor, and the sweep takes them all.
   #
   # ctest/run-test is not swept: PRIMA cannot survive a failed allocation of
   # its own, and the pre-check stands before it (design section 11, #19).
