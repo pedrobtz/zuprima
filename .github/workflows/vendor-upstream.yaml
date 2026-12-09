@@ -1,0 +1,22 @@
+# Opens an issue when PRIMA publishes a release newer than the one the
+# pinned commit contains (src/prima/VERSION, `release:`). zuprima pins a
+# commit on PRIMA's main after that release (design D10); a new release is
+# the prompt to move the pin with tools/vendor-prima.
+on:
+  schedule:
+    # Weekly. A new upstream release is not urgent, and a daily job that
+    # finds nothing 364 times a year is one people stop reading.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+name: vendor-upstream
+
+jobs:
+  upstream:
+    uses: pedrobtz/r-actions/.github/workflows/vendor-upstream.yml@v1
+    permissions:
+      contents: read
+      issues: write
+    with:
+      upstream-repo: libprima/prima
+      current-version: "sed -n 's/^release: //p' src/prima/VERSION"
