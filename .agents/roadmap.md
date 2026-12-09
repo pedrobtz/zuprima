@@ -551,7 +551,12 @@ performance targets are measured.
 **Work.**
 
 - `Version: 0.1.0` and the matching `NEWS.md` heading.
-- `cran-comments.md` listing the r-actions CI legs as test environments.
+- `cran-comments.md` listing the r-actions CI legs as test environments,
+  and explaining the NOTE a flang build draws for the non-portable flag
+  `-mmlir`: `configure` gives flang `-mmlir -fdynamic-heap-array`, which
+  keeps PRIMA's automatic arrays off the C stack, as upstream's own
+  build does; without it BOBYQA overflows an 8 MB stack from about 255
+  variables (design D19, #18).
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
 
 **Tests.**
