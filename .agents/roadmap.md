@@ -11,7 +11,7 @@ one sub-issue per stage.
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
-| 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | |
+| 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | 2026-12-09 |
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | | |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | | |
@@ -183,8 +183,10 @@ deviations, each recorded in the design:
   `flang-new` 18 warns falsely on two constant powers in `linalg.f90`.
   It runs on Ubuntu only; macOS and Windows build PRIMA in the R CMD
   check legs.
-- Measured: the quick profile's slowest check, to be filled from the pull
-  request's runs.
+- Measured on #16's full run: of the jobs the quick profile runs, the
+  slowest is R CMD check on `ubuntu-latest` R-release, 2 min 44 s with
+  PRIMA's compile (`clang23` 2 min 22 s, `platforms` 1 min 57 s), under
+  the 5-minute target.
 
 **Design.** [§8](design.md#8-the-vendored-library-as-zuprima-uses-it),
 [§12](design.md#12-build-portability-and-cran),
