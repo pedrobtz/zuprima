@@ -16,26 +16,34 @@ prima_control(
 }
 \arguments{
 \item{rhobeg}{The initial trust-region radius: roughly the size of the
-first steps. \code{NULL} takes PRIMA's default: 1, or a quarter of the
-smallest distance between a lower and an upper bound if that is
-smaller. BOBYQA requires it to be at most half that distance.}
+first steps. \code{NULL} takes PRIMA's default: 1, or \code{10 * rhoend} if
+that is larger; for BOBYQA, 1 or a quarter of the smallest distance
+between a lower and an upper bound, whichever is smaller. BOBYQA
+requires it to be at most half that distance.}
 
 \item{rhoend}{The final trust-region radius: the run ends when the
 radius would shrink below it, so it sets the accuracy of the result.
 At least 0 and at most \code{rhobeg}.}
 
 \item{maxfun}{The most evaluations of \code{fn}: \code{NULL} for PRIMA's default,
-500 per variable. At least the number of variables plus 3.}
+500 per variable (UOBYQA: at least \eqn{(n + 1)(n + 2) / 2 + 1}). At
+least the number of variables plus 3 (COBYLA: plus 2; UOBYQA:
+\eqn{(n + 1)(n + 2) / 2 + 1}).}
 
-\item{ftarget}{The run ends as soon as \code{fn} is at most \code{ftarget}.}
+\item{ftarget}{The run ends as soon as \code{fn} is at most \code{ftarget} (for
+LINCOA and COBYLA, at a point within \code{ctol} of the constraints).}
 
-\item{npt}{The number of points in BOBYQA's quadratic models: \code{NULL} for
-PRIMA's default, twice the number of variables plus 1. Between the
-number of variables plus 2 and \eqn{(n + 1)(n + 2) / 2}, and less than
-\code{maxfun}.}
+\item{npt}{The number of points in the quadratic models of NEWUOA,
+BOBYQA and LINCOA: \code{NULL} for PRIMA's default, twice the number of
+variables plus 1. Between the number of variables plus 2 and
+\eqn{(n + 1)(n + 2) / 2}, and less than \code{maxfun}. UOBYQA and COBYLA do
+not use it.}
 
 \item{ctol}{The largest constraint violation a solution may have, for
-LINCOA and COBYLA; \code{NULL} for PRIMA's default. BOBYQA does not use it.}
+LINCOA and COBYLA: \code{NULL} for PRIMA's default,
+\code{sqrt(.Machine$double.eps)}. It decides which point the run returns
+and whether it is a \code{success}, not the steps it takes. NEWUOA, UOBYQA
+and BOBYQA do not use it.}
 
 \item{history}{Not available yet; must be \code{FALSE}.}
 }

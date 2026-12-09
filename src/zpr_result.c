@@ -11,7 +11,8 @@ static const char *const zpr_result_names[] = {
   "x", "f", "nf", "status", "success", "message", "evaluations",
   "completed", "state", "condition", "invalid_type", "invalid_length",
   "rc", "errstop", "errstop_code", "warnings", "warning_count",
-  "callbacks", "stopped"};
+  "callbacks", "stopped", "cstrv", "nlconstr", "has_nonlinear",
+  "m_nonlinear", "fun"};
 
 #define ZPR_RESULT_N (sizeof zpr_result_names / sizeof zpr_result_names[0])
 
@@ -41,7 +42,10 @@ static void zpr_set_names(SEXP out) {
   UNPROTECT(1);
 }
 
-SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev) {
+/* nlconstr: nonlinear's values at x when PRIMA ran with them; numeric(0)
+ * without nonlinear; NULL when the run ended before PRIMA did. */
+SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev,
+                int ran) {
   const zpr_prima_record *rec = &run->record;
   /* PRIMA leaves x alone when prima_minimize() refuses to start. */
   const double *x = rc == PRIMA_RC_DFT ? run->x : run->x0;
@@ -81,6 +85,19 @@ SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev) {
   SET_VECTOR_ELT(out, 16, Rf_ScalarInteger(rec->warning_n));
   SET_VECTOR_ELT(out, 17, Rf_ScalarInteger(run->callbacks));
   SET_VECTOR_ELT(out, 18, Rf_ScalarLogical(run->stopped != 0));
+  SET_VECTOR_ELT(out, 19, Rf_ScalarReal(run->cstrv));
+  if (ev->nonlinear == R_NilValue) {
+    SET_VECTOR_ELT(out, 20, Rf_allocVector(REALSXP, 0));
+  } else if (ran && rc == PRIMA_RC_DFT) {
+    v = Rf_allocVector(REALSXP, run->m_nlcon);
+    SET_VECTOR_ELT(out, 20, v);
+    if (run->m_nlcon > 0) {
+      memcpy(REAL(v), run->nlconstr, (size_t) run->m_nlcon * sizeof(double));
+    }
+  }
+  SET_VECTOR_ELT(out, 21, Rf_ScalarLogical(ev->nonlinear != R_NilValue));
+  SET_VECTOR_ELT(out, 22, Rf_ScalarInteger(ev->m));
+  SET_VECTOR_ELT(out, 23, Rf_mkString(ev->fun));
   UNPROTECT(1);
   return out;
 }

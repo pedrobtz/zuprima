@@ -51,6 +51,7 @@ prima_rc_t zpr_run_minimize(zpr_run *run) {
   prima_rc_t rc;
 
   run->f = 0;
+  run->cstrv = 0;
   run->nf = 0;
   run->status = PRIMA_RESULT_INITIALIZED;
   run->success = 0;
@@ -63,11 +64,24 @@ prima_rc_t zpr_run_minimize(zpr_run *run) {
   problem.xl = (double *) run->xl;
   problem.xu = (double *) run->xu;
   problem.calfun = run->calfun;
+  problem.calcfc = run->calcfc;
+  problem.m_ineq = run->m_ineq;
+  problem.Aineq = (double *) run->a_ineq;
+  problem.bineq = (double *) run->b_ineq;
+  problem.m_eq = run->m_eq;
+  problem.Aeq = (double *) run->a_eq;
+  problem.beq = (double *) run->b_eq;
+  problem.m_nlcon = run->m_nlcon;
+  if (run->nlconstr0 != NULL) {
+    problem.f0 = run->f0;
+    problem.nlconstr0 = (double *) run->nlconstr0;
+  }
 
   prima_init_options(&options);
   options.rhobeg = run->rhobeg;
   options.rhoend = run->rhoend;
   options.ftarget = run->ftarget;
+  options.ctol = run->ctol;
   options.maxfun = run->maxfun;
   options.npt = run->npt;
   options.iprint = PRIMA_MSG_NONE;
@@ -86,6 +100,12 @@ prima_rc_t zpr_run_minimize(zpr_run *run) {
       run->x[i] = result.x[i];
     }
     run->f = result.f;
+    run->cstrv = result.cstrv;
+    if (run->nlconstr != NULL) {
+      for (int i = 0; i < run->m_nlcon; i++) {
+        run->nlconstr[i] = result.nlconstr[i];
+      }
+    }
     run->nf = result.nf;
     run->status = result.status;
     run->success = result.success;

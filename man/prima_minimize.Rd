@@ -28,29 +28,42 @@ of variables.}
 \item{x0}{The starting point: a numeric vector of finite values, at
 most 46339 of them.}
 
-\item{method}{The solver: \code{"bobyqa"}. \code{"newuoa"}, \code{"uobyqa"},
-\code{"lincoa"}, \code{"cobyla"} and \code{NULL}, PRIMA's own choice from the
-constraints, are not available yet.}
+\item{method}{The solver: \code{NULL} for PRIMA's own choice from the
+constraints (see "Choosing a solver"), or one of \code{"newuoa"},
+\code{"uobyqa"}, \code{"bobyqa"}, \code{"lincoa"} and \code{"cobyla"}.}
 
 \item{lower, upper}{Bounds on the variables: \code{NULL} (none), one number
 for every variable, or one per variable. \code{-Inf} and \code{Inf} are no bound.
 Each \code{upper} must exceed its \code{lower} by at least
 \code{2 * .Machine$double.eps}: a variable cannot be fixed this way.}
 
-\item{A_ineq, b_ineq, A_eq, b_eq, nonlinear, m_nonlinear}{Linear and nonlinear
-constraints, which BOBYQA does not take; they must be \code{NULL}.}
+\item{A_ineq, b_ineq}{Linear inequality constraints,
+\code{A_ineq \%*\% x <= b_ineq}: a numeric matrix with one column per
+variable and no row of zeros, and one finite number per row; both or
+neither.}
+
+\item{A_eq, b_eq}{Linear equality constraints, \code{A_eq \%*\% x == b_eq}, in
+the same form.}
+
+\item{nonlinear}{Nonlinear constraints, \code{nonlinear(x, ...) <= 0}: a
+function returning \code{m_nonlinear} numbers, or \code{NULL}.}
+
+\item{m_nonlinear}{The number of values \code{nonlinear} returns: \code{NULL} to
+learn it from the first evaluation, at \code{x0}, or a whole number from 0
+to \code{.Machine$integer.max}.}
 
 \item{control}{Options, from \code{\link[=prima_control]{prima_control()}} or a list of its
 arguments.}
 
 \item{callback}{Not available yet; must be \code{NULL}.}
 
-\item{...}{Further arguments to \code{fn}.}
+\item{...}{Further arguments to \code{fn} and \code{nonlinear}.}
 }
 \value{
 A \code{zuprima_result}, a list with
 \itemize{
-\item \code{x}: the best point found, named as \code{x0} is;
+\item \code{x}: the best point found, named as \code{x0} is; for LINCOA and COBYLA,
+the best of those within \code{ctol} of the constraints, if there are any;
 \item \code{value}: \code{fn} at \code{x}, as PRIMA kept it (see Details), or \code{NA} if no
 evaluation completed;
 \item \code{status}: why the run ended, one of \code{"small_trust_region"} (the
@@ -58,18 +71,27 @@ normal end: the trust region shrank to \code{rhoend}), \code{"ftarget_reached"},
 \code{"maxfun_reached"}, \code{"maxtr_reached"},
 \code{"trust_region_subproblem_failed"}, \code{"nan_inf_x"}, \code{"nan_inf_f"},
 \code{"nan_inf_model"}, \code{"damaging_rounding"} or \code{"terminated"} (an error
-or interrupt in \code{fn});
-\item \code{success}: \code{TRUE} when the status is \code{"small_trust_region"} or
-\code{"ftarget_reached"};
+or interrupt in \code{fn} or \code{nonlinear});
+\item \code{success}: \code{TRUE} when the status is \code{"small_trust_region"} and \code{x}
+violates the constraints by at most \code{ctol}, or \code{"ftarget_reached"};
 \item \code{message}: PRIMA's description of the status;
 \item \code{evaluations}: the number of calls of \code{fn};
+\item \code{constraint_violation}: how far \code{x} is outside the constraints: the
+largest of 0, \code{lower - x}, \code{x - upper}, \code{A_ineq \%*\% x - b_ineq},
+\code{abs(A_eq \%*\% x - b_eq)} and \code{nonlinear(x)}; 0 for NEWUOA, UOBYQA
+and BOBYQA, which keep \code{x} inside any bounds, and \code{NA} if no
+evaluation completed;
+\item \code{nonlinear}: \code{nonlinear} at \code{x}, as PRIMA kept it; \code{numeric(0)}
+without \code{nonlinear}, and \code{NULL} if no evaluation completed;
 \item \code{method}: the solver used.
 }
 }
 \description{
 \code{prima_minimize()} minimises \code{fn}, a function of a numeric vector, from
-its values alone, with one of Powell's solvers as PRIMA implements them.
-This version offers BOBYQA, for problems with bounds on the variables.
+its values alone, with one of Powell's five solvers as PRIMA implements
+them: NEWUOA and UOBYQA for problems without constraints, BOBYQA for
+bounds on the variables, LINCOA for linear constraints and COBYLA for
+nonlinear ones.
 }
 \details{
 Each evaluation calls \code{fn(x, ...)} with \code{x} a double vector, named as
@@ -82,6 +104,48 @@ An error in \code{fn} stops the run, and the same error is raised again once
 PRIMA has returned, with the result so far in its \code{result} field. An
 interrupt does the same: the run stops with status \code{"terminated"}, and
 the interrupt is signalled with the result in its \code{result} field.
+}
+\section{Choosing a solver}{
+
+With \code{method = NULL}, PRIMA's own rule chooses: COBYLA if there are
+nonlinear constraints, else LINCOA if there are linear ones, else BOBYQA
+if \code{lower} or \code{upper} is given (even if infinite), else NEWUOA. A solver
+named in \code{method} must take the constraints given: only COBYLA takes
+\code{nonlinear}; LINCOA and COBYLA take linear constraints; BOBYQA, LINCOA
+and COBYLA take bounds. UOBYQA, which builds full quadratic models from
+\eqn{(n + 1)(n + 2) / 2} points, is only used when asked for. Its memory
+grows with the fourth power of the number of variables: about 0.5 GB for
+100 of them.
+}
+
+\section{Constraints}{
+
+Linear constraints are \code{A_ineq \%*\% x <= b_ineq} and \code{A_eq \%*\% x == b_eq}:
+each \code{A} a numeric matrix with one column per variable and one row per
+constraint, each \code{b} one finite number per row. A row of zeros is
+refused: it is either always or never satisfied. So is a row whose
+entries are all so small that their squares are 0 (below about
+\code{1e-162}). Nonlinear constraints are \code{nonlinear(x, ...) <= 0}, where
+\code{nonlinear} returns \code{m_nonlinear} numbers; \code{NaN}, \code{NA} and infinite
+values are allowed, as for \code{fn}.
+
+COBYLA evaluates \code{fn} and \code{nonlinear} together, at the same points, and
+first at \code{x0}: that evaluation tells it how many values \code{nonlinear}
+returns, when \code{m_nonlinear} is not given, and it is the first of the
+run's evaluations. A run whose \code{nonlinear} returns another number of
+values, at \code{x0} or later, stops with a \code{zuprima_invalid_value} error;
+an error in \code{nonlinear} stops it as one in \code{fn} does.
+
+LINCOA keeps every point it evaluates inside the linear constraints and
+bounds; COBYLA may evaluate points outside them. Both start at \code{x0} as
+given, which must be inside the bounds (to rounding error), but need not
+satisfy the other constraints. If it does not, LINCOA loosens the
+constraints it violates until \code{x0} satisfies them, and says so with a
+\code{zuprima_solver_warning}; its result may then violate the constraints as
+given, which \code{constraint_violation} and \code{success} report.
+}
+
+\section{Where BOBYQA starts}{
 
 BOBYQA starts at \code{x0} unless a coordinate is within \code{rhobeg} of a bound.
 Such a coordinate is moved onto the bound if it is within \code{rhobeg / 2}
@@ -90,6 +154,7 @@ of it, and to \code{rhobeg} away from it otherwise, with a
 by rounding error alone (at most \code{.Machine$double.eps} times the bound,
 or times 1 if the bound is smaller) is moved onto the bound the same way.
 }
+
 \section{Conditions}{
 
 Every error inherits \code{zuprima_error} and every warning
@@ -97,12 +162,13 @@ Every error inherits \code{zuprima_error} and every warning
 \itemize{
 \item \code{zuprima_invalid_argument}: an argument PRIMA would refuse or change,
 detected before the run starts;
-\item \code{zuprima_invalid_value}: \code{fn} returned something other than one
-number; the condition's \code{result} field holds the result so far;
+\item \code{zuprima_invalid_value}: \code{fn} or \code{nonlinear} returned something other
+than the numbers it should; the condition's \code{result} field holds the
+result so far, and \code{fun} says which function it was;
 \item \code{zuprima_internal_error}: PRIMA failed in a way zuprima should have
 prevented, or could not allocate memory;
 \item \code{zuprima_x0_adjusted} (warning): BOBYQA would not start at \code{x0}, see
-Details; fields \code{x0} (as given) and \code{start};
+"Where BOBYQA starts"; fields \code{x0} (as given) and \code{start};
 \item \code{zuprima_solver_warning} (warning): a warning from PRIMA itself, after
 the run, with fields \code{solver} and \code{message};
 \item \code{zuprima_large_problem} (warning): more than 2000 variables, beyond
@@ -114,12 +180,27 @@ what these methods are designed for.
 rosenbrock <- function(x) {
   100 * (x[2] - x[1]^2)^2 + (1 - x[1])^2
 }
+# No constraints: NEWUOA.
+fit <- prima_minimize(rosenbrock, c(-1.2, 1))
+fit$x
+fit$method
+
+# Bounds: BOBYQA.
+prima_minimize(rosenbrock, c(-1.2, 1), lower = -2, upper = 0.5)$x
+
+# x1 + x2 <= 1: LINCOA.
+prima_minimize(
+  rosenbrock, c(-1.2, 1),
+  A_ineq = matrix(c(1, 1), 1), b_ineq = 1
+)$x
+
+# Inside the unit circle: COBYLA.
 fit <- prima_minimize(
   rosenbrock, c(-1.2, 1),
-  method = "bobyqa", lower = c(-2, -2), upper = c(2, 2)
+  nonlinear = function(x) sum(x^2) - 1
 )
 fit$x
-fit$status
+fit$nonlinear
 }
 \seealso{
 \code{\link[=prima_control]{prima_control()}} for the options.

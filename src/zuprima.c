@@ -15,7 +15,7 @@
 #include "zpr_eval.h"
 
 static const R_CallMethodDef zpr_call_entries[] = {
-  {"zpr_minimize", (DL_FUNC) &zpr_minimize, 11},
+  {"zpr_minimize", (DL_FUNC) &zpr_minimize, 18},
   {"zpr_build_info", (DL_FUNC) &zpr_build_info, 3},
   {"zpr_run_state", (DL_FUNC) &zpr_run_state, 0},
   {NULL, NULL, 0}

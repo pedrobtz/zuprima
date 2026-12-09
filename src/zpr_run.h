@@ -35,20 +35,44 @@ typedef struct zpr_run {
   const double *x0;
   const double *xl;
   const double *xu;
-  prima_obj_t calfun;
-  void *data;     /* to calfun and stop */
+  prima_obj_t calfun;   /* every solver but COBYLA */
+  prima_objcon_t calcfc; /* COBYLA */
+  void *data;     /* to calfun, calcfc and stop */
   zpr_stop_t stop; /* NULL: never stop early */
 
-  /* Options, passed as given; NaN or 0 is PRIMA's "absent". */
+  /* Linear constraints, LINCOA and COBYLA: A_ineq x <= b_ineq and
+   * A_eq x = b_eq, each A m by n in row-major order (prima.h), or 0 and
+   * NULL. */
+  int m_ineq;
+  const double *a_ineq;
+  const double *b_ineq;
+  int m_eq;
+  const double *a_eq;
+  const double *b_eq;
+  /* COBYLA's nonlinear constraints: how many calcfc returns, and, if
+   * nlconstr0 is not NULL, calcfc's values at x0, f0 and nlconstr0, which
+   * COBYLA then uses as its first evaluation instead of calling calcfc
+   * (prima.h). */
+  int m_nlcon;
+  double f0;
+  const double *nlconstr0;
+
+  /* Options, passed as given; NaN or 0 is PRIMA's "absent", except for
+   * ctol, which PRIMA's C interface always passes on (prima_init_options()
+   * sets sqrt(DBL_EPSILON)). */
   double rhobeg;
   double rhoend;
   double ftarget;
+  double ctol;
   int maxfun;
   int npt;
 
-  /* Results. x is the caller's, n values; the rest are written. */
+  /* Results. x is the caller's, n values, and nlconstr the caller's,
+   * m_nlcon values, or NULL; the rest are written. */
   double *x;
+  double *nlconstr;
   double f;
+  double cstrv;    /* 0 for the solvers without constraints */
   int nf;
   int status;      /* the solver's prima_rc_t; see zpr_run_minimize() */
   int success;
@@ -62,7 +86,8 @@ typedef struct zpr_run {
  * Runs PRIMA on run. Returns prima_minimize()'s value: PRIMA_RC_DFT when
  * the solver ran, and then run->status is the solver's code; otherwise the
  * code of what prima_minimize() refused or failed to allocate, and
- * run->status is the same, run->x unchanged and run->nf 0.
+ * run->status is the same, run->x and run->nlconstr unchanged and run->nf
+ * 0.
  */
 prima_rc_t zpr_run_minimize(zpr_run *run);
 
