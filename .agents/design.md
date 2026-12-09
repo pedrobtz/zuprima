@@ -346,7 +346,12 @@ growable C buffer owned by an external pointer.
 - `DESCRIPTION`: `SystemRequirements` empty (R itself requires a
   Fortran compiler); `Suggests: minqa, nloptr, lme4, testthat, withr`.
 - `src/Makevars`: hidden visibility for C; `R_init_zuprima` the only
-  export; Fortran objects in the generated order.
+  export; Fortran objects in the generated order. Decided 2026-12-09
+  (Stage 0): `PKG_CFLAGS = $(C_VISIBILITY)`, R's own spelling of
+  `-fvisibility=hidden`, with `R_init_zuprima` marked `attribute_visible`;
+  and `src/zuprima-win.def` listing the one export, because Windows ignores
+  visibility and R otherwise exports every global symbol of the objects
+  there.
 - Stage 0 measures compile time (about 28,000 lines of Fortran and C at
   `43863c6`, including files not vendored), warnings under CRAN's
   gfortran and `flang-new` flags, and the compiled-code NOTE after §8.2.
@@ -374,6 +379,9 @@ growable C buffer owned by an external pointer.
 - **Symbols:** no `_gfortran_stop_*`, `_gfortran_st_write`, `exit` or
   stdio in the shared object.
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
+  Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
+  `true`, so CRAN never runs them; the coverage workflow's native job
+  sets it, so CI runs them on every pull request.
 
 ## 14. Performance targets
 
