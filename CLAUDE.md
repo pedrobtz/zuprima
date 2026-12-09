@@ -314,7 +314,9 @@ deallocates `xl_loc` when `xu_loc` is allocated (`if (allocated(xu_loc))
 deallocate (xl_loc)`), so pass both bounds or neither; flang puts
 automatic arrays on the stack (upstream builds with `-mmlir
 -fdynamic-heap-array`, which R cannot pass), so BOBYQA overflows an 8 MB
-stack from about `n = 350` (#18); `safealloc()` assigns to the array
+stack from about `n = 350`, and COBYLA, whose filter is `m` by
+`min(2000, maxfun)` doubles, from about 510 constraints (#18; `ctest`
+skips the filter site under flang); `safealloc()` assigns to the array
 before `validate()` sees a failed allocation (writing through an
 unallocated array), and `validate()` now returns; and the gfortran
 runtime's `_gfortran_os_error_at` still ends the process when an

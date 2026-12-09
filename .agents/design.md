@@ -556,7 +556,18 @@ growable C buffer owned by an external pointer.
   and `minqa`'s NEWUOA and UOBYQA and `nloptr`'s COBYLA must reach one
   too. The same-optimum comparison with `nloptr` is made where the
   minimum is unique: Hock and Schittkowski problems 21, 28, 35, 43, 48
-  and 76, with published optima, which LINCOA reaches too.
+  and 76, with published optima, which LINCOA reaches too. A fixture run
+  that ran out of evaluations may converge first elsewhere: COBYLA's
+  `chrosen6_ball`, cut at 3000 within 1e-8 of its minimum's value,
+  converges after 2861 on GitHub's Ubuntu runners. Such a run must end
+  within `sqrt(rhoend)` of the cut-off run's value, or at a minimum
+  another fixture run reaches.
+- Measured 2026-12-09 (Stage 3, #18): built with flang 23, COBYLA's
+  filter, `CONFILT(M, MIN(MAXFILT, MAXFUN))` in `cobylb.f90`, is an
+  automatic array on the stack, and overflows an 8 MB stack from about
+  510 constraints (bounds, linear and nonlinear together) at `maxfun`
+  2000 or more. `ctest/run-test.c` skips the `preproc.f90:236` site
+  under flang, where it would need 300 MB of stack.
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
