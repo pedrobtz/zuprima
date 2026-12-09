@@ -18,14 +18,22 @@ permissions:
 
 jobs:
   # The evaluation trampoline: R calling PRIMA calling R, every path of
-  # src/zpr_eval.c, in tools/alloc-exercise.R.
+  # src/zpr_eval.c, in tools/alloc-exercise.R. The baseline is the same
+  # script stopped before its first run, so the floor covers R's start-up
+  # and library(zuprima), about 22,200 allocations. With the default
+  # baseline, R's start-up alone, the first 300 positions all fell in
+  # library() and failed in R's own code. The first run reaches PRIMA
+  # about 300 allocations after this floor, and the sweep goes 700 into it.
   trampoline:
     uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
     with:
+      baseline-run: Rscript tools/alloc-exercise.R startup
       run: Rscript tools/alloc-exercise.R
-      # R's own failures and zuprima_internal_error for PRIMA's result.
-      expect-pattern: "cannot allocate|memory exhausted"
-      max-allocations: 300
+      # R's own failures ("cannot allocate vector", "could not allocate
+      # memory" from R_alloc() and R_Calloc(), TRE's "Out of memory") and
+      # zuprima_internal_error for PRIMA's result.
+      expect-pattern: "cannot allocate|could not allocate|memory exhausted|Out of memory"
+      max-allocations: 1000
 
   # PRIMA and zuprima's run layer without R: ctest/run-test --alloc. The
   # baseline builds it with the interposer unset, so the build's

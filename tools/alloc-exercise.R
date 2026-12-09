@@ -5,6 +5,10 @@
 # PRIMA's result), never with a signal or the Fortran runtime's exit; a
 # result that comes back wrong ends it with "alloc-exercise:", which the
 # sweep reports.
+#
+# With the argument "startup" it stops before the first run: the sweep's
+# baseline, so that the sweep starts at the runs' allocations rather than
+# in R's start-up and library().
 library(zuprima)
 
 check <- function(ok, what) {
@@ -13,6 +17,9 @@ check <- function(ok, what) {
 
 rosen <- function(x) 100 * (x[2] - x[1]^2)^2 + (1 - x[1])^2
 control <- prima_control(maxfun = 40)
+if (identical(commandArgs(trailingOnly = TRUE), "startup")) {
+  quit(save = "no")
+}
 
 # A run that ends normally, with bounds.
 r <- prima_minimize(
