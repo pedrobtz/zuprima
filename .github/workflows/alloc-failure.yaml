@@ -1,0 +1,39 @@
+# Allocation-failure injection (pedrobtz/r-actions' alloc-failure.yml): the
+# workload runs once per allocation, failing a different one each time. A
+# failed allocation must end it with an R error, never with a signal or the
+# Fortran runtime's exit (assurance.md).
+on:
+  # The sweep restarts the program once per allocation, so this runs on a
+  # schedule and on demand, never on pull requests:
+  # `gh workflow run alloc-failure.yaml --ref <branch>`.
+  # zuprima's slot in the portfolio's weekend window (ci.md): Saturday 14:xx UTC.
+  schedule:
+    - cron: "57 14 * * 6"
+  workflow_dispatch:
+
+name: alloc-failure
+
+permissions:
+  contents: read
+
+jobs:
+  # The evaluation trampoline: R calling PRIMA calling R, every path of
+  # src/zpr_eval.c, in tools/alloc-exercise.R.
+  trampoline:
+    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
+    with:
+      run: Rscript tools/alloc-exercise.R
+      # R's own failures and zuprima_internal_error for PRIMA's result.
+      expect-pattern: "cannot allocate|memory exhausted"
+      max-allocations: 300
+
+  # PRIMA and zuprima's run layer without R: ctest/run-test --alloc. The
+  # baseline builds it with the interposer unset, so the build's
+  # allocations are not counted, and the sweep starts at the program's.
+  ctest:
+    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
+    with:
+      baseline-run: env -u LD_PRELOAD make -C ctest programs FC=gfortran CC=gcc > /dev/null
+      run: ctest/build/gfortran/run-test --alloc
+      expect-pattern: "cannot allocate"
+      max-allocations: 300

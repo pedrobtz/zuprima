@@ -28,3 +28,4 @@
 ^src/.*\.mod$
 ^src/symbols\.rds$
 ^tools/vendor-verify$
+^tools/alloc-exercise\.R$
