@@ -4,6 +4,10 @@
 
 - **Pedro Baltazar**. Author, maintainer, copyright holder.
 
+- **Zaikun Zhang**. Contributor, copyright holder.  
+  Author of PRIMA, the bundled Fortran and C code in src/prima; see
+  inst/COPYRIGHTS
+
 ## Citation
 
 Source:

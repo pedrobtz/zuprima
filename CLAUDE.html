@@ -49,7 +49,7 @@
 </div>
 <div class="section level2">
 <h2 id="current-state">Current state<a class="anchor" aria-label="anchor" href="#current-state"></a></h2>
-<p>Design adopted 2026-12-09. Stage 0 gave the package its identity and CI: real <code>DESCRIPTION</code>, routine registration with <code>R_init_zuprima</code> the only export, the symbol test, the test runner and <code>skip_heavy()</code>. No functionality yet, and PRIMA is not vendored. The roadmap in <code>.agents/roadmap.md</code> takes it to v0.1.0. Stage 1 (vendor, patch, build CRAN-clean with gfortran and <code>flang-new</code>) is a go/no-go for the whole package.</p>
+<p>Design adopted 2026-12-09. Stage 0 gave the package its identity and CI: real <code>DESCRIPTION</code>, routine registration with <code>R_init_zuprima</code> the only export, the symbol test, the test runner and <code>skip_heavy()</code>. Stage 1 vendored PRIMA under <code>src/prima/</code>, patched, and builds it CRAN-clean with gfortran and <code>flang-new</code> 23; <code>ctest/</code> drives it from C, and upstream’s own build gave the fixtures. There is no R-facing solver yet: Stage 2 adds the trampoline and <code>prima_minimize(method = "bobyqa")</code>. The roadmap in <code>.agents/roadmap.md</code> takes it to v0.1.0.</p>
 </div>
 <div class="section level2">
 <h2 id="versions-and-dependents">Versions and dependents<a class="anchor" aria-label="anchor" href="#versions-and-dependents"></a></h2>
@@ -61,7 +61,14 @@
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="ex">R</span> CMD INSTALL . <span class="kw">&amp;&amp;</span> <span class="ex">Rscript</span> tools/ci-run-tests.R     <span class="co"># the suite as CI runs it</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="va">ZUPRIMA_TEST_SEED</span><span class="op">=&lt;</span>n<span class="op">&gt;</span> Rscript <span class="ex">tools/ci-run-tests.R</span>  <span class="co"># replay a shuffled order</span></span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="va">ZUPRIMA_HEAVY_TESTS</span><span class="op">=</span>true <span class="ex">Rscript</span> <span class="at">-e</span> <span class="st">'devtools::test()'</span>  <span class="co"># with the heavy sets</span></span></code></pre></div>
-<p><code>tools/ci-run-tests.R</code> runs the installed package’s tests in its namespace, shuffled, with the seed printed. <code>tools/vendor-prima</code> and <code>tools/run-benchmarks</code> are planned (design §8.1, §14).</p>
+<p><code>tools/ci-run-tests.R</code> runs the installed package’s tests in its namespace, shuffled, with the seed printed. <code>tools/run-benchmarks</code> is planned (design §14).</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="kw">(</span><span class="bu">cd</span> ctest <span class="kw">&amp;&amp;</span> <span class="fu">make</span><span class="kw">)</span>                  <span class="co"># PRIMA without R: Rosenbrock, nesting, hooks</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="kw">(</span><span class="bu">cd</span> ctest <span class="kw">&amp;&amp;</span> <span class="fu">make</span> FC=flang-new-23<span class="kw">)</span>  <span class="co"># the same with flang</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="kw">(</span><span class="bu">cd</span> ctest <span class="kw">&amp;&amp;</span> <span class="fu">make</span> fixtures-check<span class="kw">)</span>   <span class="co"># bit for bit against the fixtures (x86_64 gfortran)</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="ex">tools/vendor-verify</span>                 <span class="co"># src/prima/ against VERSION; --upstream re-vendors</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="va">FC_PP</span><span class="op">=</span>gfortran <span class="ex">tools/vendor-prima</span>   <span class="co"># re-vendor (see "Vendored native code")</span></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a><span class="ex">tools/make-prima-fixtures</span>           <span class="co"># rewrite the fixtures (x86_64 Linux gfortran)</span></span></code></pre></div>
+<p><code>configure</code> writes <code>src/Makevars</code> from <code>src/Makevars.in</code>; <code>cleanup</code> removes it with the objects and <code>.mod</code> files. Run <code>./cleanup</code> before switching between an in-place build and <code>R CMD build</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="architecture">Architecture<a class="anchor" aria-label="anchor" href="#architecture"></a></h2>
@@ -69,8 +76,14 @@
 <ul><li>
 <code>src/zuprima.c</code>: <code>R_init_zuprima()</code>, marked <code>attribute_visible</code>, the only exported symbol; it registers the <code>.Call</code> routines, turns dynamic lookup off and forces symbols.</li>
 <li>
-<code>src/Makevars</code>: <code>PKG_CFLAGS = $(C_VISIBILITY)</code> (R’s <code>-fvisibility=hidden</code>). Windows ignores visibility, so <code>src/zuprima-win.def</code> lists its exports; a new exported entry point goes in both places, never anywhere else.</li>
-<li>PRIMA’s Fortran and C interface will sit under <code>src/prima/</code>.</li>
+<code>src/prima/</code>: PRIMA’s Fortran (pre-processed <code>.f90</code>) and C interface, generated by <code>tools/vendor-prima</code>; never edited by hand. Its <code>.mod</code> files are written to <code>src/</code>.</li>
+<li>
+<code>src/zpr_prima_hooks.c</code>: the C end of the patches, no R headers. PRIMA’s <code>errstop()</code> and <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> land here (counted; first errstop and last warning kept with <code>zpr_prima_errstop_message()</code> and friends, cleared by <code>zpr_prima_hooks_reset()</code>), <code>fprint()</code> is discarded, and numbers are formatted with <code>snprintf()</code>. Stage 2 reads these after each run.</li>
+<li>Exports: <code>configure</code> probes the linker and writes <code>src/Makevars</code> from <code>src/Makevars.in</code>, with <code>-Wl,--version-script=zuprima.map</code> or <code>-Wl,-exported_symbol,_R_init_zuprima</code>; <code>PKG_CFLAGS = $(C_VISIBILITY)</code> for C. Windows has <code>src/Makevars.win</code> and <code>src/zuprima-win.def</code>. A new exported entry point goes in <code>src/zuprima.map</code>, <code>configure</code>’s macOS flag and the <code>.def</code>; there should never be one.</li>
+<li>
+<code>src/Makevars.in</code> and <code>src/Makevars.win</code> are generated from <code>tools/Makevars.in</code>: objects in PRIMA’s build order, module dependencies, <code>all: $(SHLIB)</code> first, <code>$(FLIBS)</code> in <code>PKG_LIBS</code> (R adds it only when <code>src/</code> itself holds Fortran). Edit the template, then re-run <code>tools/vendor-prima</code>.</li>
+<li>
+<code>ctest/</code>: <code>prima-test.c</code> (each solver on Rosenbrock, a run nested in another’s objective, a warning through the hooks), <code>hooks-test.f90</code> (number formatting against the compiler’s own <code>WRITE</code>; <code>validate()</code> returns), <code>fixtures.c</code> (the fixture driver, shared with <code>tools/make-prima-fixtures</code>). Builds with any <code>FC</code>, in <code>ctest/build/&lt;compiler&gt;/</code>, and fails on any compiler message about the vendored code. <code>fixtures-check</code> builds again in <code>ctest/build/&lt;compiler&gt;-fixtures/</code> with <code>-ffp-contract=off</code>.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="invariants-that-are-easy-to-break">Invariants that are easy to break<a class="anchor" aria-label="anchor" href="#invariants-that-are-easy-to-break"></a></h2>
@@ -80,9 +93,11 @@
 <li>
 <strong>The callback context is one static pointer, saved and restored</strong> around each run, because <code>prima_callback_t</code> has no user-data argument. A nested <code>prima_minimize()</code> inside <code>fn</code> breaks if it is not restored (§4, D3).</li>
 <li>
-<strong>The shared object holds no <code>_gfortran_stop_*</code>, <code>_gfortran_st_write</code>, <code>exit</code> or stdio symbol.</strong> <code>error stop</code> would kill R; any Fortran write draws a CRAN NOTE. Both are patched out of the vendored code (§8.2, D5), and a test checks the symbols.</li>
+<strong>zuprima’s object files reference no <code>_gfortran_stop_*</code>, <code>_gfortran_st_*</code>, flang <code>_FortranAio*</code> or <code>_FortranAStopStatement*</code>, <code>exit</code> or stdio symbol.</strong> <code>error stop</code> would kill R; any Fortran write draws a CRAN NOTE. Both are patched out of the vendored code (§8.2, D5), and <code>test-symbols.R</code> checks the objects, not the shared object, which holds flang’s statically linked runtime whoever calls it.</li>
 <li>
-<strong><code>R_init_zuprima</code> is the only exported symbol</strong>, with hidden visibility from Stage 0. Internal C names use <code>zpr_</code> / <code>ZPR_</code>.</li>
+<strong>No object may ask for an executable stack.</strong> glibc 2.41 and later refuse to load it. An internal procedure passed as an argument does it (trampolines); patch 0003 removed PRIMA’s (§8.2 item 4, D14). Check with <code>readelf -SW &lt;obj&gt; | grep GNU-stack</code> (flags <code>X</code>) on Linux.</li>
+<li>
+<strong><code>R_init_zuprima</code> is the only exported symbol</strong>: hidden visibility for C, the linker’s export list for Fortran (D15). Internal C names use <code>zpr_</code> / <code>ZPR_</code>.</li>
 <li>
 <strong>Every check PRIMA’s own <code>validate()</code> would make is made first</strong> in R and <code>src/zpr_validate.c</code>, so status <code>"invalid_input"</code> is never reached; reaching it is an internal error (§4, §6).</li>
 <li>Messages and documentation are in en-GB.</li>
@@ -90,24 +105,48 @@
 <div class="section level2">
 <h2 id="testing">Testing<a class="anchor" aria-label="anchor" href="#testing"></a></h2>
 <ul><li>
-<code>test-symbols.R</code>: the shared object exports only <code>R_init_zuprima</code> (<code>nm</code>, or <code>objdump -p</code> on Windows; it skips only where the tool is absent), and R’s DLL table shows dynamic lookup off and symbols forced. Helpers in <code>helper-symbols.R</code>; Stage 1 extends it to the object files.</li>
+<code>test-symbols.R</code>: the shared object exports only <code>R_init_zuprima</code> (<code>nm</code>, or <code>objdump -p</code> on Windows; it skips only where the tool is absent), and R’s DLL table shows dynamic lookup off and symbols forced. Helpers in <code>helper-symbols.R</code>. The object files reference no forbidden symbol (<code>object_symbols()</code> and <code>forbidden_symbol()</code> in <code>helper-vendor.R</code>): <code>libs/symbols.rds</code> under R CMD check, <code>nm</code> on <code>src/</code> objects under <code>devtools::test()</code>; it skips only when neither exists.</li>
+<li>
+<code>test-vendor.R</code>: every file under <code>src/prima/</code> has the SHA-256 <code>VERSION</code> records, both directions (needs R 4.5’s <code><a href="https://rdrr.io/r/tools/sha256sum.html" class="external-link">tools::sha256sum()</a></code>); the fixtures’ commit is <code>VERSION</code>’s. <code>zuprima_source_dir()</code> finds the sources beside the tests or in <code>00_pkg_src</code>.</li>
+<li>
+<code>tests/testthat/fixtures/prima-&lt;solver&gt;.json</code>: upstream PRIMA’s results (design D11), one JSON object per run and line, doubles as C <code>%a</code> strings that <code><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric()</a></code> reads exactly, made with <code>-ffp-contract=off</code>. Fused multiply-add changes every run, and gcc on <code>ubuntu-latest</code> (Ubuntu 26.04) defaults to <code>-march=x86-64-v3</code>, which has it (design §13). Stage 2 compares with them.</li>
 <li>
 <code>skip_heavy()</code> (<code>helper-heavy.R</code>, tested in <code>test-heavy.R</code>) skips unless <code>ZUPRIMA_HEAVY_TESTS=true</code>. The CRAN suite must stay under 15 s; heavy problem sets go behind it. The coverage workflow’s native job sets it.</li>
-</ul><p>Planned (design §13): <code>minqa</code> and <code>nloptr</code> as oracles, fixtures from upstream PRIMA’s own build, Moré–Garbow–Hillstrom problems and robustness regressions.</p>
+</ul><p>Planned (design §13): <code>minqa</code> and <code>nloptr</code> as oracles, Moré–Garbow–Hillstrom problems and robustness regressions.</p>
 </div>
 <div class="section level2">
 <h2 id="continuous-integration">Continuous integration<a class="anchor" aria-label="anchor" href="#continuous-integration"></a></h2>
-<p>Calls the shared <code>r-cmd-check</code>, <code>coverage</code>, <code>assurance</code> and <code>cran-release</code> workflows from <code>pedrobtz/r-actions</code> (<code>@v1</code>; the write-token callers, <code>coverage</code> and <code>cran-release</code>, pinned to the v1 commit), plus a <code>pkgdown</code> workflow on <code>r-lib/actions</code>. No workflow of its own yet.</p>
+<p>Calls the shared <code>r-cmd-check</code>, <code>coverage</code>, <code>assurance</code>, <code>cran-release</code>, <code>native-checks</code> (sanitizers, valgrind, lto, rchk, analyzers, cran-special), <code>gctorture</code>, <code>platforms</code>, <code>vendor</code> and <code>vendor-upstream</code> workflows from <code>pedrobtz/r-actions</code> (<code>@v1</code>; the write-token callers, <code>coverage</code> and <code>cran-release</code>, pinned to the v1 commit), plus a <code>pkgdown</code> workflow on <code>r-lib/actions</code>. No workflow of its own.</p>
 <ul><li>
 <code>R-CMD-check.yaml</code>: <code>profile: auto</code>; the default runner legs plus Windows on R-devel (full profile only). Weekly full run Saturday 14:38 UTC. <code>pre-install: Rscript tools/ci-binaries.R</code> takes the Suggests and rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, and pandoc from GitHub, then skips pak’s apt step if they all load; that keeps the quick <code>clang23</code> leg under five minutes (roadmap, Stage 0).</li>
 <li>
 <code>coverage.yaml</code>: <code>native: true</code>, running <code>tools/ci-run-tests.R</code> with <code>ZUPRIMA_HEAVY_TESTS=true</code>.</li>
 <li>
-<code>assurance.yaml</code>: <code>ungated-jobs: fail</code>. Acceptance requires an <code>R CMD check --as-cran</code> leg built with <code>flang-new</code> as well as gfortran (design §18). The <code>flang-new</code> leg is the <code>clang23</code> container with a stanza in the caller’s <code>container-makevars</code> that links flang’s runtime (design D12); keep the stanza when r-actions changes its default lines, and drop it once r-hub or r-actions fix the image.</li>
+<code>assurance.yaml</code>: <code>ungated-jobs: fail</code>.</li>
+<li>
+<code>native-checks.yaml</code>: rchk leaves out <code>prima/*</code> objects (no R API there); analyzers report <code>src/prima</code> without gating on it. Weekly Saturday 14:47 UTC.</li>
+<li>
+<code>gctorture.yaml</code>: quick step on pull requests, step 100 daily (03:17 UTC) and on dispatch; a scheduled failure keeps one <code>gctorture</code> issue.</li>
+<li>
+<code>platforms.yaml</code>: Ubuntu only, <code>tools/ci/platform.sh ubuntu</code>: <code>ctest/</code> with gfortran (<code>-Wall -pedantic</code>) and apt.llvm.org’s <code>flang-new-23</code> (<code>-pedantic</code>), and <code>fixtures-check</code> on x86_64. Weekly Saturday 14:52.</li>
+<li>
+<code>vendor.yaml</code>: <code>tools/vendor-verify</code> (on CI it also re-vendors from upstream); a pull request touching <code>src/prima/</code> must change <code>src/prima/VERSION</code>.</li>
+<li>
+<code>vendor-upstream.yaml</code>: weekly, an issue when PRIMA releases past <code>VERSION</code>’s <code>release:</code> (<code>v0.7.2</code>). Acceptance requires an <code>R CMD check --as-cran</code> leg built with <code>flang-new</code> as well as gfortran (design §18). The <code>flang-new</code> leg is the <code>clang23</code> container with a stanza in the caller’s <code>container-makevars</code> that links flang’s runtime (design D12); keep the stanza when r-actions changes its default lines, and drop it once r-hub or r-actions fix the image.</li>
 </ul></div>
 <div class="section level2">
 <h2 id="vendored-native-code">Vendored native code<a class="anchor" aria-label="anchor" href="#vendored-native-code"></a></h2>
-<p>PRIMA (BSD-3-Clause, licence into <code>inst/COPYRIGHTS</code>), at <code>main</code> commit <code>2e786b4</code> (design D10). What is vendored, the three local patches and the build order are in design §8. Fill in the pinned tag, commit and applied patches here once <code>tools/vendor-prima</code> has run.</p>
+<p>PRIMA, BSD-3-Clause, Zaikun Zhang (<code>ctb</code>, <code>cph</code> in <code>Authors@R</code>; licence in <code>inst/COPYRIGHTS</code>). Pinned to <code>main</code> commit <code>2e786b40d7a3a368352a41ac6c58e5a123804d06</code> (2026-12-07), no tag: the newest release it contains is <code>v0.7.2</code> (design D10). <code>src/prima/VERSION</code> records the commit, the patches, the pre-processor and the SHA-256 of every file.</p>
+<p>Local patches, <code>tools/patches/</code>, applied in order to upstream before pre-processing (design §8.2):</p>
+<ol style="list-style-type: decimal"><li>
+<code>0001-errstop-returns.patch</code>: <code>errstop()</code> and <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">warning()</a></code> call C (<code>zpr_prima_errstop()</code>, <code>zpr_prima_warning()</code>) instead of writing to <code>STDERR</code> and <code>ERROR STOP</code>; <code>errstop()</code> returns.</li>
+<li>
+<code>0002-no-fortran-io.patch</code>: <code>string.f90</code>’s number conversions call C; <code>fprint()</code> hands its string to C, which discards it.</li>
+<li>
+<code>0003-no-trampolines.patch</code>: the C interface’s objective and callback wrappers are module procedures, with the C pointers and user data in saved-and-restored module variables, so no object asks for an executable stack.</li>
+</ol><p>Not a patch: <code>-DPRIMAC_STATIC</code> in <code>PKG_CPPFLAGS</code> keeps <code>__declspec</code> out of <code>prima.h</code> on Windows.</p>
+<p>To move the pin or change a patch: edit <code>PRIMA_COMMIT</code>, <code>PRIMA_COMMIT_DATE</code> and <code>PRIMA_RELEASE</code> in <code>tools/vendor-prima</code>, or the patch (regenerate it as a <code>git diff</code> against upstream, keeping its header); run <code>FC_PP=gfortran tools/vendor-prima</code>, then <code>tools/vendor-verify --upstream</code>; rewrite the fixtures with <code>tools/make-prima-fixtures</code> on x86_64 Linux (its header shows a podman line); run <code>ctest/</code> with gfortran and flang and the R tests. The pre-processor must be gfortran’s (<code>-E -cpp -P -undef</code>); <code>vendor.yaml</code> re-vendors on CI and compares byte for byte, ignoring only the pre-processor’s version line.</p>
+<p>Known upstream issues left as they are, for Stage 2: <code>&lt;solver&gt;_c</code> deallocates <code>xl_loc</code> when <code>xu_loc</code> is allocated (<code>if (allocated(xu_loc)) deallocate (xl_loc)</code>), so pass both bounds or neither; flang puts automatic arrays on the stack (upstream builds with <code>-mmlir -fdynamic-heap-array</code>, which R cannot pass), a limit on large <code>n</code>; <code>safealloc()</code> assigns to the array before <code>validate()</code> sees a failed allocation (writing through an unallocated array), and <code>validate()</code> now returns; and the gfortran runtime’s <code>_gfortran_os_error_at</code> still ends the process when an automatic array cannot be allocated. These are alloc-failure’s to settle.</p>
 </div>
 </div>
 

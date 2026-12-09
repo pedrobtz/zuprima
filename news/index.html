@@ -36,6 +36,7 @@
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="zuprima-0009000">zuprima 0.0.0.9000<a class="anchor" aria-label="anchor" href="#zuprima-0009000"></a></h2>
 <ul><li>Initial CRAN submission.</li>
+<li>Bundles PRIMA, Zaikun Zhang’s Fortran implementation of Powell’s derivative-free solvers, with its C interface, at upstream commit <code>2e786b4</code>, patched so that it never stops R, writes to the console or needs an executable stack. It builds with gfortran and with LLVM <code>flang-new</code>. There is no R function to call it yet.</li>
 </ul></div>
   </main></div>
 

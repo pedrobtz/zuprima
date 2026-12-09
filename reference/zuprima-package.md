@@ -24,3 +24,8 @@ Useful links:
 Authors:
 
 - Pedro Baltazar <pedrobtz@gmail.com> \[copyright holder\]
+
+Other contributors:
+
+- Zaikun Zhang (Author of PRIMA, the bundled Fortran and C code in
+  src/prima; see inst/COPYRIGHTS) \[contributor, copyright holder\]
