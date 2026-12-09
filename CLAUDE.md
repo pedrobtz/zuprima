@@ -35,11 +35,13 @@ design decides.
 
 ## Current state
 
-Scaffolded with `create-pkg.sh`; design adopted 2026-12-09. No
-functionality yet: `src/zuprima.c` is the empty `use_c()` stub and PRIMA
-is not vendored. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
-Stage 0 (vendor, patch, build CRAN-clean with gfortran and `flang-new`)
-is a go/no-go for the whole package.
+Design adopted 2026-12-09. Stage 0 gave the package its identity and CI:
+real `DESCRIPTION`, routine registration with `R_init_zuprima` the only
+export, the symbol test, the test runner and `skip_heavy()`. No
+functionality yet, and PRIMA is not vendored. The roadmap in
+`.agents/roadmap.md` takes it to v0.1.0. Stage 1 (vendor, patch, build
+CRAN-clean with gfortran and `flang-new`) is a go/no-go for the whole
+package.
 
 ## Versions and dependents
 
@@ -52,15 +54,30 @@ this release.
 
 ## Commands
 
-Only the shared commands so far. `tools/vendor-prima` and
+The shared commands, plus:
+
+``` sh
+R CMD INSTALL . && Rscript tools/ci-run-tests.R     # the suite as CI runs it
+ZUPRIMA_TEST_SEED=<n> Rscript tools/ci-run-tests.R  # replay a shuffled order
+ZUPRIMA_HEAVY_TESTS=true Rscript -e 'devtools::test()'  # with the heavy sets
+```
+
+`tools/ci-run-tests.R` runs the installed package’s tests in its
+namespace, shuffled, with the seed printed. `tools/vendor-prima` and
 `tools/run-benchmarks` are planned (design §8.1, §14).
 
 ## Architecture
 
-To be written as stages land; see `.agents/design.md` §4. The scaffold
-set up C via `usethis::use_c()` (`src/zuprima.c`, `@useDynLib` in
-`R/zuprima-package.R`); PRIMA’s Fortran and C interface will sit under
-`src/prima/`.
+To be written as stages land; see `.agents/design.md` §4.
+
+- `src/zuprima.c`: `R_init_zuprima()`, marked `attribute_visible`, the
+  only exported symbol; it registers the `.Call` routines, turns dynamic
+  lookup off and forces symbols.
+- `src/Makevars`: `PKG_CFLAGS = $(C_VISIBILITY)` (R’s
+  `-fvisibility=hidden`). Windows ignores visibility, so
+  `src/zuprima-win.def` lists its exports; a new exported entry point
+  goes in both places, never anywhere else.
+- PRIMA’s Fortran and C interface will sit under `src/prima/`.
 
 ## Invariants that are easy to break
 
@@ -89,21 +106,43 @@ These are fixed by the design before any code exists:
 
 ## Testing
 
-None yet. Planned (design §13): `minqa` and `nloptr` as oracles,
-fixtures from Python’s `prima`, Moré–Garbow–Hillstrom problems,
-robustness regressions, and the symbol check. The CRAN suite must stay
-under 15 s; heavy problem sets go behind `skip_heavy()`.
+- `test-symbols.R`: the shared object exports only `R_init_zuprima`
+  (`nm`, or `objdump -p` on Windows; it skips only where the tool is
+  absent), and R’s DLL table shows dynamic lookup off and symbols
+  forced. Helpers in `helper-symbols.R`; Stage 1 extends it to the
+  object files.
+- `skip_heavy()` (`helper-heavy.R`, tested in `test-heavy.R`) skips
+  unless `ZUPRIMA_HEAVY_TESTS=true`. The CRAN suite must stay under 15
+  s; heavy problem sets go behind it. The coverage workflow’s native job
+  sets it.
+
+Planned (design §13): `minqa` and `nloptr` as oracles, fixtures from
+upstream PRIMA’s own build, Moré–Garbow–Hillstrom problems and
+robustness regressions.
 
 ## Continuous integration
 
-Calls the shared `r-cmd-check`, `coverage` and `cran-release` workflows
-from `pedrobtz/r-actions@v1`, plus a `pkgdown` workflow on
-`r-lib/actions`. Acceptance requires an `R CMD check --as-cran` leg
-built with `flang-new` as well as gfortran (design §18). The `flang-new`
-leg is the `clang23` container with a stanza in the caller’s
-`container-makevars` that links flang’s runtime (design D12); keep the
-stanza when r-actions changes its default lines, and drop it once r-hub
-or r-actions fix the image.
+Calls the shared `r-cmd-check`, `coverage`, `assurance` and
+`cran-release` workflows from `pedrobtz/r-actions` (`@v1`; the
+write-token callers, `coverage` and `cran-release`, pinned to the v1
+commit), plus a `pkgdown` workflow on `r-lib/actions`. No workflow of
+its own yet.
+
+- `R-CMD-check.yaml`: `profile: auto`; the default runner legs plus
+  Windows on R-devel (full profile only). Weekly full run Saturday 14:38
+  UTC. `pre-install: Rscript tools/ci-binaries.R` takes the Suggests and
+  rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs,
+  and pandoc from GitHub, then skips pak’s apt step if they all load;
+  that keeps the quick `clang23` leg under five minutes (roadmap, Stage
+  0).
+- `coverage.yaml`: `native: true`, running `tools/ci-run-tests.R` with
+  `ZUPRIMA_HEAVY_TESTS=true`.
+- `assurance.yaml`: `ungated-jobs: fail`. Acceptance requires an
+  `R CMD check --as-cran` leg built with `flang-new` as well as gfortran
+  (design §18). The `flang-new` leg is the `clang23` container with a
+  stanza in the caller’s `container-makevars` that links flang’s runtime
+  (design D12); keep the stanza when r-actions changes its default
+  lines, and drop it once r-hub or r-actions fix the image.
 
 ## Vendored native code
 
