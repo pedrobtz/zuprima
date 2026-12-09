@@ -9,14 +9,15 @@ vignette: >
 ---
 
 ```{r, include = FALSE}
-# Not evaluated: written from .agents/design.md before the API exists.
-# The chunks that call it also say eval = FALSE, because R CMD check runs
-# the tangled code and knitr::purl() ignores this global option. Switch
-# eval on in both places, and check the output, once the functions are in.
+# Not evaluated by default: written from .agents/design.md before the API
+# existed. The chunks that run say eval = TRUE; those still waiting for
+# their functions also say eval = FALSE, because R CMD check runs the
+# tangled code and knitr::purl() ignores this global option. Delete the
+# global option, and check the output, once every function is in.
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
-```{r setup}
+```{r setup, eval = TRUE}
 library(zuprima)
 ```
 
@@ -26,7 +27,7 @@ their values alone, using PRIMA's corrected versions of Powell's five
 solvers. This page minimises one function, Rosenbrock's, in each of the
 ways the package offers.
 
-```{r}
+```{r, eval = TRUE}
 rosen <- function(x) 100 * (x[2] - x[1]^2)^2 + (1 - x[1])^2
 x0 <- c(-1.2, 1)
 ```
@@ -37,7 +38,7 @@ x0 <- c(-1.2, 1)
 `method`, it picks the solver the way PRIMA does; with no constraints that
 is NEWUOA.
 
-```{r, eval = FALSE}
+```{r, eval = TRUE}
 res <- prima_minimize(rosen, x0)
 res$x
 res$value
@@ -50,10 +51,20 @@ Bounds give BOBYQA, linear constraints LINCOA, nonlinear constraints
 `nonlinear(x) <= 0` COBYLA. The result has the same shape whichever runs,
 and `res$method` says which one did.
 
-```{r, eval = FALSE}
-prima_minimize(rosen, x0, lower = c(-2, -2), upper = c(0.5, 2))
-prima_minimize(rosen, x0, A_ineq = matrix(c(1, 1), 1), b_ineq = 1)
-prima_minimize(rosen, x0, nonlinear = function(x) sum(x^2) - 1)
+```{r, eval = TRUE}
+box <- prima_minimize(rosen, x0, lower = c(-2, -2), upper = c(0.5, 2))
+line <- prima_minimize(rosen, x0, A_ineq = matrix(c(1, 1), 1), b_ineq = 1)
+disc <- prima_minimize(rosen, x0, nonlinear = function(x) sum(x^2) - 1)
+sapply(list(box, line, disc), `[[`, "method")
+rbind(box = box$x, line = line$x, disc = disc$x)
+```
+
+`constraint_violation` says how far the answer is outside the
+constraints, and `success` whether that is within `ctol`.
+
+```{r, eval = TRUE}
+disc$constraint_violation
+disc$success
 ```
 
 ## Stopping a run, by choice or by error
