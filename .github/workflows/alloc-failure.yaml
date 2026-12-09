@@ -29,11 +29,17 @@ jobs:
 
   # PRIMA and zuprima's run layer without R: ctest/run-test --alloc. The
   # baseline builds it with the interposer unset, so the build's
-  # allocations are not counted, and the sweep starts at the program's.
+  # allocations are not counted, then runs it with --startup, which does
+  # nothing: the floor is what the C and Fortran runtimes allocate before
+  # main(), and the sweep starts at the workload's first allocation. The
+  # shell's own allocations (about 15, before it execs the program) stay
+  # under that floor.
   ctest:
     uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
     with:
-      baseline-run: env -u LD_PRELOAD make -C ctest programs FC=gfortran CC=gcc > /dev/null
+      baseline-run: >-
+        env -u LD_PRELOAD make -C ctest programs FC=gfortran CC=gcc > /dev/null
+        && ctest/build/gfortran/run-test --startup
       run: ctest/build/gfortran/run-test --alloc
       expect-pattern: "cannot allocate"
       max-allocations: 300

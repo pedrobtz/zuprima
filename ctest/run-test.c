@@ -18,7 +18,9 @@
  *
  * With --alloc, the workload of alloc-failure.yaml instead: three short
  * runs, each of which must either succeed with the right answer or say
- * "cannot allocate" (PRIMA_MEMORY_ALLOCATION_FAILS) and exit 1.
+ * "cannot allocate" (PRIMA_MEMORY_ALLOCATION_FAILS) and exit 1. With
+ * --startup, nothing: alloc-failure.yaml's baseline, which counts the
+ * allocations made before main() so that the sweep starts after them.
  */
 #include <math.h>
 #include <stdio.h>
@@ -440,6 +442,9 @@ static int alloc_workload(void) {
 int main(int argc, char **argv) {
   int no_fma = argc > 1 && strcmp(argv[1], "--no-fma") == 0;
 
+  if (argc > 1 && strcmp(argv[1], "--startup") == 0) {
+    return 0;
+  }
   if (argc > 1 && strcmp(argv[1], "--alloc") == 0) {
     return alloc_workload();
   }
