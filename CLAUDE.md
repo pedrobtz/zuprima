@@ -323,3 +323,7 @@ found both, and both sweeps stay red on them (#19). And
 `prima_init_result()` frees `result->x`
 without setting it to `NULL` when its second `malloc()` fails, so
 `zpr_run_minimize()` frees nothing after `PRIMA_MEMORY_ALLOCATION_FAILS`.
+That second `malloc()` is of `m_nlcon` doubles, 0 for every run without
+nonlinear constraints: where `malloc(0)` returns `NULL` (not glibc,
+macOS or Windows), every such run would be an internal error. Found in
+Stage 3; and LINCOA never sets `ZERO_LINEAR_CONSTRAINT` at this commit.
