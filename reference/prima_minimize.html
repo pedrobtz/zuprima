@@ -182,7 +182,7 @@ named in <code>method</code> must take the constraints given: only COBYLA takes
 and COBYLA take bounds. UOBYQA, which builds full quadratic models from
 \((n + 1)(n + 2) / 2\) points, is only used when asked for. Its memory
 grows with the fourth power of the number of variables: about 0.5 GB for
-100 of them.</p>
+100 of them (see "Memory").</p>
     </div>
     <div class="section level2">
     <h2 id="constraints">Constraints<a class="anchor" aria-label="anchor" href="#constraints"></a></h2>
@@ -222,6 +222,30 @@ by rounding error alone (at most <code>.Machine$double.eps</code> times the boun
 or times 1 if the bound is smaller) is moved onto the bound the same way.</p>
     </div>
     <div class="section level2">
+    <h2 id="memory">Memory<a class="anchor" aria-label="anchor" href="#memory"></a></h2>
+
+
+<p>Before PRIMA starts, zuprima estimates the most memory the solver's
+arrays may take at once, from PRIMA's declarations of them, then
+allocates that much and frees it. A run that cannot have it is refused
+with a <code>zuprima_cannot_allocate</code> error, and PRIMA evaluates nothing
+(COBYLA with <code>nonlinear</code> has evaluated <code>x0</code>, to learn how many values
+<code>nonlinear</code> returns). The estimate is an upper bound: on problems taking
+a megabyte or more, it was 1.1 to 2.5 times what the solvers took, as
+gfortran compiles them. It grows with the square of the number of
+interpolation points (<code>npt</code> in <code><a href="prima_control.html">prima_control()</a></code>; UOBYQA's
+\((n + 1)(n + 2) / 2\)) and, for LINCOA and COBYLA, with the number of
+constraints; COBYLA's filter keeps up to 2000 points.</p>
+<p>The check cannot promise that the run will have its memory. Linux and
+macOS may grant more memory than they can supply, and supply it only
+when it is used; other programs may take what was free. The solvers'
+arrays are allocated by code the Fortran compiler generates, which
+cannot report that an allocation failed, so R may still end when memory
+runs out during a run. Built with flang 23, the solvers also keep some
+memory after every run, more the more evaluations it made: a compiler
+defect the estimate does not count.</p>
+    </div>
+    <div class="section level2">
     <h2 id="conditions">Conditions<a class="anchor" aria-label="anchor" href="#conditions"></a></h2>
 
 
@@ -231,6 +255,9 @@ detected before the run starts;</p></li>
 <li><p><code>zuprima_invalid_value</code>: <code>fn</code> or <code>nonlinear</code> returned something other
 than the numbers it should; the condition's <code>result</code> field holds the
 result so far, and <code>fun</code> says which function it was;</p></li>
+<li><p><code>zuprima_cannot_allocate</code>: the solver's arrays may need more memory
+than could be allocated, so the run was not started (see "Memory");
+fields <code>solver</code> and <code>bytes</code>, the estimate;</p></li>
 <li><p><code>zuprima_internal_error</code>: PRIMA failed in a way zuprima should have
 prevented, or could not allocate memory;</p></li>
 <li><p><code>zuprima_x0_adjusted</code> (warning): BOBYQA would not start at <code>x0</code>, see

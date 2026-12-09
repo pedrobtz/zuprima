@@ -145,7 +145,7 @@ named in `method` must take the constraints given: only COBYLA takes
 and COBYLA take bounds. UOBYQA, which builds full quadratic models from
 \\(n + 1)(n + 2) / 2\\ points, is only used when asked for. Its memory
 grows with the fourth power of the number of variables: about 0.5 GB for
-100 of them.
+100 of them (see "Memory").
 
 ## Constraints
 
@@ -183,6 +183,30 @@ by rounding error alone (at most `.Machine$double.eps` times the bound,
 or times 1 if the bound is smaller) is moved onto the bound the same
 way.
 
+## Memory
+
+Before PRIMA starts, zuprima estimates the most memory the solver's
+arrays may take at once, from PRIMA's declarations of them, then
+allocates that much and frees it. A run that cannot have it is refused
+with a `zuprima_cannot_allocate` error, and PRIMA evaluates nothing
+(COBYLA with `nonlinear` has evaluated `x0`, to learn how many values
+`nonlinear` returns). The estimate is an upper bound: on problems taking
+a megabyte or more, it was 1.1 to 2.5 times what the solvers took, as
+gfortran compiles them. It grows with the square of the number of
+interpolation points (`npt` in
+[`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md);
+UOBYQA's \\(n + 1)(n + 2) / 2\\) and, for LINCOA and COBYLA, with the
+number of constraints; COBYLA's filter keeps up to 2000 points.
+
+The check cannot promise that the run will have its memory. Linux and
+macOS may grant more memory than they can supply, and supply it only
+when it is used; other programs may take what was free. The solvers'
+arrays are allocated by code the Fortran compiler generates, which
+cannot report that an allocation failed, so R may still end when memory
+runs out during a run. Built with flang 23, the solvers also keep some
+memory after every run, more the more evaluations it made: a compiler
+defect the estimate does not count.
+
 ## Conditions
 
 Every error inherits `zuprima_error` and every warning
@@ -194,6 +218,10 @@ Every error inherits `zuprima_error` and every warning
 - `zuprima_invalid_value`: `fn` or `nonlinear` returned something other
   than the numbers it should; the condition's `result` field holds the
   result so far, and `fun` says which function it was;
+
+- `zuprima_cannot_allocate`: the solver's arrays may need more memory
+  than could be allocated, so the run was not started (see "Memory");
+  fields `solver` and `bytes`, the estimate;
 
 - `zuprima_internal_error`: PRIMA failed in a way zuprima should have
   prevented, or could not allocate memory;
