@@ -28,8 +28,8 @@ call to r-actions.
 | rchk          | done    | native-checks.yaml |
 | gctorture     | done    | gctorture.yaml     |
 | analyzers     | done    | native-checks.yaml |
-| alloc-failure | gap #4  |                    |
-| mutation      | gap #4  |                    |
+| alloc-failure | done    | alloc-failure.yaml |
+| mutation      | done    | mutation.yaml      |
 
 ## Boundaries
 
@@ -47,8 +47,9 @@ One row per boundary the package crosses. An oracle knows the answer:
 | Boundary                          | Oracle                                                                    | Carried by |
 | --------------------------------- | ------------------------------------------------------------------------- | ---------- |
 | vendored PRIMA build              | fixtures from upstream PRIMA's own unpatched build at the same commit     | `ctest/` `make fixtures-check` (platforms.yaml) |
-| R objective called from Fortran   | a wrapper `fn` logging every call: count, best value and point            | gap #4     |
-| BOBYQA                            | upstream-build fixtures; `minqa::bobyqa()` reaching the same optimum      | gap #4     |
+| R objective called from Fortran   | a wrapper `fn` logging every call: count, best value and point; the condition `fn` raised, raised again unchanged | `test-evaluate.R`; `ctest/run-test.c` (stop, nesting) |
+| BOBYQA                            | upstream-build fixtures; `minqa::bobyqa()` reaching the same optimum      | `test-bobyqa.R` |
+| BOBYQA's arguments and start      | PRIMA itself: its warnings for the same input, and its first evaluated point | `ctest/run-test.c` (sites, start); `test-validate.R`, `test-warnings.R` |
 | NEWUOA, UOBYQA                    | upstream-build fixtures; `minqa` reaching the same optimum                | gap #5     |
 | COBYLA                            | upstream-build fixtures; `nloptr`'s COBYLA reaching the same optimum      | gap #5     |
 | LINCOA                            | upstream-build fixtures; problems with published constrained optima       | gap #5     |
@@ -62,9 +63,14 @@ One row per boundary the package crosses. An oracle knows the answer:
 One row per limit the package enforces. "Straddled by" is the test of
 `limit - 1`, `limit` and `limit + 1` on every path that reaches it.
 
-| Limit     | Unit                                | Straddled by |
-| --------- | ----------------------------------- | ------------ |
-| `npt`     | interpolation points                | gap #4       |
-| `rhobeg`  | half the smallest bound width       | gap #4       |
-| `maxfun`  | evaluations                         | gap #4       |
-| large `n` | variables (`zuprima_large_problem`) | gap #4       |
+<!-- markdownlint-disable MD013 -->
+| Limit         | Unit                                       | Straddled by |
+| ------------- | ------------------------------------------ | ------------ |
+| `npt`         | interpolation points                       | `test-limits.R`; `ctest/run-test.c` (sites) |
+| `rhobeg`      | half the smallest bound width              | `test-limits.R`; `ctest/run-test.c` (sites) |
+| `rhoend`      | `rhobeg`                                   | `test-limits.R`; `ctest/run-test.c` (sites) |
+| `maxfun`      | evaluations                                | `test-limits.R`; `ctest/run-test.c` (sites) |
+| bound width   | `2 * .Machine$double.eps`                  | `test-validate.R`; `ctest/run-test.c` (sites) |
+| large `n`     | variables, 2000 (`zuprima_large_problem`)  | `test-limits.R` |
+| largest `n`   | variables, 46339 (PRIMA's 32-bit `(n + 1)(n + 2)`) | `test-limits.R` |
+<!-- markdownlint-enable MD013 -->
