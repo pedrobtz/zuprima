@@ -19,11 +19,24 @@
  * evaluations return NaN without calling R; and zuprima's callback ends the
  * run at PRIMA's next callback (zpr_run.c). R/prima.R then raises the kept
  * condition again, with the result attached.
+ *
+ * For COBYLA with nonlinear constraints, an evaluation calls fn, then
+ * nonlinear at the same point, inside the same two guards; its constraint
+ * values are NaN when it fails. The first, at x0, runs before PRIMA does,
+ * through the same guards, as PRIMA's other interfaces make it (prima.h on
+ * f0 and nlconstr0).
  */
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
 #include "zpr_eval.h"
+
+static void zpr_eval_invalid(zpr_eval *ev, SEXP value) {
+  ev->state = ZPR_EVAL_INVALID;
+  ev->invalid_type = Rf_type2char(TYPEOF(value));
+  ev->invalid_length = (double) Rf_xlength(value);
+}
 
 /* What fn returned, as PRIMA's f: one double, integer or logical NA. */
 static void zpr_eval_take(zpr_eval *ev, SEXP value) {
@@ -47,30 +60,106 @@ static void zpr_eval_take(zpr_eval *ev, SEXP value) {
       break;
     }
   }
-  ev->state = ZPR_EVAL_INVALID;
-  ev->invalid_type = Rf_type2char(TYPEOF(value));
-  ev->invalid_length = (double) Rf_xlength(value);
+  zpr_eval_invalid(ev, value);
 }
 
-/* Under R_tryCatch(): poll for an interrupt, then call fn at ev->x. */
+/* Is value numbers, as nonlinear may return them: doubles, integers, or
+ * logical NAs, any of them NA? */
+static int zpr_eval_numbers(SEXP value) {
+  switch (TYPEOF(value)) {
+  case REALSXP:
+  case INTSXP:
+    return 1;
+  case LGLSXP: {
+    R_xlen_t len = XLENGTH(value);
+
+    for (R_xlen_t i = 0; i < len; i++) {
+      if (LOGICAL_ELT(value, i) != NA_LOGICAL) {
+        return 0;
+      }
+    }
+    return 1;
+  }
+  default:
+    return 0;
+  }
+}
+
+/* m numbers from value, which zpr_eval_numbers() accepted, as doubles. */
+static void zpr_eval_copy(SEXP value, double *dst, int m) {
+  for (int i = 0; i < m; i++) {
+    switch (TYPEOF(value)) {
+    case REALSXP:
+      dst[i] = REAL_ELT(value, i);
+      break;
+    case INTSXP: {
+      int v = INTEGER_ELT(value, i);
+      dst[i] = v == NA_INTEGER ? NAN : (double) v;
+      break;
+    }
+    default:
+      dst[i] = NAN;
+      break;
+    }
+  }
+}
+
+/* What nonlinear returned: m numbers, into ev->constr; or, at x0, where
+ * ev->constr is NULL, kept for zpr_minimize(), which learns m from it if
+ * it was not given. */
+static void zpr_eval_take_constr(zpr_eval *ev, SEXP value) {
+  R_xlen_t len = Rf_xlength(value);
+
+  if (!zpr_eval_numbers(value) || (ev->m >= 0 && len != ev->m) ||
+      (ev->m < 0 && len > INT_MAX)) {
+    zpr_eval_invalid(ev, value);
+    return;
+  }
+  if (ev->constr == NULL) {
+    SET_VECTOR_ELT(ev->keep, ZPR_KEEP_NLCONSTR0, value);
+    ev->m = (int) len;
+    return;
+  }
+  zpr_eval_copy(value, ev->constr, ev->m);
+}
+
+/* x as fn and nonlinear see it: a new double vector, with x0's names. */
+static SEXP zpr_eval_point(const zpr_eval *ev) {
+  SEXP x = PROTECT(Rf_allocVector(REALSXP, ev->n));
+
+  memcpy(REAL(x), ev->x, (size_t) ev->n * sizeof(double));
+  if (ev->names != R_NilValue) {
+    Rf_setAttrib(x, R_NamesSymbol, ev->names);
+  }
+  UNPROTECT(1);
+  return x;
+}
+
+/* Under R_tryCatch(): poll for an interrupt, then call fn at ev->x, and
+ * nonlinear if there is one and fn returned a number. */
 static SEXP zpr_eval_body(void *data) {
   zpr_eval *ev = data;
   SEXP x, call, value;
 
   /* PRIMA's Fortran never polls, so an interrupt that arrived while it
    * computed is raised here, where the handler below catches it. */
+  ev->fun = "fn";
   R_CheckUserInterrupt();
-  x = PROTECT(Rf_allocVector(REALSXP, ev->n));
-  memcpy(REAL(x), ev->x, (size_t) ev->n * sizeof(double));
-  if (ev->names != R_NilValue) {
-    Rf_setAttrib(x, R_NamesSymbol, ev->names);
-  }
+  x = PROTECT(zpr_eval_point(ev));
   call = PROTECT(Rf_lang2(ev->fn, x));
   ev->calls++;
   value = PROTECT(Rf_eval(call, R_GlobalEnv));
-  ev->completed++;
   zpr_eval_take(ev, value);
   UNPROTECT(3);
+  if (ev->state == ZPR_EVAL_OK && ev->nonlinear != R_NilValue) {
+    ev->fun = "nonlinear";
+    x = PROTECT(zpr_eval_point(ev));
+    call = PROTECT(Rf_lang2(ev->nonlinear, x));
+    value = PROTECT(Rf_eval(call, R_GlobalEnv));
+    zpr_eval_take_constr(ev, value);
+    UNPROTECT(3);
+  }
+  ev->completed++;
   return R_NilValue;
 }
 
@@ -104,13 +193,10 @@ static void zpr_eval_unwound(void *data, Rboolean jump) {
   }
 }
 
-void zpr_eval_objective(const double x[], double *const f,
-                        const void *data) {
-  /* PRIMA passes the data as const; the state is the trampoline's own. */
-  zpr_eval *ev = (zpr_eval *) data;
-
+/* One evaluation at x, inside both guards, unless an earlier one went
+ * wrong. */
+static void zpr_eval_at(zpr_eval *ev, const double x[]) {
   if (ev->state != ZPR_EVAL_OK) {
-    *f = NAN;
     return;
   }
   ev->x = x;
@@ -121,7 +207,30 @@ void zpr_eval_objective(const double x[], double *const f,
   } else {
     ev->state = ZPR_EVAL_JUMP;
   }
+}
+
+void zpr_eval_objective(const double x[], double *const f,
+                        const void *data) {
+  /* PRIMA passes the data as const; the state is the trampoline's own. */
+  zpr_eval *ev = (zpr_eval *) data;
+
+  zpr_eval_at(ev, x);
   *f = ev->state == ZPR_EVAL_OK ? ev->f : NAN;
+}
+
+void zpr_eval_objcon(const double x[], double *const f, double constr[],
+                     const void *data) {
+  zpr_eval *ev = (zpr_eval *) data;
+
+  ev->constr = constr;
+  zpr_eval_at(ev, x);
+  ev->constr = NULL;
+  *f = ev->state == ZPR_EVAL_OK ? ev->f : NAN;
+  if (ev->state != ZPR_EVAL_OK) {
+    for (int i = 0; i < ev->m; i++) {
+      constr[i] = NAN;
+    }
+  }
 }
 
 int zpr_eval_stop(void *data) {
@@ -130,18 +239,29 @@ int zpr_eval_stop(void *data) {
   return ev->state != ZPR_EVAL_OK;
 }
 
-SEXP zpr_minimize(SEXP fn, SEXP algorithm, SEXP x0, SEXP names, SEXP lower,
-                  SEXP upper, SEXP rhobeg, SEXP rhoend, SEXP maxfun, SEXP npt,
-                  SEXP ftarget) {
+/* Values from R's vectors, as zpr_validate() left them: a double vector,
+ * or NULL for NULL. */
+static const double *zpr_doubles(SEXP x) {
+  return Rf_isNull(x) ? NULL : REAL(x);
+}
+
+SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
+                  SEXP names, SEXP lower, SEXP upper, SEXP a_ineq,
+                  SEXP b_ineq, SEXP a_eq, SEXP b_eq, SEXP m_nonlinear,
+                  SEXP rhobeg, SEXP rhoend, SEXP maxfun, SEXP npt,
+                  SEXP ftarget, SEXP ctol) {
+  const zpr_args args = {fn,     nonlinear,   algorithm, x0,     names,
+                         lower,  upper,       a_ineq,    b_ineq, a_eq,
+                         b_eq,   m_nonlinear, rhobeg,    rhoend, maxfun,
+                         npt,    ftarget,     ctol};
   const char *why;
   zpr_eval ev;
   zpr_run run;
-  prima_rc_t rc;
+  prima_rc_t rc = PRIMA_RC_DFT;
   SEXP keep, classes, result;
-  int n;
+  int n, ran = 1;
 
-  why = zpr_validate(fn, algorithm, x0, names, lower, upper, rhobeg, rhoend,
-                     maxfun, npt, ftarget);
+  why = zpr_validate(&args);
   if (why != NULL) {
     return zpr_result_invalid(why);
   }
@@ -158,36 +278,82 @@ SEXP zpr_minimize(SEXP fn, SEXP algorithm, SEXP x0, SEXP names, SEXP lower,
 
   memset(&ev, 0, sizeof ev);
   ev.fn = fn;
+  ev.nonlinear = nonlinear;
   ev.names = names;
   ev.keep = keep;
   ev.n = n;
+  ev.m = Rf_isNull(nonlinear) ? 0
+         : Rf_isNull(m_nonlinear) ? -1
+                                   : INTEGER(m_nonlinear)[0];
   ev.state = ZPR_EVAL_OK;
+  ev.fun = "fn";
   ev.invalid_type = "";
 
   memset(&run, 0, sizeof run);
   run.algorithm = (prima_algorithm_t) INTEGER(algorithm)[0];
   run.n = n;
   run.x0 = REAL(x0);
-  run.xl = Rf_isNull(lower) ? NULL : REAL(lower);
-  run.xu = Rf_isNull(upper) ? NULL : REAL(upper);
-  run.calfun = zpr_eval_objective;
+  run.xl = zpr_doubles(lower);
+  run.xu = zpr_doubles(upper);
   run.data = &ev;
   run.stop = zpr_eval_stop;
+  run.m_ineq = Rf_isNull(b_ineq) ? 0 : LENGTH(b_ineq);
+  run.a_ineq = zpr_doubles(a_ineq);
+  run.b_ineq = zpr_doubles(b_ineq);
+  run.m_eq = Rf_isNull(b_eq) ? 0 : LENGTH(b_eq);
+  run.a_eq = zpr_doubles(a_eq);
+  run.b_eq = zpr_doubles(b_eq);
   run.rhobeg = REAL(rhobeg)[0];
   run.rhoend = REAL(rhoend)[0];
   run.ftarget = REAL(ftarget)[0];
+  run.ctol = REAL(ctol)[0];
   run.maxfun = INTEGER(maxfun)[0];
   run.npt = INTEGER(npt)[0];
   run.x = (double *) R_alloc((size_t) n, sizeof(double));
+  if (run.algorithm == PRIMA_COBYLA) {
+    run.calcfc = zpr_eval_objcon;
+  } else {
+    run.calfun = zpr_eval_objective;
+  }
 
-  rc = zpr_run_minimize(&run);
+  /* COBYLA with nonlinear constraints: the first evaluation, at x0, here,
+   * where it learns m, and PRIMA takes its values as f0 and nlconstr0. */
+  if (!Rf_isNull(nonlinear)) {
+    zpr_eval_at(&ev, run.x0);
+    if (ev.state == ZPR_EVAL_JUMP) {
+      R_ContinueUnwind(VECTOR_ELT(keep, ZPR_KEEP_TOKEN));
+    }
+    if (ev.state == ZPR_EVAL_OK) {
+      double *c0 = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
+
+      zpr_eval_copy(VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0), c0, ev.m);
+      SET_VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0, R_NilValue);
+      run.m_nlcon = ev.m;
+      run.f0 = ev.f;
+      run.nlconstr0 = c0;
+      run.nlconstr = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
+    } else {
+      ran = 0;
+    }
+  }
+
+  if (ran) {
+    rc = zpr_run_minimize(&run);
+  } else {
+    /* The run ended at x0, before PRIMA: as if PRIMA's callback had. */
+    memcpy(run.x, run.x0, (size_t) n * sizeof(double));
+    run.f = NAN;
+    run.cstrv = NAN;
+    run.status = PRIMA_CALLBACK_TERMINATE;
+    run.message = "";
+  }
 
   /* PRIMA has returned and freed its result; the run's context and record
    * are restored. A non-local exit from fn can now go where it was going. */
   if (ev.state == ZPR_EVAL_JUMP) {
     R_ContinueUnwind(VECTOR_ELT(keep, ZPR_KEEP_TOKEN));
   }
-  result = zpr_result(&run, rc, &ev);
+  result = zpr_result(&run, rc, &ev, ran);
   UNPROTECT(1);
   return result;
 }

@@ -1,25 +1,37 @@
-# PRIMA's warning sites that BOBYQA can reach (design D16). zuprima pre-empts
-# each one it can predict, as an error or as zuprima_x0_adjusted, and
-# signals the rest after the run as zuprima_solver_warning. Each test gives
-# the input that triggers the site in PRIMA itself, which ctest/prima-test.c
-# ("warning sites") shows PRIMA warning about, and what R does with it.
+# PRIMA's warning sites that the five solvers can reach (design D16).
+# zuprima pre-empts each one it can predict, as an error or as
+# zuprima_x0_adjusted, and signals the rest after the run as
+# zuprima_solver_warning. Each test gives the input that triggers the site
+# in PRIMA itself, which ctest/run-test.c ("site ...") shows PRIMA warning
+# about, and what R does with it.
 #
-# Not reachable through BOBYQA's C interface, which zuprima always calls
-# with IPRINT 0 and no MAXHIST, history, ETA, GAMMA, MAXFILT, CTOL or
-# CWEIGHT: preproc.f90:147 (IPRINT), 185 (MAXHIST), 231-236 (MAXFILT),
-# 250-281 (ETA1, ETA2, GAMMA1, GAMMA2), 408 (CWEIGHT) and bobyqa.f90:490
-# (history); debug.f90:83 only fires in PRIMA's debugging builds.
+# Not reachable through PRIMA's C interface, which zuprima always calls
+# with IPRINT 0 and no MAXHIST, history, ETA, GAMMA, MAXFILT or CWEIGHT:
+# preproc.f90:147 (IPRINT), 185 (MAXHIST), 231 and 234 (MAXFILT given),
+# 250-281 (ETA1, ETA2, GAMMA1, GAMMA2), 408 (CWEIGHT), and the history
+# warnings of bobyqa.f90:490, newuoa.f90:399, uobyqa.f90:385,
+# lincoa.f90:603 and cobyla.f90:728. LINCOA never tells preproc.f90 that it
+# is constrained, so preproc.f90:236 (MAXFILT cut for memory) and 396
+# (CTOL) are COBYLA's only. cobyla.f90:435 needs an NLCONSTR0 of another
+# size than M_NLCON, which PRIMA's C interface cannot pass. debug.f90:83
+# only fires in PRIMA's debugging builds.
 
-test_that("preproc.f90:177, MAXFUN below n + 3, is refused", {
-  expect_error(
-    prima_minimize(
-      sphere,
-      c(0, 0),
-      method = "bobyqa",
-      control = prima_control(maxfun = 4)
-    ),
-    class = "zuprima_invalid_argument"
-  )
+test_that("preproc.f90:177, MAXFUN below each solver's least, is refused", {
+  # n + 3, (n + 1)(n + 2) / 2 + 1 for UOBYQA, n + 2 for COBYLA; just
+  # inside, in test-limits.R.
+  least <- c(bobyqa = 5, newuoa = 5, lincoa = 5, uobyqa = 7, cobyla = 4)
+  for (method in names(least)) {
+    expect_error(
+      prima_minimize(
+        sphere,
+        c(0, 0),
+        method = method,
+        control = prima_control(maxfun = least[[method]] - 1)
+      ),
+      class = "zuprima_invalid_argument",
+      label = method
+    )
+  }
 })
 
 test_that("preproc.f90:200, NPT out of range, is refused", {
@@ -197,4 +209,101 @@ test_that("a run's PRIMA warnings are its own, not a nested run's", {
   )
   expect_identical(inner_warnings, 8L)
   expect_identical(outer_warnings, 0L)
+})
+
+test_that("lincoa.f90:718, a constraint with a zero gradient, is refused", {
+  # Just inside, a row whose squares do not underflow, in test-constraints.R.
+  expect_error(
+    prima_minimize(
+      sphere,
+      c(0, 0),
+      method = "lincoa",
+      A_ineq = matrix(0, 1, 2),
+      b_ineq = 1
+    ),
+    class = "zuprima_invalid_argument"
+  )
+  expect_error(
+    prima_minimize(
+      sphere,
+      c(0, 0),
+      method = "lincoa",
+      A_eq = matrix(0, 1, 2),
+      b_eq = 0
+    ),
+    class = "zuprima_invalid_argument"
+  )
+})
+
+test_that("lincoa.f90:768, an infeasible start, is zuprima_solver_warning", {
+  # x1 + x2 <= 1 at x0 = (1, 1): LINCOA moves the right-hand side to 2.
+  run <- function(x0) {
+    warnings <- list()
+    result <- withCallingHandlers(
+      prima_minimize(
+        sphere,
+        x0,
+        A_ineq = matrix(1, 1, 2),
+        b_ineq = 1,
+        control = list(maxfun = 20)
+      ),
+      warning = function(w) {
+        warnings[[length(warnings) + 1]] <<- w
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(result = result, warnings = warnings)
+  }
+  out <- run(c(1, 1))
+  expect_length(out$warnings, 1)
+  w <- out$warnings[[1]]
+  expect_s3_class(w, "zuprima_solver_warning")
+  expect_s3_class(w, "zuprima_warning")
+  expect_identical(w$solver, "lincoa")
+  expect_match(
+    conditionMessage(w),
+    "The starting point is infeasible. LINCOA modified the right-hand sides",
+    fixed = TRUE
+  )
+  # Just inside: x0 on the constraint, (0.5, 0.5), gives none.
+  expect_length(run(c(0.5, 0.5))$warnings, 0)
+  # So does an equality constraint satisfied at x0 to rounding error.
+  expect_no_warning(prima_minimize(
+    sphere,
+    c(0.1, 0.2),
+    A_eq = matrix(1, 1, 2),
+    b_eq = 0.3,
+    control = list(maxfun = 20)
+  ))
+})
+
+test_that("preproc.f90:236, COBYLA's filter cut for memory, is zuprima_solver_warning", {
+  skip_heavy()
+  # PRIMA keeps up to 2000 points in COBYLA's filter, each with its m
+  # constraint values, n variables and two numbers, in at most 3e8 bytes:
+  # past m + n + 2 = 18750 it keeps fewer, and says so when maxfun would
+  # have allowed 2000. One evaluation: ftarget = Inf is reached at x0. It
+  # is heavy for its memory, not its time: COBYLA allocates its filter,
+  # about 300 MB, more than a CRAN check machine should be asked for.
+  run <- function(m) {
+    warnings <- character(0)
+    withCallingHandlers(
+      prima_minimize(
+        function(x) x^2,
+        0,
+        nonlinear = function(x) rep(-1, m),
+        control = prima_control(maxfun = 2000, ftarget = Inf)
+      ),
+      zuprima_solver_warning = function(w) {
+        warnings <<- c(warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    warnings
+  }
+  # n = 1: m = 18747 is m + n + 2 = 18750.
+  expect_identical(run(18747), character(0))
+  warnings <- run(18748)
+  expect_length(warnings, 1)
+  expect_match(warnings, "MAXFILT is reduced from 2000 to 1999", fixed = TRUE)
 })

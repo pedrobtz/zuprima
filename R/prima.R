@@ -1,8 +1,10 @@
 #' Minimise a function without derivatives
 #'
 #' `prima_minimize()` minimises `fn`, a function of a numeric vector, from
-#' its values alone, with one of Powell's solvers as PRIMA implements them.
-#' This version offers BOBYQA, for problems with bounds on the variables.
+#' its values alone, with one of Powell's five solvers as PRIMA implements
+#' them: NEWUOA and UOBYQA for problems without constraints, BOBYQA for
+#' bounds on the variables, LINCOA for linear constraints and COBYLA for
+#' nonlinear ones.
 #'
 #' Each evaluation calls `fn(x, ...)` with `x` a double vector, named as
 #' `x0` is. `fn` returns one number. `NaN`, `NA` and infinite values are
@@ -15,6 +17,43 @@
 #' interrupt does the same: the run stops with status `"terminated"`, and
 #' the interrupt is signalled with the result in its `result` field.
 #'
+#' @section Choosing a solver:
+#' With `method = NULL`, PRIMA's own rule chooses: COBYLA if there are
+#' nonlinear constraints, else LINCOA if there are linear ones, else BOBYQA
+#' if `lower` or `upper` is given (even if infinite), else NEWUOA. A solver
+#' named in `method` must take the constraints given: only COBYLA takes
+#' `nonlinear`; LINCOA and COBYLA take linear constraints; BOBYQA, LINCOA
+#' and COBYLA take bounds. UOBYQA, which builds full quadratic models from
+#' \eqn{(n + 1)(n + 2) / 2} points, is only used when asked for. Its memory
+#' grows with the fourth power of the number of variables: about 0.5 GB for
+#' 100 of them.
+#'
+#' @section Constraints:
+#' Linear constraints are `A_ineq %*% x <= b_ineq` and `A_eq %*% x == b_eq`:
+#' each `A` a numeric matrix with one column per variable and one row per
+#' constraint, each `b` one finite number per row. A row of zeros is
+#' refused: it is either always or never satisfied. So is a row whose
+#' entries are all so small that their squares are 0 (below about
+#' `1e-162`). Nonlinear constraints are `nonlinear(x, ...) <= 0`, where
+#' `nonlinear` returns `m_nonlinear` numbers; `NaN`, `NA` and infinite
+#' values are allowed, as for `fn`.
+#'
+#' COBYLA evaluates `fn` and `nonlinear` together, at the same points, and
+#' first at `x0`: that evaluation tells it how many values `nonlinear`
+#' returns, when `m_nonlinear` is not given, and it is the first of the
+#' run's evaluations. A run whose `nonlinear` returns another number of
+#' values, at `x0` or later, stops with a `zuprima_invalid_value` error;
+#' an error in `nonlinear` stops it as one in `fn` does.
+#'
+#' LINCOA keeps every point it evaluates inside the linear constraints and
+#' bounds; COBYLA may evaluate points outside them. Both start at `x0` as
+#' given, which must be inside the bounds (to rounding error), but need not
+#' satisfy the other constraints. If it does not, LINCOA loosens the
+#' constraints it violates until `x0` satisfies them, and says so with a
+#' `zuprima_solver_warning`; its result may then violate the constraints as
+#' given, which `constraint_violation` and `success` report.
+#'
+#' @section Where BOBYQA starts:
 #' BOBYQA starts at `x0` unless a coordinate is within `rhobeg` of a bound.
 #' Such a coordinate is moved onto the bound if it is within `rhobeg / 2`
 #' of it, and to `rhobeg` away from it otherwise, with a
@@ -26,22 +65,32 @@
 #'   of variables.
 #' @param x0 The starting point: a numeric vector of finite values, at
 #'   most 46339 of them.
-#' @param method The solver: `"bobyqa"`. `"newuoa"`, `"uobyqa"`,
-#'   `"lincoa"`, `"cobyla"` and `NULL`, PRIMA's own choice from the
-#'   constraints, are not available yet.
+#' @param method The solver: `NULL` for PRIMA's own choice from the
+#'   constraints (see "Choosing a solver"), or one of `"newuoa"`,
+#'   `"uobyqa"`, `"bobyqa"`, `"lincoa"` and `"cobyla"`.
 #' @param lower,upper Bounds on the variables: `NULL` (none), one number
 #'   for every variable, or one per variable. `-Inf` and `Inf` are no bound.
 #'   Each `upper` must exceed its `lower` by at least
 #'   `2 * .Machine$double.eps`: a variable cannot be fixed this way.
-#' @param A_ineq,b_ineq,A_eq,b_eq,nonlinear,m_nonlinear Linear and nonlinear
-#'   constraints, which BOBYQA does not take; they must be `NULL`.
+#' @param A_ineq,b_ineq Linear inequality constraints,
+#'   `A_ineq %*% x <= b_ineq`: a numeric matrix with one column per
+#'   variable and no row of zeros, and one finite number per row; both or
+#'   neither.
+#' @param A_eq,b_eq Linear equality constraints, `A_eq %*% x == b_eq`, in
+#'   the same form.
+#' @param nonlinear Nonlinear constraints, `nonlinear(x, ...) <= 0`: a
+#'   function returning `m_nonlinear` numbers, or `NULL`.
+#' @param m_nonlinear The number of values `nonlinear` returns: `NULL` to
+#'   learn it from the first evaluation, at `x0`, or a whole number from 0
+#'   to `.Machine$integer.max`.
 #' @param control Options, from [prima_control()] or a list of its
 #'   arguments.
 #' @param callback Not available yet; must be `NULL`.
-#' @param ... Further arguments to `fn`.
+#' @param ... Further arguments to `fn` and `nonlinear`.
 #'
 #' @returns A `zuprima_result`, a list with
-#'   * `x`: the best point found, named as `x0` is;
+#'   * `x`: the best point found, named as `x0` is; for LINCOA and COBYLA,
+#'     the best of those within `ctol` of the constraints, if there are any;
 #'   * `value`: `fn` at `x`, as PRIMA kept it (see Details), or `NA` if no
 #'     evaluation completed;
 #'   * `status`: why the run ended, one of `"small_trust_region"` (the
@@ -49,11 +98,18 @@
 #'     `"maxfun_reached"`, `"maxtr_reached"`,
 #'     `"trust_region_subproblem_failed"`, `"nan_inf_x"`, `"nan_inf_f"`,
 #'     `"nan_inf_model"`, `"damaging_rounding"` or `"terminated"` (an error
-#'     or interrupt in `fn`);
-#'   * `success`: `TRUE` when the status is `"small_trust_region"` or
-#'     `"ftarget_reached"`;
+#'     or interrupt in `fn` or `nonlinear`);
+#'   * `success`: `TRUE` when the status is `"small_trust_region"` and `x`
+#'     violates the constraints by at most `ctol`, or `"ftarget_reached"`;
 #'   * `message`: PRIMA's description of the status;
 #'   * `evaluations`: the number of calls of `fn`;
+#'   * `constraint_violation`: how far `x` is outside the constraints: the
+#'     largest of 0, `lower - x`, `x - upper`, `A_ineq %*% x - b_ineq`,
+#'     `abs(A_eq %*% x - b_eq)` and `nonlinear(x)`; 0 for NEWUOA, UOBYQA
+#'     and BOBYQA, which keep `x` inside any bounds, and `NA` if no
+#'     evaluation completed;
+#'   * `nonlinear`: `nonlinear` at `x`, as PRIMA kept it; `numeric(0)`
+#'     without `nonlinear`, and `NULL` if no evaluation completed;
 #'   * `method`: the solver used.
 #'
 #' @section Conditions:
@@ -61,12 +117,13 @@
 #' `zuprima_warning`:
 #' * `zuprima_invalid_argument`: an argument PRIMA would refuse or change,
 #'   detected before the run starts;
-#' * `zuprima_invalid_value`: `fn` returned something other than one
-#'   number; the condition's `result` field holds the result so far;
+#' * `zuprima_invalid_value`: `fn` or `nonlinear` returned something other
+#'   than the numbers it should; the condition's `result` field holds the
+#'   result so far, and `fun` says which function it was;
 #' * `zuprima_internal_error`: PRIMA failed in a way zuprima should have
 #'   prevented, or could not allocate memory;
 #' * `zuprima_x0_adjusted` (warning): BOBYQA would not start at `x0`, see
-#'   Details; fields `x0` (as given) and `start`;
+#'   "Where BOBYQA starts"; fields `x0` (as given) and `start`;
 #' * `zuprima_solver_warning` (warning): a warning from PRIMA itself, after
 #'   the run, with fields `solver` and `message`;
 #' * `zuprima_large_problem` (warning): more than 2000 variables, beyond
@@ -78,12 +135,30 @@
 #' rosenbrock <- function(x) {
 #'   100 * (x[2] - x[1]^2)^2 + (1 - x[1])^2
 #' }
+#' # No constraints: NEWUOA.
+#' fit <- prima_minimize(rosenbrock, c(-1.2, 1))
+#' fit$x
+#' fit$method
+#'
+#' # Bounds: BOBYQA.
+#' prima_minimize(
+#'   rosenbrock, c(-1.2, 1),
+#'   lower = c(-2, -2), upper = c(0.5, 2)
+#' )$x
+#'
+#' # x1 + x2 <= 1: LINCOA.
+#' prima_minimize(
+#'   rosenbrock, c(-1.2, 1),
+#'   A_ineq = matrix(c(1, 1), 1), b_ineq = 1
+#' )$x
+#'
+#' # Inside the unit circle: COBYLA.
 #' fit <- prima_minimize(
 #'   rosenbrock, c(-1.2, 1),
-#'   method = "bobyqa", lower = c(-2, -2), upper = c(2, 2)
+#'   nonlinear = function(x) sum(x^2) - 1
 #' )
 #' fit$x
-#' fit$status
+#' fit$nonlinear
 prima_minimize <- function(
   fn,
   x0,
@@ -104,27 +179,31 @@ prima_minimize <- function(
   if (!is.function(fn)) {
     zpr_invalid("`fn` must be a function.", call)
   }
-  method <- zpr_method(method, call)
-  constraints <- list(
-    A_ineq = A_ineq,
-    b_ineq = b_ineq,
-    A_eq = A_eq,
-    b_eq = b_eq,
-    nonlinear = nonlinear,
-    m_nonlinear = m_nonlinear
-  )
-  given <- names(constraints)[!vapply(constraints, is.null, logical(1))]
-  if (length(given) > 0) {
-    zpr_invalid(
-      paste0(
-        "BOBYQA takes bounds only, not `",
-        given[[1]],
-        "`: linear and ",
-        "nonlinear constraints need LINCOA or COBYLA."
-      ),
-      call
-    )
+  if (!is.null(nonlinear) && !is.function(nonlinear)) {
+    zpr_invalid("`nonlinear` must be NULL or a function.", call)
   }
+  if (!is.null(m_nonlinear)) {
+    if (is.null(nonlinear)) {
+      zpr_invalid("`m_nonlinear` is given without `nonlinear`.", call)
+    }
+    if (!zpr_is_count(m_nonlinear, from = 0)) {
+      zpr_invalid(
+        "`m_nonlinear` must be NULL or one whole number from 0 to .Machine$integer.max.",
+        call
+      )
+    }
+    m_nonlinear <- as.integer(m_nonlinear)
+  }
+  method <- zpr_method(
+    method,
+    nonlinear = !is.null(nonlinear),
+    linear = !is.null(A_ineq) ||
+      !is.null(b_ineq) ||
+      !is.null(A_eq) ||
+      !is.null(b_eq),
+    bounds = !is.null(lower) || !is.null(upper),
+    call = call
+  )
   if (!is.null(callback)) {
     zpr_invalid("`callback` is not available yet; it must be NULL.", call)
   }
@@ -134,8 +213,13 @@ prima_minimize <- function(
   n <- length(x0)
   bounds <- zpr_bounds(lower, upper, n, call)
   zpr_check_inside(x0, bounds, call)
-  options <- zpr_options(control, n, bounds, call)
-  start <- zpr_bobyqa_start(x0, bounds$xl, bounds$xu, options$rhobeg)
+  ineq <- zpr_linear(A_ineq, b_ineq, "A_ineq", "b_ineq", n, call)
+  eq <- zpr_linear(A_eq, b_eq, "A_eq", "b_eq", n, call)
+  options <- zpr_options(control, n, bounds, method, call)
+  start <- x0
+  if (method == "bobyqa") {
+    start <- zpr_bobyqa_start(x0, bounds$xl, bounds$xu, options$rhobeg)
+  }
   if (any(start != x0)) {
     moved <- which(start != x0)
     zpr_warn(
@@ -157,41 +241,58 @@ prima_minimize <- function(
   }
 
   objective <- function(x) fn(x, ...)
+  constraints <- if (!is.null(nonlinear)) function(x) nonlinear(x, ...)
+  bounded <- method %in% c("bobyqa", "lincoa", "cobyla")
   out <- .Call(
     zpr_minimize,
     objective,
+    constraints,
     zpr_algorithm[[method]],
     start,
     if (is.null(x0_names)) NULL else as.character(x0_names),
-    bounds$lower,
-    bounds$upper,
+    if (bounded) bounds$lower,
+    if (bounded) bounds$upper,
+    ineq$A,
+    ineq$b,
+    eq$A,
+    eq$b,
+    m_nonlinear,
     options$rhobeg,
     options$rhoend,
     options$maxfun,
     options$npt,
-    options$ftarget
+    options$ftarget,
+    options$ctol
   )
-  zpr_finish(out, method, call)
+  zpr_finish(out, method, call, m_given = !is.null(m_nonlinear))
 }
 
 #' Options for prima_minimize()
 #'
 #' @param rhobeg The initial trust-region radius: roughly the size of the
-#'   first steps. `NULL` takes PRIMA's default: 1, or a quarter of the
-#'   smallest distance between a lower and an upper bound if that is
-#'   smaller. BOBYQA requires it to be at most half that distance.
+#'   first steps. `NULL` takes PRIMA's default: 1, or `10 * rhoend` if
+#'   that is larger; for BOBYQA, 1 or a quarter of the smallest distance
+#'   between a lower and an upper bound, whichever is smaller. BOBYQA
+#'   requires it to be at most half that distance.
 #' @param rhoend The final trust-region radius: the run ends when the
 #'   radius would shrink below it, so it sets the accuracy of the result.
 #'   At least 0 and at most `rhobeg`.
 #' @param maxfun The most evaluations of `fn`: `NULL` for PRIMA's default,
-#'   500 per variable. At least the number of variables plus 3.
-#' @param ftarget The run ends as soon as `fn` is at most `ftarget`.
-#' @param npt The number of points in BOBYQA's quadratic models: `NULL` for
-#'   PRIMA's default, twice the number of variables plus 1. Between the
-#'   number of variables plus 2 and \eqn{(n + 1)(n + 2) / 2}, and less than
-#'   `maxfun`.
+#'   500 per variable (UOBYQA: at least \eqn{(n + 1)(n + 2) / 2 + 1}). At
+#'   least the number of variables plus 3 (COBYLA: plus 2; UOBYQA:
+#'   \eqn{(n + 1)(n + 2) / 2 + 1}).
+#' @param ftarget The run ends as soon as `fn` is at most `ftarget` (for
+#'   LINCOA and COBYLA, at a point within `ctol` of the constraints).
+#' @param npt The number of points in the quadratic models of NEWUOA,
+#'   BOBYQA and LINCOA: `NULL` for PRIMA's default, twice the number of
+#'   variables plus 1. Between the number of variables plus 2 and
+#'   \eqn{(n + 1)(n + 2) / 2}, and less than `maxfun`. UOBYQA and COBYLA do
+#'   not use it.
 #' @param ctol The largest constraint violation a solution may have, for
-#'   LINCOA and COBYLA; `NULL` for PRIMA's default. BOBYQA does not use it.
+#'   LINCOA and COBYLA: `NULL` for PRIMA's default,
+#'   `sqrt(.Machine$double.eps)`. It decides which point the run returns
+#'   and whether it is a `success`, not the steps it takes. NEWUOA, UOBYQA
+#'   and BOBYQA do not use it.
 #' @param history Not available yet; must be `FALSE`.
 #'
 #' @returns A `zuprima_control` object, for [prima_minimize()].
@@ -285,43 +386,61 @@ zpr_is_number <- function(x, ok) {
   is.numeric(x) && length(x) == 1 && is.finite(x) && isTRUE(ok)
 }
 
-zpr_is_count <- function(x) {
+zpr_is_count <- function(x, from = 1) {
   is.numeric(x) &&
     length(x) == 1 &&
     is.finite(x) &&
-    x >= 1 &&
+    x >= from &&
     x <= .Machine$integer.max &&
     x == trunc(x)
 }
 
-zpr_method <- function(method, call) {
+# The solver: method as given, if it takes the constraints given, or the
+# one PRIMA's own rule chooses (python/prima/__init__.py, minimize()).
+zpr_method <- function(method, nonlinear, linear, bounds, call) {
   if (is.null(method)) {
-    zpr_invalid(
-      paste0(
-        "`method = NULL`, PRIMA's choice of solver, is not available yet; ",
-        "use `method = \"bobyqa\"`."
-      ),
-      call
-    )
+    if (nonlinear) {
+      return("cobyla")
+    }
+    if (linear) {
+      return("lincoa")
+    }
+    if (bounds) {
+      return("bobyqa")
+    }
+    return("newuoa")
   }
   if (!is.character(method) || length(method) != 1 || is.na(method)) {
-    zpr_invalid("`method` must be one string.", call)
+    zpr_invalid("`method` must be NULL or one string.", call)
   }
   if (!method %in% names(zpr_algorithm)) {
     zpr_invalid(
       paste0(
-        "`method` must be one of \"",
+        "`method` must be NULL or one of \"",
         paste(names(zpr_algorithm), collapse = "\", \""),
         "\"."
       ),
       call
     )
   }
-  if (method != "bobyqa") {
-    zpr_invalid(
-      paste0("`method = \"", method, "\"` is not available yet."),
-      call
+  takes <- function(what, solvers) {
+    paste0(
+      toupper(method),
+      " does not take ",
+      what,
+      "; ",
+      solvers,
+      " or `method = NULL` would."
     )
+  }
+  if (nonlinear && method != "cobyla") {
+    zpr_invalid(takes("nonlinear constraints", "COBYLA"), call)
+  }
+  if (linear && !method %in% c("lincoa", "cobyla")) {
+    zpr_invalid(takes("linear constraints", "LINCOA or COBYLA"), call)
+  }
+  if (bounds && !method %in% c("bobyqa", "lincoa", "cobyla")) {
+    zpr_invalid(takes("bounds", "BOBYQA, LINCOA or COBYLA"), call)
   }
   method
 }
@@ -393,7 +512,7 @@ zpr_x0 <- function(x0, call) {
 }
 
 # The bounds as given (lower, upper: double vectors of length n) and as
-# BOBYQA reads them (xl, xu: NaN never, and beyond BOUNDMAX no bound).
+# PRIMA reads them (xl, xu: NaN never, and beyond BOUNDMAX no bound).
 zpr_bounds <- function(lower, upper, n, call) {
   lower <- zpr_bound(lower, -Inf, "lower", n, call)
   upper <- zpr_bound(upper, Inf, "upper", n, call)
@@ -467,15 +586,89 @@ zpr_check_inside <- function(x0, bounds, call) {
   }
 }
 
-# rhobeg, rhoend, maxfun, npt and ftarget as PRIMA will use them: every
-# default made explicit, every value one PRIMA keeps (preproc.f90).
-zpr_options <- function(control, n, bounds, call) {
+# Linear constraints A x <= b or A x = b, as PRIMA's C interface takes
+# them: A by rows (t(A) in R's order), b, and their number, m; or NULLs.
+zpr_linear <- function(A, b, A_name, b_name, n, call) {
+  if (is.null(A) && is.null(b)) {
+    return(list(A = NULL, b = NULL))
+  }
+  if (is.null(A) || is.null(b)) {
+    zpr_invalid(
+      paste0("`", A_name, "` and `", b_name, "` go together."),
+      call
+    )
+  }
+  if (!is.matrix(A) || !is.numeric(A) || ncol(A) != n || nrow(A) < 1) {
+    zpr_invalid(
+      paste0(
+        "`",
+        A_name,
+        "` must be a numeric matrix with one column per ",
+        "variable (",
+        n,
+        ") and at least one row."
+      ),
+      call
+    )
+  }
+  if (!all(is.finite(A))) {
+    zpr_invalid(paste0("`", A_name, "` must be finite."), call)
+  }
+  if (!is.numeric(b) || !is.null(dim(b)) || length(b) != nrow(A)) {
+    zpr_invalid(
+      paste0(
+        "`",
+        b_name,
+        "` must be a numeric vector with one value per row of `",
+        A_name,
+        "` (",
+        nrow(A),
+        ")."
+      ),
+      call
+    )
+  }
+  if (!all(is.finite(b))) {
+    zpr_invalid(paste0("`", b_name, "` must be finite."), call)
+  }
+  # LINCOA ignores a constraint whose gradient has norm 0, with a warning
+  # (lincoa.f90): it computes the norm as sqrt(sum(A^2)), which is 0 when
+  # every square underflows.
+  zero <- rowSums(A * A) == 0
+  if (any(zero)) {
+    zpr_invalid(
+      paste0(
+        "Row ",
+        which(zero)[[1]],
+        " of `",
+        A_name,
+        "` is all zeros: the ",
+        "constraint is always or never satisfied."
+      ),
+      call
+    )
+  }
+  list(A = as.double(t(A)), b = as.double(b))
+}
+
+# rhobeg, rhoend, maxfun, npt, ftarget and ctol as PRIMA will use them:
+# every default made explicit, every value one PRIMA keeps (preproc.f90
+# and the solvers' own defaults).
+zpr_options <- function(control, n, bounds, method, call) {
+  bobyqa <- method == "bobyqa"
   minwidth <- min(bounds$xu - bounds$xl)
+  rhoend <- control$rhoend
   rhobeg <- control$rhobeg
   default_rhobeg <- is.null(rhobeg)
   if (default_rhobeg) {
-    rhobeg <- max(.Machine$double.eps, min(1, minwidth / 4))
-  } else if (rhobeg > minwidth / 2) {
+    rhobeg <- if (bobyqa) {
+      max(.Machine$double.eps, min(1, minwidth / 4))
+    } else if (rhoend > 0) {
+      max(10 * rhoend, 1)
+    } else {
+      1
+    }
+  } else if (bobyqa && rhobeg > minwidth / 2) {
     zpr_invalid(
       paste0(
         "`rhobeg` (",
@@ -488,7 +681,6 @@ zpr_options <- function(control, n, bounds, call) {
       call
     )
   }
-  rhoend <- control$rhoend
   if (rhoend > rhobeg) {
     zpr_invalid(
       paste0(
@@ -502,50 +694,70 @@ zpr_options <- function(control, n, bounds, call) {
       call
     )
   }
+  least <- switch(
+    method,
+    uobyqa = (n + 1) * (n + 2) / 2 + 1,
+    cobyla = n + 2,
+    n + 3
+  )
   maxfun <- control$maxfun
   if (is.null(maxfun)) {
-    maxfun <- as.integer(min(500 * n, .Machine$integer.max))
-  } else if (maxfun < n + 3) {
+    maxfun <- as.integer(min(max(500 * n, least), .Machine$integer.max))
+  } else if (maxfun < least) {
     zpr_invalid(
       paste0(
         "`maxfun` (",
         maxfun,
-        ") must be at least the number of variables ",
-        "plus 3 (",
-        n + 3,
+        ") must be at least ",
+        switch(
+          method,
+          uobyqa = "(n + 1)(n + 2) / 2 + 1",
+          cobyla = "the number of variables plus 2",
+          "the number of variables plus 3"
+        ),
+        " (",
+        zpr_num(least),
         ")."
       ),
       call
     )
   }
-  npt <- control$npt
-  if (is.null(npt)) {
-    npt <- as.integer(min(maxfun - 1, 2 * n + 1))
-  } else if (
-    npt < n + 2 || npt >= maxfun || 2 * as.double(npt) > (n + 1) * (n + 2)
-  ) {
-    zpr_invalid(
-      paste0(
-        "`npt` (",
-        npt,
-        ") must be at least the number of variables plus ",
-        "2 (",
-        n + 2,
-        "), at most (n + 1)(n + 2) / 2 (",
-        zpr_num((n + 1) * (n + 2) / 2),
-        "), and less than `maxfun` (",
-        maxfun,
-        ")."
-      ),
-      call
-    )
+  npt <- 0L
+  if (method %in% c("newuoa", "bobyqa", "lincoa")) {
+    npt <- control$npt
+    if (is.null(npt)) {
+      npt <- as.integer(min(maxfun - 1, 2 * n + 1))
+    } else if (
+      npt < n + 2 || npt >= maxfun || 2 * as.double(npt) > (n + 1) * (n + 2)
+    ) {
+      zpr_invalid(
+        paste0(
+          "`npt` (",
+          npt,
+          ") must be at least the number of variables plus ",
+          "2 (",
+          n + 2,
+          "), at most (n + 1)(n + 2) / 2 (",
+          zpr_num((n + 1) * (n + 2) / 2),
+          "), and less than `maxfun` (",
+          maxfun,
+          ")."
+        ),
+        call
+      )
+    }
   }
   list(
     rhobeg = rhobeg,
     rhoend = rhoend,
     maxfun = maxfun,
     npt = npt,
-    ftarget = control$ftarget
+    ftarget = control$ftarget,
+    ctol = if (is.null(control$ctol)) {
+      sqrt(.Machine$double.eps)
+    } else {
+      control$ctol
+    }
   )
 }
 
@@ -570,7 +782,7 @@ zpr_bobyqa_start <- function(x, xl, xu, rhobeg) {
 
 # The list zpr_minimize() returns (src/zpr_result.c) as a zuprima_result,
 # then whatever the run has to signal.
-zpr_finish <- function(out, method, call) {
+zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (!is.null(out$invalid)) {
     zpr_abort(
       "zuprima_internal_error",
@@ -595,6 +807,8 @@ zpr_finish <- function(out, method, call) {
       success = if (stopped) FALSE else out$success,
       message = if (stopped) zpr_stop_message(out) else out$message,
       evaluations = out$evaluations,
+      constraint_violation = if (usable > 0) out$cstrv else NA_real_,
+      nonlinear = if (usable > 0 || !out$has_nonlinear) out$nlconstr,
       method = method
     ),
     class = "zuprima_result"
@@ -635,22 +849,43 @@ zpr_finish <- function(out, method, call) {
     invokeRestart("abort")
   }
   if (state == "invalid") {
+    fun <- out$fun
     zpr_abort(
       "zuprima_invalid_value",
       paste0(
-        "`fn` must return one number; at evaluation ",
+        "`",
+        fun,
+        "` must return ",
+        zpr_expected(fun, out$m_nonlinear, m_given),
+        "; at evaluation ",
         out$evaluations,
         " it returned ",
         zpr_describe(out$invalid_type, out$invalid_length),
         "."
       ),
       result = result,
+      fun = fun,
       type = out$invalid_type,
       length = out$invalid_length,
       call = call
     )
   }
   result
+}
+
+zpr_expected <- function(fun, m, m_given) {
+  if (fun == "fn") {
+    "one number"
+  } else if (m < 0) {
+    "numbers"
+  } else {
+    paste0(
+      zpr_num(m),
+      " number",
+      if (m != 1) "s",
+      if (m_given) " (m_nonlinear)" else ", as it did at x0"
+    )
+  }
 }
 
 zpr_describe <- function(type, length) {
@@ -665,10 +900,18 @@ zpr_stop_message <- function(out) {
   at <- out$evaluations
   switch(
     out$state,
-    error = paste0("`fn` signalled an error at evaluation ", at, "."),
+    error = paste0(
+      "`",
+      out$fun,
+      "` signalled an error at evaluation ",
+      at,
+      "."
+    ),
     interrupt = paste0("Interrupted after ", at, " evaluations."),
     invalid = paste0(
-      "`fn` returned something other than one number at evaluation ",
+      "`",
+      out$fun,
+      "` returned something other than numbers at evaluation ",
       at,
       "."
     )

@@ -63,3 +63,61 @@ run_rhobeg <- function(rhobeg) {
     control = prima_control(rhobeg = rhobeg)
   )
 }
+
+# The arguments of .Call(zpr_minimize, ...), in order, as R/prima.R passes
+# them for a two-variable problem; any of them replaced by name.
+c_args <- function(...) {
+  args <- list(
+    fn = function(x) sum(x^2),
+    nonlinear = NULL,
+    algorithm = 2L,
+    x0 = c(0.5, 0.5),
+    names = NULL,
+    lower = NULL,
+    upper = NULL,
+    A_ineq = NULL,
+    b_ineq = NULL,
+    A_eq = NULL,
+    b_eq = NULL,
+    m_nonlinear = NULL,
+    rhobeg = 0.25,
+    rhoend = 1e-6,
+    maxfun = 100L,
+    npt = 0L,
+    ftarget = -Inf,
+    ctol = sqrt(.Machine$double.eps)
+  )
+  given <- list(...)
+  args[names(given)] <- given
+  args
+}
+
+call_minimize <- function(args) {
+  do.call(.Call, c(list(zpr_minimize), unname(args)))
+}
+
+# The points fn is called at, in order, for a short run.
+first_points <- function(method, x0, ..., control = list()) {
+  seen <- list()
+  prima_minimize(
+    function(x) {
+      seen[[length(seen) + 1]] <<- x
+      sphere(x)
+    },
+    x0,
+    method = method,
+    ...,
+    control = control
+  )
+  seen
+}
+
+# Each solver's least maxfun for n variables (preproc.f90).
+min_maxfun <- function(method, n) {
+  switch(
+    method,
+    uobyqa = (n + 1) * (n + 2) / 2 + 1,
+    cobyla = n + 2,
+    n + 3
+  )
+}

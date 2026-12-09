@@ -9,7 +9,14 @@
  *    without it, and each run's record keeps its own warnings (D3, D16).
  *  - Each PRIMA warning site BOBYQA can reach fires for the input
  *    tests/testthat/test-warnings.R names, and not for the input just
- *    inside its limit, where zuprima's validation lets a run through.
+ *    inside its limit, where zuprima's validation lets a run through; so
+ *    do the sites the other solvers add (Stage 3): MAXFUN's least for
+ *    each, LINCOA's zero gradients and infeasible start, and COBYLA's
+ *    filter cut for memory.
+ *  - COBYLA given f0 and nlconstr0, as zpr_eval.c gives them after its
+ *    own evaluation at x0, runs as COBYLA evaluating x0 itself: the same
+ *    x, f, constraint values, nf and status, with one call fewer; and the
+ *    run layer reports the constraint values and violation at x.
  *  - zpr_bobyqa_start() is where PRIMA starts: on random problems, PRIMA's
  *    first evaluation from x0 is at zpr_bobyqa_start(x0), and from there
  *    PRIMA moves nothing and warns nothing.
@@ -22,6 +29,7 @@
  * --startup, nothing: alloc-failure.yaml's baseline, which counts the
  * allocations made before main() so that the sweep starts after them.
  */
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -80,6 +88,7 @@ static void init_run(zpr_run *run, int n, const double *x0, const double *xl,
   run->rhobeg = NAN;
   run->rhoend = NAN;
   run->ftarget = -INFINITY;
+  run->ctol = sqrt(DBL_EPSILON); /* prima_init_options()'s, and R's */
   run->x = x;
 }
 
@@ -308,6 +317,280 @@ static void test_ctol_site(void) {
   }
 }
 
+/* --- The other solvers' warning sites ----------------------------------- */
+
+/* COBYLA's constraints, for the sites and the differential pair: data is
+ * a counted whose calls this counts; constr gets m values, all -1 (the
+ * filter site) or, for m = 1, the ball. */
+typedef struct cobyla_data {
+  int calls;
+  int m;
+} cobyla_data;
+
+static void cobyla_objcon(const double x[], double *const f, double constr[],
+                          const void *data) {
+  cobyla_data *d = (cobyla_data *) data;
+  const zpr_run *run = zpr_run_current();
+
+  d->calls++;
+  *f = zpr_chrosen(x, run->n);
+  if (d->m == 1) {
+    constr[0] = zpr_ball(x, run->n);
+  } else {
+    for (int i = 0; i < d->m; i++) {
+      constr[i] = -1;
+    }
+  }
+}
+
+/* One run of a solver for a site: the record's warnings, checked as
+ * test_sites() checks BOBYQA's. */
+static void check_site(const zpr_run *run, const char *name,
+                       const char *solver, const char *expect) {
+  const char *text = run->record.warning_text[0];
+  size_t len = strlen(solver);
+  char what[200];
+  int ok;
+
+  if (expect != NULL) {
+    ok = run->record.warning_n >= 1 && strncmp(text, solver, len) == 0 &&
+         strncmp(text + len, ": ", 2) == 0 &&
+         strncmp(text + len + 2, expect, strlen(expect)) == 0;
+    snprintf(what, sizeof what, "site %s: \"%s\" for its input (%s)", name,
+             expect, solver);
+  } else {
+    ok = run->record.warning_n == 0 && run->record.errstop_n == 0;
+    snprintf(what, sizeof what, "site %s: no warning just inside (%s)", name,
+             solver);
+  }
+  if (!ok) {
+    for (int w = 0; w < zpr_prima_record_kept(&run->record); w++) {
+      printf("     warning %d: %s\n", w + 1, run->record.warning_text[w]);
+    }
+  }
+  check(ok, what);
+}
+
+/* preproc.f90:177, each solver's least MAXFUN for n = 2: UOBYQA's
+ * (n + 1)(n + 2) / 2 + 1 = 7, COBYLA's n + 2 = 4, NEWUOA's and LINCOA's
+ * n + 3 = 5. R refuses one less (tests/testthat/test-warnings.R). */
+static void test_maxfun_sites(void) {
+  static const struct {
+    prima_algorithm_t algorithm;
+    int least;
+  } solvers[] = {{PRIMA_UOBYQA, 7},
+                 {PRIMA_NEWUOA, 5},
+                 {PRIMA_LINCOA, 5},
+                 {PRIMA_COBYLA, 4}};
+
+  for (size_t i = 0; i < sizeof solvers / sizeof solvers[0]; i++) {
+    for (int maxfun = solvers[i].least - 1; maxfun <= solvers[i].least;
+         maxfun++) {
+      double x0[2] = {0, 0}, x[2];
+      char solver[8];
+      counted c = {0, 0, {0}};
+      cobyla_data d = {0, 0};
+      zpr_run run;
+
+      init_run(&run, 2, x0, NULL, NULL, x, &c);
+      run.algorithm = solvers[i].algorithm;
+      run.stop = NULL;
+      run.maxfun = maxfun;
+      if (run.algorithm == PRIMA_COBYLA) {
+        run.calfun = NULL;
+        run.calcfc = cobyla_objcon;
+        run.data = &d;
+      }
+      zpr_run_minimize(&run);
+      snprintf(solver, sizeof solver, "%s", zpr_solver_name(run.algorithm));
+      for (char *p = solver; *p != '\0'; p++) {
+        *p = (char) (*p - 'a' + 'A');
+      }
+      check_site(&run, "preproc.f90:177", solver,
+                 maxfun < solvers[i].least ? "Invalid MAXFUN" : NULL);
+    }
+  }
+}
+
+/* lincoa.f90:718, a linear constraint whose gradient is zero, as LINCOA
+ * computes its norm, SQRT(SUM(A**2)): a row of 1e-170 squares to 0 and is
+ * zero; a row of 1e-160 squares to a subnormal and is not. R refuses the
+ * first and lets the second through (test-constraints.R). lincoa.f90:768,
+ * a starting point outside the constraints by more than 1e-6 rhoend: R
+ * lets it through and passes the warning on (test-warnings.R). */
+static void test_lincoa_sites(void) {
+  static const struct {
+    const char *name;
+    const char *expect;
+    double a1, b, x0;
+  } cases[] = {
+    {"lincoa.f90:718", "Some linear constraints have zero gradients", 1e-170,
+     1, 0},
+    {"lincoa.f90:718", NULL, 1e-160, 1, 0},
+    {"lincoa.f90:768", "The starting point is infeasible", 1, 1, 1},
+    {"lincoa.f90:768", NULL, 1, 2, 1},
+  };
+
+  for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+    double x0[2] = {cases[i].x0, cases[i].x0}, x[2];
+    double a[2] = {cases[i].a1, cases[i].a1 == 1 ? 1 : 0}, b[1] = {cases[i].b};
+    counted c = {0, 0, {0}};
+    zpr_run run;
+
+    init_run(&run, 2, x0, NULL, NULL, x, &c);
+    run.algorithm = PRIMA_LINCOA;
+    run.stop = NULL;
+    run.maxfun = 20;
+    run.m_ineq = 1;
+    run.a_ineq = a;
+    run.b_ineq = b;
+    zpr_run_minimize(&run);
+    check_site(&run, cases[i].name, "LINCOA", cases[i].expect);
+  }
+}
+
+/* Is PRIMA built with flang? Its compiler_version() names it. */
+static int built_with_flang(void) {
+  char version[256];
+  int nchar = 0;
+
+  zpr_probe_compiler(version, (int) sizeof version - 1, &nchar);
+  version[nchar > 0 ? nchar : 0] = '\0';
+  for (int i = 0; version[i] != '\0'; i++) {
+    if ((version[i] == 'f' || version[i] == 'F') &&
+        strncmp(version + i + 1, "lang", 4) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/* preproc.f90:236, COBYLA's filter cut for memory: it keeps (m + n + 2)
+ * doubles per filter entry, and at most MAXHISTMEM = 3e8 bytes, so for
+ * n = 1 and MAXFUN at least the default filter size of 2000, m = 18748
+ * cuts it to 1999 and m = 18747 does not. FTARGET = Inf ends each run at
+ * x0, which satisfies every constraint.
+ *
+ * Not under flang: cobylb.f90's filter, CONFILT(M, MIN(MAXFILT, MAXFUN)),
+ * is an automatic array, which flang puts on the stack, so these runs,
+ * about 300 MB of it, overflow any usual stack; from about 510 constraints
+ * at MAXFUN 2000 (#18). */
+static void test_cobyla_filter_site(void) {
+  if (built_with_flang()) {
+    printf("skip site preproc.f90:236: flang puts COBYLA's filter on the "
+           "stack (#18)\n");
+    return;
+  }
+  for (int m = 18748; m >= 18747; m--) {
+    double x0[1] = {0}, x[1];
+    cobyla_data d = {0, m};
+    zpr_run run;
+
+    init_run(&run, 1, x0, NULL, NULL, x, NULL);
+    run.algorithm = PRIMA_COBYLA;
+    run.calfun = NULL;
+    run.calcfc = cobyla_objcon;
+    run.data = &d;
+    run.stop = NULL;
+    run.m_nlcon = m;
+    run.maxfun = 2000;
+    run.ftarget = INFINITY;
+    zpr_run_minimize(&run);
+    check_site(&run, "preproc.f90:236", "COBYLA",
+               m == 18748 ? "MAXFILT is reduced from 2000 to 1999" : NULL);
+  }
+}
+
+/* --- COBYLA's first evaluation ------------------------------------------ */
+
+/* The ball problem of the fixtures, n = 6 from (-1, ..., -1), with bounds,
+ * a linear inequality and an equality, run twice: once as COBYLA evaluates
+ * x0 itself, once given f0 and nlconstr0 as zpr_minimize() gives them.
+ * With MAXFUN 8 the run ends outside the ball; with 300, inside. */
+static void test_cobyla_first(int maxfun) {
+  enum { N = 6 };
+  double x0[N], xl[N], xu[N], a_ineq[N], b_ineq[1] = {3};
+  double a_eq[N] = {1, -1, 0, 0, 0, 0}, b_eq[1] = {0};
+  double x[2][N], nlconstr[2][1], c0[1], viol = 0, sum = 0;
+  cobyla_data d[2] = {{0, 1}, {0, 1}};
+  zpr_run run[2];
+  char what[160];
+  int same = 1;
+
+  for (int i = 0; i < N; i++) {
+    x0[i] = -1;
+    xl[i] = -2;
+    xu[i] = 2;
+    a_ineq[i] = 1;
+  }
+  for (int k = 0; k < 2; k++) {
+    init_run(&run[k], N, x0, xl, xu, x[k], NULL);
+    run[k].algorithm = PRIMA_COBYLA;
+    run[k].calfun = NULL;
+    run[k].calcfc = cobyla_objcon;
+    run[k].data = &d[k];
+    run[k].stop = NULL;
+    run[k].m_ineq = 1;
+    run[k].a_ineq = a_ineq;
+    run[k].b_ineq = b_ineq;
+    run[k].m_eq = 1;
+    run[k].a_eq = a_eq;
+    run[k].b_eq = b_eq;
+    run[k].m_nlcon = 1;
+    run[k].nlconstr = nlconstr[k];
+    run[k].rhobeg = 0.1;
+    run[k].rhoend = 1e-6;
+    run[k].maxfun = maxfun;
+  }
+  c0[0] = zpr_ball(x0, N);
+  run[1].f0 = zpr_chrosen(x0, N);
+  run[1].nlconstr0 = c0;
+  for (int k = 0; k < 2; k++) {
+    zpr_run_minimize(&run[k]);
+  }
+  printf("     COBYLA, maxfun %d: status %d, nf %d, f %a, cstrv %a\n", maxfun,
+         run[0].status, run[0].nf, run[0].f, run[0].cstrv);
+  for (int i = 0; i < N; i++) {
+    same = same && memcmp(&x[0][i], &x[1][i], sizeof(double)) == 0;
+  }
+  same = same && memcmp(&run[0].f, &run[1].f, sizeof(double)) == 0 &&
+         memcmp(&run[0].cstrv, &run[1].cstrv, sizeof(double)) == 0 &&
+         memcmp(nlconstr[0], nlconstr[1], sizeof(double)) == 0 &&
+         run[0].nf == run[1].nf && run[0].status == run[1].status &&
+         run[0].record.warning_n == 0 && run[1].record.warning_n == 0;
+  snprintf(what, sizeof what,
+           "cobyla first, maxfun %d: f0 and nlconstr0 give the same run, "
+           "bit for bit", maxfun);
+  check(same, what);
+  snprintf(what, sizeof what,
+           "cobyla first, maxfun %d: given them, COBYLA evaluates x0 no "
+           "more, and counts it", maxfun);
+  check(d[0].calls == run[0].nf && d[1].calls == run[1].nf - 1, what);
+
+  /* What the run layer reports, against x: COBYLA's violation is the
+   * largest of 0, the bounds', A_ineq x - b_ineq, |A_eq x - b_eq| and the
+   * nonlinear values, none of them normalised. */
+  for (int i = 0; i < N; i++) {
+    viol = fmax(viol, fmax(xl[i] - x[0][i], x[0][i] - xu[i]));
+    sum = sum + x[0][i];
+  }
+  viol = fmax(viol, fabs(x[0][0] - x[0][1]));
+  viol = fmax(viol, sum - 3);
+  viol = fmax(viol, nlconstr[0][0]);
+  snprintf(what, sizeof what,
+           "cobyla first, maxfun %d: the run reports f and nlconstr at x",
+           maxfun);
+  check(nlconstr[0][0] == zpr_ball(x[0], N) &&
+          run[0].f == zpr_chrosen(x[0], N),
+        what);
+  snprintf(what, sizeof what,
+           "cobyla first, maxfun %d: the run reports the violation at x",
+           maxfun);
+  check(fabs(run[0].cstrv - viol) <= 1e-12 * (1 + viol) &&
+          (maxfun > 8 || run[0].cstrv > 0.1),
+        what);
+}
+
 /* --- Where BOBYQA starts -------------------------------------------------- */
 
 /* A small LCG, so the problems are the same on every platform. */
@@ -453,6 +736,11 @@ int main(int argc, char **argv) {
   test_nesting();
   test_sites();
   test_ctol_site();
+  test_maxfun_sites();
+  test_lincoa_sites();
+  test_cobyla_filter_site();
+  test_cobyla_first(8);
+  test_cobyla_first(300);
   test_start();
   test_probe(no_fma);
   if (failures > 0) {

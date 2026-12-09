@@ -206,6 +206,11 @@ zuprima_info()
 `method = NULL` follows PRIMA's own rule (`python/prima/__init__.py`):
 nonlinear constraints give COBYLA, else linear constraints give LINCOA,
 else bounds give BOBYQA, else NEWUOA.
+Done 2026-12-09 (Stage 3): a bound is any `lower` or `upper` given, even
+an infinite one, as Python's `bounds is not None`; a named `method` must
+take every constraint given (nonlinear: COBYLA; linear: LINCOA, COBYLA;
+bounds: BOBYQA, LINCOA, COBYLA), as the same function's checks say, or
+the call is `zuprima_invalid_argument`. UOBYQA runs only when named.
 
 **Result** (class `zuprima_result`, the shape `zuqp` uses):
 
@@ -217,8 +222,8 @@ else bounds give BOBYQA, else NEWUOA.
 | `success` | PRIMA's `success` flag |
 | `message` | PRIMA's message string |
 | `evaluations` | number of function evaluations |
-| `constraint_violation` | `cstrv` (COBYLA, LINCOA) |
-| `nonlinear` | constraint values at `x` (COBYLA) |
+| `constraint_violation` | `cstrv` (COBYLA, LINCOA); 0 for the others; `NA` if no evaluation completed |
+| `nonlinear` | constraint values at `x` (COBYLA); `numeric(0)` without `nonlinear`; `NULL` if no evaluation completed |
 | `method` | the solver used |
 | `history` | data frame of `x`, `f`, `cstrv` per evaluation, if asked |
 
@@ -258,6 +263,17 @@ expected, since §4 validates first; reaching it is an internal error).
   do, and that evaluation counts.
 - `...` is passed to `fn` and `nonlinear`.
 - Evaluations are never cached; PRIMA does not re-evaluate points.
+
+Done 2026-12-09 (Stage 3, D18): for COBYLA with `nonlinear`, the first
+evaluation, `fn` then `nonlinear` at `x0`, runs in `zpr_minimize()`
+before PRIMA does, through the same guards as every other, whether
+`m_nonlinear` is given or not; its values reach PRIMA as `f0` and
+`nlconstr0`, which COBYLA takes as its evaluation of `x0` and counts.
+Every evaluation calls `nonlinear` after `fn`, at the same point, and
+only if `fn` returned a value; a value of `nonlinear` that is not
+numbers (double, integer or logical `NA`), or not `m` of them, is
+`zuprima_invalid_value` with field `fun = "nonlinear"`. An error or
+interrupt in it, or any other exit, takes `fn`'s paths.
 
 ## 8. The vendored library, as zuprima uses it
 
@@ -372,8 +388,14 @@ Every error inherits `zuprima_error`: `zuprima_invalid_argument`
 by more than `EPS * max(1, |bound|)`, PRIMA's own measure of a point
 essentially on a bound; infeasible bounds, and bounds closer than
 `2 * EPS`; `npt`, `maxfun`, `rhoend` and `ctol` outside PRIMA's
-ranges; `rhobeg` larger than half the smallest bound width),
-`zuprima_invalid_value` (what `fn` returned), `zuprima_internal_error`
+ranges; `rhobeg` larger than half the smallest bound width; a `method`
+that does not take the constraints given; linear constraints that are
+not a finite numeric matrix of one column per variable and a finite
+right-hand side per row, or with a row whose squares are all 0;
+`nonlinear` not a function, `m_nonlinear` not a count or without
+`nonlinear`),
+`zuprima_invalid_value` (what `fn` or `nonlinear` returned; field
+`fun` says which), `zuprima_internal_error`
 (an `errstop` reached anyway, a status validation should have made
 impossible, or PRIMA unable to allocate its result). An R error inside
 `fn` is re-raised as itself, with the result so far attached as the
@@ -400,6 +422,17 @@ cannot predict, signalled after the run; fields `solver` and
   quadratic models already take some 64 n² bytes (256 MB), and refuses
   `n` above 46339, where `(n + 1)(n + 2)`, which `preproc.f90` computes
   in default integers, overflows.
+- Measured 2026-12-09 (Stage 3): UOBYQA's models take memory growing
+  with n⁴, about 0.5 GB at `n = 100` (peak resident size, macOS x86_64);
+  well below 2000 variables it asks for more than a machine has, and a
+  failed allocation in PRIMA ends the process (#19). The documentation
+  says so; no limit is enforced.
+- COBYLA keeps a filter of up to 2000 points with `m + n + 2` doubles
+  each, in at most 3e8 bytes: past `m + n + 2 = 18750` PRIMA cuts it, with
+  a warning zuprima signals (`preproc.f90:236`). `preproc.f90` computes
+  `(m + n + 2) * 8` in default integers, which overflows past about
+  2.7e8 constraints; not tested, as the constraint values alone would
+  take 2 GB per point.
 
 ## 11. Memory model
 
@@ -511,6 +544,30 @@ growable C buffer owned by an external pointer.
   the fixtures' `x` (measured on macOS x86_64 with `-march=haswell`,
   where the plain build matches the four BOBYQA fixtures bit for bit
   through R too).
+- Measured 2026-12-09 (Stage 3): on macOS x86_64 (gfortran 14.2) the
+  UOBYQA, LINCOA and COBYLA fixtures match bit for bit through R, their
+  warnings and `cstrv` included; NEWUOA's do not, as above. Built with
+  FMA (`-march=haswell`), LINCOA's `chrosen6`, `chrosen6_ineq` and
+  `chrosen6_eq` runs converge to another local minimum of chained
+  Rosenbrock than their fixtures: the global one, and the one COBYLA's
+  fixtures reach. Where bit-identity is not asserted, a converged run
+  must therefore reach, to `rhoend`, one of the minima any upstream
+  fixture run of the same problem converged to (`fixture_minima()`),
+  and `minqa`'s NEWUOA and UOBYQA and `nloptr`'s COBYLA must reach one
+  too. The same-optimum comparison with `nloptr` is made where the
+  minimum is unique: Hock and Schittkowski problems 21, 28, 35, 43, 48
+  and 76, with published optima, which LINCOA reaches too. A fixture run
+  that ran out of evaluations may converge first elsewhere: COBYLA's
+  `chrosen6_ball`, cut at 3000 within 1e-8 of its minimum's value,
+  converges after 2861 on GitHub's Ubuntu runners. Such a run must end
+  within `sqrt(rhoend)` of the cut-off run's value, or at a minimum
+  another fixture run reaches.
+- Measured 2026-12-09 (Stage 3, #18): built with flang 23, COBYLA's
+  filter, `CONFILT(M, MIN(MAXFILT, MAXFUN))` in `cobylb.f90`, is an
+  automatic array on the stack, and overflows an 8 MB stack from about
+  510 constraints (bounds, linear and nonlinear together) at `maxfun`
+  2000 or more. `ctest/run-test.c` skips the `preproc.f90:236` site
+  under flang, where it would need 300 MB of stack.
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
@@ -546,6 +603,7 @@ evaluations dominate and fewer is better).
 | D15 | Fortran exports | the linker's export list, chosen by `configure` (§12) |
 | D16 | PRIMA's warnings | pre-empted where predictable; the rest signalled after the run (§9) |
 | D17 | Evaluation guards | `R_tryCatch()` inside `R_UnwindProtect()`, not `R_ToplevelExec()` (§4) |
+| D18 | Constraints | COBYLA's `x0` evaluated first by zuprima; LINCOA's infeasible start signalled, not refused (§7, §9) |
 
 Reasons where they are not in the section cited:
 
@@ -597,7 +655,9 @@ Reasons where they are not in the section cited:
   396), zero-gradient linear constraints (`lincoa.f90:718`) and bounds
   with no space between them (`bobyqa.f90:311`). The remaining warnings
   (such as `preproc.f90:378`, `RHOBEG` revised for rounding: bounds
-  `[1e6, 1e6 + 1]` with `rhobeg = 0.2`) are collected in C, every
+  `[1e6, 1e6 + 1]` with `rhobeg = 0.2`; from Stage 3, LINCOA's
+  infeasible start, `lincoa.f90:768`, and COBYLA's filter cut for
+  memory, `preproc.f90:236`, D18) are collected in C, every
   message and a count, saved and restored around nested runs, and never
   calling R from the hook; after the run R signals each with
   `warning()`, class `c("zuprima_solver_warning", "zuprima_warning",
@@ -618,6 +678,40 @@ Reasons where they are not in the section cited:
   whose clean-up function jumps (`longjmp`) back to the trampoline past
   `R_UnwindProtect()`'s own frame only; after PRIMA returns,
   `R_ContinueUnwind()` continues the exit. A test takes each path.
+- D18 (2026-12-09, Stage 3): how constraints reach PRIMA, and what of
+  them the result reports.
+  - COBYLA with `nonlinear` is given `f0` and `nlconstr0` from zuprima's
+    own first evaluation at `x0` (§7), as upstream's Python interface
+    does: the evaluation that learns `m_nonlinear` is then the
+    run's first, counted once, and the guards are the trampoline's.
+    `ctest/run-test.c` shows the run is bit for bit the one in which
+    COBYLA evaluates `x0` itself, with one call fewer.
+  - LINCOA's infeasible start (`lincoa.f90:768`: `x0` outside a linear
+    constraint by more than `1e-6 * rhoend` times its norm) is signalled
+    as `zuprima_solver_warning`, not refused: refusing would reject
+    points feasible to rounding error under any coarser measure, and the
+    upstream fixture `chrosen6_eq` starts infeasible (§18 item 4). LINCOA
+    then moves the right-hand sides; `constraint_violation` and `success`
+    still measure the constraints as given. `x0` outside the bounds by
+    more than rounding error is refused for every solver (§9); LINCOA
+    and COBYLA start at `x0` as given, BOBYQA where it would.
+  - A row of `A_ineq` or `A_eq` whose squares are all 0 is refused for
+    every solver, not only LINCOA (D16): COBYLA would carry it silently,
+    a constraint that holds everywhere or nowhere. So
+    `"zero_linear_constraint"`, which no solver sets at the vendored
+    commit, is never reached.
+  - `constraint_violation` is PRIMA's `cstrv`, unnormalised: the largest
+    of 0, the bounds' violations, `A_ineq x - b_ineq`, `|A_eq x - b_eq|`
+    and `nonlinear(x)`; PRIMA's C interface reports 0 for the solvers
+    without constraints. With no evaluation completed it is `NA`, and
+    `nonlinear` is `NULL`, not `m_nonlinear` `NA`s, which for
+    `m_nonlinear = .Machine$integer.max` would be 16 GB.
+  - `npt` is passed only to NEWUOA, BOBYQA and LINCOA, and `ctol` is
+    validated for every solver but used only by LINCOA and COBYLA.
+    `maxfun`'s least and default, and `rhobeg`'s default, are each
+    solver's own (`preproc.f90`, `uobyqa.f90`): `n + 2` for COBYLA,
+    `(n + 1)(n + 2) / 2 + 1` for UOBYQA, whose default is at least that;
+    `max(10 * rhoend, 1)` for the solvers other than BOBYQA.
 
 ## 16. Open questions
 
