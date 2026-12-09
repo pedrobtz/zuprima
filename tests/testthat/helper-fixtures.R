@@ -255,14 +255,20 @@ expect_fixture_exact <- function(run) {
 }
 
 # On any build: a run that converged upstream converges here, to a minimum
-# upstream PRIMA reaches, "to rhoend"; one that ran out of evaluations upstream
-# (COBYLA's linear models on chained Rosenbrock) does so here, and what it
+# upstream PRIMA reaches, "to rhoend". A run that ran out of evaluations
+# upstream (COBYLA's linear models on chained Rosenbrock) does so here, or,
+# on a build that rounds otherwise, converges first: COBYLA's
+# "chrosen6_ball" run, cut at 3000 evaluations upstream within 1e-6 of
+# its minimum's value, converges after 2861 on GitHub's Ubuntu runners
+# (fused multiply-add). Then it must be where the upstream run was going,
+# its value within sqrt(rhoend) of the cut-off run's (relative above 1),
+# or at a minimum another upstream run reaches. Either way, what a run
 # reports is fn and the constraints at its x.
 expect_fixture_reached <- function(run) {
   label <- paste(run$solver, run$problem)
   result <- run_fixture(run)
+  ctol <- if (is.null(run$ctol)) 0 else run$ctol
   expect_identical(result$method, run$solver, label = label)
-  expect_identical(result$status, fixture_status(run$status), label = label)
   expect_identical(result$value, chrosen(result$x), label = label)
   expect_equal(
     result$constraint_violation,
@@ -272,6 +278,7 @@ expect_fixture_reached <- function(run) {
   )
   expect_identical(attr(result, "warnings"), fixture_warnings(run))
   if (run$status == 0) {
+    expect_identical(result$status, fixture_status(run$status), label = label)
     expect_known_minimum(
       result$x,
       result$value,
@@ -279,13 +286,26 @@ expect_fixture_reached <- function(run) {
       run$rhoend,
       label
     )
-    expect_lte(
-      result$constraint_violation,
-      if (is.null(run$ctol)) 0 else run$ctol
-    )
+    expect_lte(result$constraint_violation, ctol)
     expect_true(result$success, label = label)
-  } else {
+  } else if (identical(result$status, fixture_status(run$status))) {
     expect_identical(result$evaluations, as.integer(run$maxfun), label = label)
     expect_false(result$success, label = label)
+  } else {
+    expect_identical(result$status, "small_trust_region", label = label)
+    expect_lt(result$evaluations, as.integer(run$maxfun))
+    expect_lte(result$constraint_violation, ctol)
+    expect_true(result$success, label = label)
+    near_cutoff <- abs(result$value - run$f) <=
+      sqrt(run$rhoend) * max(1, abs(run$f))
+    if (!near_cutoff) {
+      expect_known_minimum(
+        result$x,
+        result$value,
+        run$problem,
+        run$rhoend,
+        label
+      )
+    }
   }
 }
