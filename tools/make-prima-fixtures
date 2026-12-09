@@ -5,10 +5,16 @@
 # set, every option set explicitly. Tests compare zuprima's results with
 # them; ctest's fixtures-check compares the vendored build's, line by line.
 #
+# Every product is rounded before it is added: upstream's build and
+# fixtures.c are compiled with -ffp-contract=off, so the fixtures do not
+# depend on whether the compiler's default target has fused multiply-add
+# (gcc on GitHub's Ubuntu 26.04 runners defaults to -march=x86-64-v3, which
+# does). ctest's fixtures-check compiles the vendored PRIMA the same way.
+#
 # Run it on x86_64 Linux with gfortran, where the R CMD check legs that
 # compare bit for bit run, for instance in a container:
 #
-#   podman run --rm -v "$PWD":/pkg -w /pkg ubuntu:24.04 sh -c \
+#   podman run --rm -v "$PWD":/pkg -w /pkg ubuntu:26.04 sh -c \
 #     'apt-get update -qq && apt-get install -y -qq cmake git gfortran gcc ca-certificates >/dev/null &&
 #      tools/make-prima-fixtures'
 #
@@ -26,7 +32,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 FC=${FC:-gfortran}
 CC=${CC:-gcc}
-CFLAGS="-O2 -ffp-contract=off"
+NO_FMA=-ffp-contract=off
+CFLAGS="-O2 $NO_FMA"
 SOLVERS="uobyqa newuoa bobyqa lincoa cobyla"
 
 version=$root/src/prima/VERSION
@@ -50,9 +57,11 @@ else
   git -C "$up" -c advice.detachedHead=false checkout -q FETCH_HEAD
 fi
 
-# Upstream's own build, as upstream configures it: Release, static.
+# Upstream's own build, as upstream configures it: Release, static; and
+# without contraction.
 cmake -S "$up" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   -DCMAKE_Fortran_COMPILER="$FC" -DCMAKE_C_COMPILER="$CC" \
+  -DCMAKE_Fortran_FLAGS="$NO_FMA" -DCMAKE_C_FLAGS="$NO_FMA" \
   -DCMAKE_INSTALL_PREFIX="$work/inst" > "$work/cmake.log"
 cmake --build "$work/build" --target install -j 4 > "$work/build.log"
 # The flags upstream's CMake compiled the Fortran with.

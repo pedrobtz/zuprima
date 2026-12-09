@@ -5,10 +5,11 @@
 #
 #   make                     build with $(FC) and $(CC), run every test
 #   make FC=flang-new-18     the same with another Fortran compiler
-#   make fixtures-check      also compare with tests/testthat/fixtures/
+#   make fixtures-check      compare with tests/testthat/fixtures/
 #   make clean
 #
-# Each compiler builds in its own directory, build/<compiler>/. A compiler
+# Each compiler builds in its own directory, build/<compiler>/, and
+# fixtures-check in build/<compiler>-fixtures/. A compiler
 # message about src/prima/ or src/zpr_prima_hooks.c fails the build
 # ("warnings" target), as R CMD check would report it.
 #
@@ -21,6 +22,13 @@ FFLAGS = -O2 -g
 CFLAGS = -O2 -g -Wall -Wextra -pedantic -std=c99
 # The fixtures' objectives must round as R does (ctest/problems.h).
 FIXTURE_CFLAGS = -ffp-contract=off
+# The fixtures are IEEE double arithmetic with every product rounded before
+# it is added (tools/make-prima-fixtures). A compiler whose default target
+# has fused multiply-add contracts a*b+c into one rounding, and every run
+# then takes another path: gcc on GitHub's Ubuntu 26.04 runners defaults
+# to -march=x86-64-v3. fixtures-check turns contraction off, in its own
+# build; make test keeps the compiler's default, as R's build would.
+NO_FMA = -ffp-contract=off
 LDFLAGS =
 
 SRC = ../src
@@ -32,7 +40,7 @@ LIB = $(B)/libzprima.a
 CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
 
 .NOTPARALLEL:
-.PHONY: all test warnings fixtures-check clean
+.PHONY: all test warnings fixtures-check compare-fixtures clean
 
 all: test
 
@@ -72,9 +80,12 @@ test: warnings $(B)/prima-test $(B)/hooks-test
 
 # The vendored, patched build against upstream's (design D11): every line of
 # every fixture, bit for bit. Meaningful where the fixtures were made: x86_64
-# Linux and gfortran (see their provenance); tools/ci/platform.sh runs it
-# there only.
-fixtures-check: $(B)/fixtures
+# Linux, glibc and gfortran (see their provenance); tools/ci/platform.sh
+# runs it there only.
+fixtures-check:
+	$(MAKE) B=$(B)-fixtures FFLAGS="$(FFLAGS) $(NO_FMA)" CFLAGS="$(CFLAGS) $(NO_FMA)" compare-fixtures
+
+compare-fixtures: $(B)/fixtures
 	@status=0; \
 	for s in uobyqa newuoa bobyqa lincoa cobyla; do \
 	  f=../tests/testthat/fixtures/prima-$$s.json; \

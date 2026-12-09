@@ -5,7 +5,10 @@
 # ubuntu: ctest/, the vendored and patched PRIMA built and run without R
 # (roadmap Stage 1), under gfortran and under flang; on x86_64, also the
 # bit-for-bit comparison with the upstream fixtures
-# (tests/testthat/fixtures/), which were made with gfortran there.
+# (tests/testthat/fixtures/), which were made with gfortran there. The
+# runner's gcc defaults to -march=x86-64-v3, so make test runs PRIMA with
+# fused multiply-adds, as R's build there would, and fixtures-check builds
+# it again without them, as the fixtures were (ctest/Makefile).
 #
 # macOS and Windows build PRIMA in the R CMD check legs; ctest/ does not
 # run there (platforms.yaml asks for Ubuntu only).
