@@ -1,0 +1,32 @@
+# The package's own per-OS checks: tools/ci/platform.sh, one job per OS.
+# Ubuntu only: ctest/, PRIMA built and run without R under gfortran and
+# flang, and the bit-for-bit comparison with the upstream fixtures
+# (roadmap Stage 1). macOS and Windows build PRIMA in the R CMD check legs.
+on:
+  # No `push:`. A pull request already checks its merge with main, so the
+  # push after merge would check the same tree again, in every package at
+  # once. Main is checked by the schedule below, which skips a commit it has
+  # already checked (README, "Pushes to main").
+  pull_request:
+  workflow_dispatch:
+  # zuprima's slot in the portfolio's weekend window (ci.md): Saturday 14:xx UTC.
+  schedule:
+    - cron: "52 14 * * 6"
+
+name: platforms
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  platforms:
+    uses: pedrobtz/r-actions/.github/workflows/platforms.yml@v1
+    with:
+      profile: auto
+      os: '["ubuntu-latest"]'
+      # ctest/ needs compilers, not R.
+      setup-r: false

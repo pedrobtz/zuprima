@@ -11,7 +11,7 @@ one sub-issue per stage.
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
-| 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | | |
+| 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | [#16](https://github.com/pedrobtz/zuprima/pull/16) | 2026-12-09 |
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | | |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | | |
@@ -152,6 +152,42 @@ patched, with no forbidden symbol, under gfortran and `flang-new`.
 - If either compiler cannot be made clean, the stage stops and reports to
   the maintainer instead of merging.
 
+**Done (2026-12-09): go.** Clean under gfortran 13.3, 14.2 and 15.3 and
+`flang-new` 23: no compiler warning from `src/prima/`, "checking compiled
+code ... OK", loads, and `ctest/` solves with both. Additions and
+deviations, each recorded in the design:
+
+- A third patch, `0003-no-trampolines` (design §8.2 item 4, D14): PRIMA's
+  C interface passed internal procedures, whose trampolines make the
+  object ask for an executable stack, which glibc 2.41 and later refuse
+  to load. Without it neither compiler's build loads in `clang23`.
+- Exports by the linker, through a new `configure`, not visibility
+  (design §12, D15): gfortran ignores `-fvisibility=hidden` for Fortran
+  and flang 23 rejects it. `src/Makevars` is now generated.
+- `$(FLIBS)` in `PKG_LIBS` (design §8.3): R links the Fortran runtime
+  only when `src/` itself has Fortran sources.
+- `ctest/` also tests the hooks (`hooks-test.f90`, number formatting
+  against the compiler's own `WRITE`) and a run nested in another's
+  objective, and compares the vendored build with the fixtures bit for
+  bit (`make fixtures-check`, all 23 runs equal on Ubuntu x86_64 with
+  gfortran 13.3 and 15.2).
+- The fixtures and `fixtures-check` are built with `-ffp-contract=off`
+  (design §13): on `ubuntu-latest`, now Ubuntu 26.04, gcc and gfortran
+  default to `-march=x86-64-v3`, whose fused multiply-adds change all 23
+  runs. `make test` keeps the compiler's default. Stage 2 inherits the
+  question for the R CMD check legs.
+- The Get started vignette's chunks that call the API say `eval = FALSE`
+  themselves: the sanitizer jobs, new here, run the tangled code, and
+  `knitr::purl()` ignores the global option the vignette set.
+- `platforms.yaml` installs flang 23 from apt.llvm.org: Ubuntu's own
+  `flang-new` 18 warns falsely on two constant powers in `linalg.f90`.
+  It runs on Ubuntu only; macOS and Windows build PRIMA in the R CMD
+  check legs.
+- Measured on #16's full run: of the jobs the quick profile runs, the
+  slowest is R CMD check on `ubuntu-latest` R-release, 2 min 44 s with
+  PRIMA's compile (`clang23` 2 min 22 s, `platforms` 1 min 57 s), under
+  the 5-minute target.
+
 **Design.** [§8](design.md#8-the-vendored-library-as-zuprima-uses-it),
 [§12](design.md#12-build-portability-and-cran),
 [§18](design.md#18-acceptance-criteria-for-v010) items 1, 2 and 6.
@@ -183,8 +219,8 @@ error or interrupt in `fn` never unwinds through Fortran.
 **Tests.**
 
 - BOBYQA's result: the upstream-build fixtures (bit-identical `x`, `f`,
-  evaluations and status on x86_64 gfortran legs; the known optimum to
-  `rhoend` elsewhere), and `minqa::bobyqa()` reaching the same optimum to
+  evaluations and status on x86_64 gfortran legs built without fused
+  multiply-add, design §13; the known optimum to `rhoend` elsewhere), and `minqa::bobyqa()` reaching the same optimum to
   `rhoend`, in `test-bobyqa.R`.
 - Evaluation accounting: a wrapper `fn` logs every call; `evaluations`
   equals the log's length and `value` equals the log's minimum at `x`, in

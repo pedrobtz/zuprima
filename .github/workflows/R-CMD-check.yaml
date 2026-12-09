@@ -48,3 +48,25 @@ jobs:
       # packages: the quick clang23 leg took 5m45s to 6m42s that way, almost
       # all of it installing dependencies (roadmap, Stage 0).
       pre-install: Rscript tools/ci-binaries.R
+      # r-actions' default lines, verbatim, then the flang stanza (design
+      # D12). clang23 compiles Fortran with flang-new-23, but its Makevars
+      # leaves flang's runtime out of FLIBS, so PRIMA links and then fails to
+      # load, and sets no FCFLAGS, so .f90 files miss the image's -pedantic
+      # (r-hub/containers#130, pedrobtz/r-actions#157). A no-op where FC is
+      # not flang.
+      container-makevars: |
+        CC += -std=gnu23
+        CFLAGS += -Wall -pedantic -Wstrict-prototypes
+        C23FLAGS += -Wall -pedantic -Wstrict-prototypes
+        C17FLAGS += -Wall -pedantic
+        C99FLAGS += -Wall -pedantic
+        C90FLAGS += -Wall -pedantic
+        CXXFLAGS += -Wall -pedantic
+        CXX17FLAGS += -Wall -pedantic
+        CXX20FLAGS += -Wall -pedantic
+        CXX23FLAGS += -Wall -pedantic
+        CXX26FLAGS += -Wall -pedantic
+        ifneq (,$(findstring flang,$(FC)))
+        FCFLAGS = $(FFLAGS)
+        FLIBS += $(shell $(FC) -print-file-name=libflang_rt.runtime.a)
+        endif

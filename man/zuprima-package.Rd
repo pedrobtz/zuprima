@@ -25,5 +25,10 @@ Authors:
   \item Pedro Baltazar \email{pedrobtz@gmail.com} [copyright holder]
 }
 
+Other contributors:
+\itemize{
+  \item Zaikun Zhang (Author of PRIMA, the bundled Fortran and C code in src/prima; see inst/COPYRIGHTS) [contributor, copyright holder]
+}
+
 }
 \keyword{internal}

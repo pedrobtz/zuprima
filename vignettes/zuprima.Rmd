@@ -10,7 +10,9 @@ vignette: >
 
 ```{r, include = FALSE}
 # Not evaluated: written from .agents/design.md before the API exists.
-# Switch eval on, and check the output, once the functions are in.
+# The chunks that call it also say eval = FALSE, because R CMD check runs
+# the tangled code and knitr::purl() ignores this global option. Switch
+# eval on in both places, and check the output, once the functions are in.
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
@@ -35,7 +37,7 @@ x0 <- c(-1.2, 1)
 `method`, it picks the solver the way PRIMA does; with no constraints that
 is NEWUOA.
 
-```{r}
+```{r, eval = FALSE}
 res <- prima_minimize(rosen, x0)
 res$x
 res$value
@@ -48,7 +50,7 @@ Bounds give BOBYQA, linear constraints LINCOA, nonlinear constraints
 `nonlinear(x) <= 0` COBYLA. The result has the same shape whichever runs,
 and `res$method` says which one did.
 
-```{r}
+```{r, eval = FALSE}
 prima_minimize(rosen, x0, lower = c(-2, -2), upper = c(0.5, 2))
 prima_minimize(rosen, x0, A_ineq = matrix(c(1, 1), 1), b_ineq = 1)
 prima_minimize(rosen, x0, nonlinear = function(x) sum(x^2) - 1)
@@ -61,7 +63,7 @@ objective never takes R down: the run stops, and the error is raised again
 with the best result so far attached, so a long run that fails late is not
 lost.
 
-```{r}
+```{r, eval = FALSE}
 prima_minimize(rosen, x0, callback = function(x, value, ...) value < 1e-4)
 
 calls <- 0
@@ -79,7 +81,7 @@ err$result$x
 `bobyqa()`, `newuoa()` and `uobyqa()` take `minqa`'s arguments and return
 its shape, so existing code changes only the package it loads.
 
-```{r}
+```{r, eval = FALSE}
 bobyqa(x0, rosen, lower = c(-2, -2), upper = c(0.5, 2))
 ```
 

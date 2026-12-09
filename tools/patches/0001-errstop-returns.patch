@@ -1,0 +1,103 @@
+zuprima patch 1 of 3 for PRIMA (design section 8.2, item 1): errstop() and
+warning() call C instead of writing to STDERR and ending with ERROR STOP.
+
+errstop() ends in ERROR STOP, which inside R ends the R process, and it and
+warning() write to STDERR, which an R package must not do. Both now pass
+their subroutine name and message to C (zpr_prima_errstop() and
+zpr_prima_warning() in src/zpr_prima_hooks.c), which record them, and
+return. errstop() is reached only through validate(), assert() (compiled
+out: PRIMA_DEBUGGING=0) and one COBYLA input check, all of which zuprima's
+own validation prevents (design section 4).
+
+Applied by tools/vendor-prima to the upstream tree, before pre-processing.
+
+diff --git a/fortran/common/debug.F90 b/fortran/common/debug.F90
+index 7453f6c..75e63c0 100644
+--- a/fortran/common/debug.F90
++++ b/fortran/common/debug.F90
+@@ -90,33 +90,38 @@ end subroutine wassert
+ 
+ subroutine errstop(srname, msg, code)
+ !--------------------------------------------------------------------------------------------------!
+-! This subroutine prints 'ERROR: '//STRIP(SRNAME)//': '//STRIP(MSG)//'.' to STDERR, then stop.
+-! It also calls BACKTR to print the backtrace.
++! zuprima: upstream prints the message to STDERR and ends the program with ERROR STOP. Inside R
++! that would end the R process, and an R package must not write to STDERR. The message and the
++! code go to zpr_prima_errstop() (C, in zuprima's src/zpr_prima_hooks.c), which records them, and
++! this subroutine returns to its caller.
+ !--------------------------------------------------------------------------------------------------!
+-use, non_intrinsic :: consts_mod, only : STDERR
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_INT
+ implicit none
+ character(len=*), intent(in) :: srname
+ character(len=*), intent(in) :: msg
+ integer, intent(in), optional :: code
+ 
+-! `backtr` prints a backtrace. With gfortran 12, even without calling `backtrace`, a backtrace is
+-! printed when the program is stopped by an error stop.
++interface
++    subroutine zpr_prima_errstop(srname, srname_len, msg, msg_len, code) bind(C, name="zpr_prima_errstop")
++    import :: C_CHAR, C_INT
++    implicit none
++    character(kind=C_CHAR), intent(in) :: srname(*)
++    integer(C_INT), intent(in), value :: srname_len
++    character(kind=C_CHAR), intent(in) :: msg(*)
++    integer(C_INT), intent(in), value :: msg_len
++    integer(C_INT), intent(in), value :: code
++    end subroutine zpr_prima_errstop
++end interface
++
++integer(C_INT) :: code_loc
++
+ call backtr()
+ 
+-write (STDERR, '(/A/)') 'ERROR: '//trim(adjustl(srname))//': '//trim(adjustl(msg))//'.'
++code_loc = 0_C_INT
+ if (present(code)) then
+-    ! N.B.: In Fortran 2008, stop code must be a scalar default character or integer CONSTANT
+-    ! expression, but Fortran 2018 lifts the requirement on constancy. gfortran is strict in this
+-    ! aspect. Consequently, for gfortran, compile with either `-std=f2018` or no `-std` at all.
+-    error stop code
+-else
+-    error stop
++    code_loc = int(code, C_INT)
+ end if
+-! N.B.
+-! 1. ERROR STOP means to stop the whole program.
+-! 2. (Zaikun 20230410): We prefer ERROR STOP to STOP, as the former has been allowed in PURE
+-! procedures since F2018. Later, when F2018 is better supported, we should take advantage of this
+-! feature to make our subroutines PURE whenever possible.
++call zpr_prima_errstop(srname, int(len(srname), C_INT), msg, int(len(msg), C_INT), code_loc)
+ end subroutine errstop
+ 
+ 
+@@ -160,14 +165,26 @@ end subroutine backtr
+ 
+ subroutine warning(srname, msg)
+ !--------------------------------------------------------------------------------------------------!
+-! This subroutine prints 'Warning: '//STRIP(SRNAME)//': '//STRIP(MSG)//'.' to STDERR.
++! zuprima: upstream prints the warning to STDERR, which an R package must not do. It goes to
++! zpr_prima_warning() (C, in zuprima's src/zpr_prima_hooks.c) instead, which records it.
+ !--------------------------------------------------------------------------------------------------!
+-use, non_intrinsic :: consts_mod, only : STDERR
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_INT
+ implicit none
+ character(len=*), intent(in) :: srname
+ character(len=*), intent(in) :: msg
+ 
+-write (STDERR, '(/A/)') 'Warning: '//trim(adjustl(srname))//': '//trim(adjustl(msg))//'.'
++interface
++    subroutine zpr_prima_warning(srname, srname_len, msg, msg_len) bind(C, name="zpr_prima_warning")
++    import :: C_CHAR, C_INT
++    implicit none
++    character(kind=C_CHAR), intent(in) :: srname(*)
++    integer(C_INT), intent(in), value :: srname_len
++    character(kind=C_CHAR), intent(in) :: msg(*)
++    integer(C_INT), intent(in), value :: msg_len
++    end subroutine zpr_prima_warning
++end interface
++
++call zpr_prima_warning(srname, int(len(srname), C_INT), msg, int(len(msg), C_INT))
+ end subroutine warning
+ 
+ 

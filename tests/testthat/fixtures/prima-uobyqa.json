@@ -1,0 +1,20 @@
+{
+  "provenance": {
+    "generator": "tools/make-prima-fixtures",
+    "repository": "https://github.com/libprima/prima",
+    "commit": "2e786b40d7a3a368352a41ac6c58e5a123804d06",
+    "build": "upstream CMake, Release, static, unpatched",
+    "fortran_compiler": "GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "fortran_flags": "-ffp-contract=off -fno-stack-arrays -frecursive -O3 -Jmod -fPIC",
+    "c_compiler": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "c_flags": "-O2 -ffp-contract=off",
+    "os": "Ubuntu 26.04.1 LTS",
+    "arch": "x86_64",
+    "date": "2026-12-09"
+  },
+  "runs": [
+    {"solver": "uobyqa", "problem": "rosen2", "n": 2, "x0": ["-0x1.3333333333333p+0", "0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 1000, "ftarget": "-inf", "npt": null, "ctol": null, "status": 0, "nf": 117, "f": "0x1.e4f75baa5a1c8p-47", "cstrv": "0x0p+0", "x": ["0x1.ffffff91251c4p-1", "0x1.ffffff8554d8ep-1"]},
+    {"solver": "uobyqa", "problem": "chrosen6", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": null, "status": 0, "nf": 455, "f": "0x1.32f92a38e3558p-49", "cstrv": "0x0p+0", "x": ["0x1.0000000b2214ep+0", "0x1.00000012bda6p+0", "0x1.000000260ecefp+0", "0x1.0000005057ddcp+0", "0x1.000000a3d3a93p+0", "0x1.000001482816bp+0"]},
+    {"solver": "uobyqa", "problem": "chrosen10", "n": 10, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 5000, "ftarget": "-inf", "npt": null, "ctol": null, "status": 0, "nf": 1231, "f": "0x1.366903b2a9cep-58", "cstrv": "0x0p+0", "x": ["0x1.ffffffffa0ddp-1", "0x1.ffffffffe5f17p-1", "0x1.ffffffff899efp-1", "0x1.ffffffff4dfe8p-1", "0x1.ffffffff5d303p-1", "0x1.ffffffff6a262p-1", "0x1.ffffffff51ea9p-1", "0x1.fffffffed4bc3p-1", "0x1.fffffffca566dp-1", "0x1.fffffff904421p-1"]}
+  ]
+}

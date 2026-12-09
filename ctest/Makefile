@@ -1,0 +1,102 @@
+# ctest: PRIMA as zuprima vendors and patches it (src/prima/, src/zpr_prima_hooks.c),
+# built and run without R (roadmap Stage 1). tools/ci/platform.sh runs it
+# with gfortran and with flang; later stages run alloc-failure and mutation
+# against it.
+#
+#   make                     build with $(FC) and $(CC), run every test
+#   make FC=flang-new-18     the same with another Fortran compiler
+#   make fixtures-check      compare with tests/testthat/fixtures/
+#   make clean
+#
+# Each compiler builds in its own directory, build/<compiler>/, and
+# fixtures-check in build/<compiler>-fixtures/. A compiler
+# message about src/prima/ or src/zpr_prima_hooks.c fails the build
+# ("warnings" target), as R CMD check would report it.
+#
+# GNU make. The Fortran objects are compiled one at a time, in the order of
+# src/Makevars.in, which is an order their modules allow.
+
+FC = gfortran
+CC = cc
+FFLAGS = -O2 -g
+CFLAGS = -O2 -g -Wall -Wextra -pedantic -std=c99
+# The fixtures' objectives must round as R does (ctest/problems.h).
+FIXTURE_CFLAGS = -ffp-contract=off
+# The fixtures are IEEE double arithmetic with every product rounded before
+# it is added (tools/make-prima-fixtures). A compiler whose default target
+# has fused multiply-add contracts a*b+c into one rounding, and every run
+# then takes another path: gcc on GitHub's Ubuntu 26.04 runners defaults
+# to -march=x86-64-v3. fixtures-check turns contraction off, in its own
+# build; make test keeps the compiler's default, as R's build would.
+NO_FMA = -ffp-contract=off
+LDFLAGS =
+
+SRC = ../src
+B = build/$(notdir $(FC))
+
+PRIMA_OBJECTS := $(shell sed -n 's|^  \(prima/[^ ]*\.o\) \\$$|\1|p' $(SRC)/Makevars.in)
+OBJECTS = $(addprefix $(B)/,$(PRIMA_OBJECTS)) $(B)/zpr_prima_hooks.o
+LIB = $(B)/libzprima.a
+CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
+
+.NOTPARALLEL:
+.PHONY: all test warnings fixtures-check compare-fixtures clean
+
+all: test
+
+$(B)/%.o: $(SRC)/%.f90
+	@mkdir -p $(dir $@)
+	$(FC) $(FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
+
+$(B)/%.o: $(SRC)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
+
+$(LIB): $(OBJECTS)
+	rm -f $@
+	ar rcs $@ $(OBJECTS)
+
+warnings: $(LIB)
+	@if cat $(addsuffix .err,$(OBJECTS)) | grep . > /dev/null; then \
+	  echo "compiler messages about the vendored code:"; \
+	  cat $(addsuffix .err,$(OBJECTS)); exit 1; \
+	else echo "no compiler message about src/prima/ or src/zpr_prima_hooks.c"; fi
+
+$(B)/prima-test: prima-test.c problems.h $(LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c prima-test.c -o $(B)/prima-test.o
+	$(FC) $(LDFLAGS) -o $@ $(B)/prima-test.o $(LIB)
+
+$(B)/hooks-test: hooks-test.f90 $(LIB)
+	$(FC) $(FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
+	$(FC) $(LDFLAGS) -o $@ $(B)/hooks-test.o $(LIB)
+
+$(B)/fixtures: fixtures.c problems.h $(LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(FIXTURE_CFLAGS) -c fixtures.c -o $(B)/fixtures.o
+	$(FC) $(LDFLAGS) -o $@ $(B)/fixtures.o $(LIB)
+
+test: warnings $(B)/prima-test $(B)/hooks-test
+	$(B)/prima-test
+	$(B)/hooks-test
+
+# The vendored, patched build against upstream's (design D11): every line of
+# every fixture, bit for bit. Meaningful where the fixtures were made: x86_64
+# Linux, glibc and gfortran (see their provenance); tools/ci/platform.sh
+# runs it there only.
+fixtures-check:
+	$(MAKE) B=$(B)-fixtures FFLAGS="$(FFLAGS) $(NO_FMA)" CFLAGS="$(CFLAGS) $(NO_FMA)" compare-fixtures
+
+compare-fixtures: $(B)/fixtures
+	@status=0; \
+	for s in uobyqa newuoa bobyqa lincoa cobyla; do \
+	  f=../tests/testthat/fixtures/prima-$$s.json; \
+	  grep '^    {"solver"' $$f | sed 's/^    //; s/,$$//' > $(B)/want-$$s.txt; \
+	  $(B)/fixtures $$s > $(B)/got-$$s.txt || status=1; \
+	  if cmp -s $(B)/want-$$s.txt $(B)/got-$$s.txt; then \
+	    echo "ok   $$s: $$(wc -l < $(B)/got-$$s.txt | tr -d ' ') runs equal $$f"; \
+	  else \
+	    echo "FAIL $$s: differs from $$f"; diff $(B)/want-$$s.txt $(B)/got-$$s.txt; status=1; \
+	  fi; \
+	done; exit $$status
+
+clean:
+	rm -rf build

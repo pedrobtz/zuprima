@@ -1,0 +1,24 @@
+# The vendored PRIMA (design section 8, D10): tools/vendor-verify checks
+# src/prima/ against src/prima/VERSION and, on CI, re-vendors from upstream
+# at the pinned commit with tools/patches/ and compares byte for byte. A
+# pull request that touches src/prima/ must also change src/prima/VERSION,
+# so the tree only ever changes through tools/vendor-prima.
+on:
+  # No `push:`: a pull request already checks its merge with main, and a
+  # dispatch checks main's head (r-actions README, "Pushes to main").
+  pull_request:
+  workflow_dispatch:
+
+name: vendor
+
+permissions:
+  contents: read
+
+jobs:
+  vendor:
+    uses: pedrobtz/r-actions/.github/workflows/vendor.yml@v1
+    with:
+      vendor-dir: src/prima
+      verify: tools/vendor-verify
+      must-update: |
+        src/prima/VERSION

@@ -1,0 +1,325 @@
+zuprima patch 2 of 3 for PRIMA (design section 8.2, item 2): no Fortran I/O.
+
+R CMD check's compiled-code check reports any Fortran I/O linked into a
+package (_gfortran_st_write and the like, or flang's _FortranAio*), even
+the internal WRITE that turns a number into a string. The only I/O left
+after patch 1 is here:
+
+- string.f90: real2str_scalar(), int2str(), str2real() and str2int() use
+  internal WRITE and READ; they call C helpers in src/zpr_prima_hooks.c
+  (zpr_prima_real2str(), zpr_prima_int2str(), zpr_prima_str2real(),
+  zpr_prima_str2int()) instead.
+- fprint.f90: fprint() opens, writes and closes files. PRIMA prints only
+  when IPRINT is not 0 and zuprima always passes 0; the string goes to
+  zpr_prima_fprint(), which discards it.
+
+Applied by tools/vendor-prima to the upstream tree, before pre-processing.
+
+diff --git a/fortran/common/fprint.f90 b/fortran/common/fprint.f90
+index 9990a33..32502e2 100644
+--- a/fortran/common/fprint.f90
++++ b/fortran/common/fprint.f90
+@@ -24,9 +24,14 @@ contains
+ 
+ 
+ subroutine fprint(string, funit, fname, faction)
+-use, non_intrinsic :: consts_mod, only : IK, STDIN, STDOUT, STDERR, DEBUGGING
+-use, non_intrinsic :: debug_mod, only : assert, warning
+-use, non_intrinsic :: string_mod, only : num2str
++!--------------------------------------------------------------------------------------------------!
++! zuprima: upstream writes STRING to STDOUT, STDERR or a file, line by line. PRIMA prints only when
++! IPRINT is not 0, and zuprima always passes 0; even so, the WRITE, OPEN and CLOSE statements would
++! link the Fortran runtime's I/O, which an R package must not hold. STRING goes to
++! zpr_prima_fprint() (C, in zuprima's src/zpr_prima_hooks.c) instead, which discards it.
++!--------------------------------------------------------------------------------------------------!
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_INT
++use, non_intrinsic :: consts_mod, only : STDOUT, STDERR
+ implicit none
+ 
+ ! Inputs
+@@ -35,117 +40,26 @@ integer, intent(in), optional :: funit
+ character(len=*), intent(in), optional :: fname
+ character(len=*), intent(in), optional :: faction
+ 
++interface
++    subroutine zpr_prima_fprint(string, string_len, to_file) bind(C, name="zpr_prima_fprint")
++    import :: C_CHAR, C_INT
++    implicit none
++    character(kind=C_CHAR), intent(in) :: string(*)
++    integer(C_INT), intent(in), value :: string_len
++    integer(C_INT), intent(in), value :: to_file
++    end subroutine zpr_prima_fprint
++end interface
++
+ ! Local variables
+-character(len=*), parameter :: newline = new_line('')
+-character(len=*), parameter :: srname = 'FPRINT'
+-character(len=:), allocatable :: fname_loc
+-character(len=:), allocatable :: fstat
+-character(len=:), allocatable :: position
+-integer :: funit_loc
+-integer :: i
+-integer :: iostat
+-integer :: j
+-integer :: slen
+-logical :: fexist
++integer(C_INT) :: to_file  ! 1 when upstream would have written to a file
+ 
+-! Preconditions
+-if (DEBUGGING) then
+-    if (present(funit)) then
+-        call assert(funit /= STDIN, 'The file unit is not STDIN', srname)
+-        if (present(fname)) then
+-            call assert(len(fname) == 0 .eqv. (funit == STDOUT .or. funit == STDERR), &
+-                & 'The file name is empty if and only if the file unit is either STDOUT or STDERR', srname)
+-        end if
+-    end if
+-    if (present(faction)) then
+-        call assert(faction == 'write' .or. faction == 'w' .or. faction == 'append' .or. faction == 'a', &
+-            & 'FACTION is either "write (w)" or "append (a)"', srname)
+-    end if
++to_file = 0_C_INT
++if (present(fname) .or. present(faction)) then
++    to_file = 1_C_INT
++elseif (present(funit)) then
++    to_file = merge(0_C_INT, 1_C_INT, funit == STDOUT .or. funit == STDERR)
+ end if
+-
+-!====================!
+-! Calculation starts !
+-!====================!
+-
+-! Decide the file storage unit.
+-if (present(funit)) then
+-    funit_loc = funit
+-else
+-    if (present(fname)) then
+-        funit_loc = -1  ! This value will not be used.
+-    else
+-        funit_loc = STDOUT  ! Print the message to the standard out.
+-    end if
+-end if
+-
+-! Decide the file name.
+-if (present(fname)) then
+-    fname_loc = fname
+-elseif (funit_loc /= STDOUT .and. funit_loc /= STDERR) then
+-    fname_loc = 'fort.'//num2str(int(funit_loc, IK))
+-else
+-    fname_loc = ''
+-end if
+-
+-if (DEBUGGING) then
+-    call assert(len(fname_loc) == 0 .eqv. (funit_loc == STDOUT .or. funit_loc == STDERR), &
+-        & 'The file name is empty if and only if the file unit is either STDOUT or STDERR', srname)
+-end if
+-
+-! Open the file if necessary.
+-iostat = 0
+-if (len(fname_loc) > 0) then
+-    ! Decide the position for OPEN. This is the only place where FACTION is used.
+-    position = 'append'
+-    if (present(faction)) then
+-        select case (faction)
+-        case ('write', 'w')
+-            position = 'rewind'
+-        case ('append', 'a')
+-            position = 'append'
+-        case default
+-            call warning(srname, 'Unknown file action "'//faction//'"')
+-        end select
+-    end if
+-    ! Check whether the file is already existing.
+-    inquire (file=fname_loc, exist=fexist)
+-    fstat = merge(tsource='old', fsource='new', mask=fexist)
+-    ! Open the file.
+-    if (present(funit)) then
+-        open (unit=funit_loc, file=fname_loc, status=fstat, position=position, iostat=iostat, action='write')
+-    else
+-        open (newunit=funit_loc, file=fname_loc, status=fstat, position=position, iostat=iostat, action='write')
+-    end if
+-    if (iostat /= 0) then
+-        call warning(srname, 'Failed to open file '//fname_loc)
+-        return
+-    end if
+-end if
+-
+-! Print the string.
+-! N.B.: `WRITE (FUNIT_LOC, '(A)') STRING` would do what we want, but it causes "Buffer overflow on
+-! output" if string is long. This did occur with NAG Fortran Compiler R7.1(Hanzomon) Build 7122.
+-! To avoid this problem, we print the string line by line, separated by newlines.
+-i = 1
+-j = index(string, newline)  ! Index of the first newline in the string.
+-slen = len(string)
+-do while (j >= i)  ! J < I: No more newline in the string.
+-    write (funit_loc, '(A)') string(i:j - 1)  ! Print the string before the current newline.
+-    i = j + 1  ! Index of the character after the current newline.
+-    j = i + index(string(i:slen), newline) - 1  ! Index of the next newline.
+-end do
+-if (string(i:slen) /= '') then  ! Print the string after the last newline.
+-    write (funit_loc, '(A)') string(i:slen)
+-end if
+-
+-! Close the file if necessary.
+-if (len(fname_loc) > 0 .and. iostat == 0) then
+-    close (funit_loc)
+-end if
+-
+-!====================!
+-!  Calculation ends  !
+-!====================!
++call zpr_prima_fprint(string, int(len(string), C_INT), to_file)
+ end subroutine fprint
+ 
+ 
+diff --git a/fortran/common/string.f90 b/fortran/common/string.f90
+index 1ee89be..a5bb878 100644
+--- a/fortran/common/string.f90
++++ b/fortran/common/string.f90
+@@ -110,6 +110,7 @@ function real2str_scalar(x, ndgt, nexp) result(s)
+ use, non_intrinsic :: consts_mod, only : RP, DP, IK, REALMAX, DEBUGGING
+ use, non_intrinsic :: debug_mod, only : assert, validate
+ use, non_intrinsic :: infnan_mod, only : is_finite, is_nan
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_DOUBLE, C_INT
+ implicit none
+ ! Inputs
+ real(RP), intent(in) :: x
+@@ -118,9 +119,22 @@ integer, intent(in), optional :: nexp
+ ! Outputs
+ character(len=:), allocatable :: s
+ ! Local variables
++interface
++    function zpr_prima_real2str(x, width, ndgt, nexp, str, str_len) result(n) bind(C, name="zpr_prima_real2str")
++    import :: C_CHAR, C_DOUBLE, C_INT
++    implicit none
++    real(C_DOUBLE), intent(in), value :: x
++    integer(C_INT), intent(in), value :: width
++    integer(C_INT), intent(in), value :: ndgt
++    integer(C_INT), intent(in), value :: nexp
++    character(kind=C_CHAR), intent(out) :: str(*)
++    integer(C_INT), intent(in), value :: str_len
++    integer(C_INT) :: n
++    end function zpr_prima_real2str
++end interface
+ character(len=*), parameter :: srname = 'REAL2STR_SCALAR'
+-character(len=:), allocatable :: sformat
+ character(len=MAX_NUM_STR_LEN) :: str
++integer(C_INT) :: slen  ! The length of the string that zpr_prima_real2str() writes
+ integer :: ndgt_loc  ! The number of decimal digits to print
+ integer :: nexp_loc  ! The number of digits in the exponent
+ integer :: wx  ! The width of the printed X
+@@ -155,17 +169,21 @@ else
+ end if
+ nexp_loc = min(nexp_loc, floor(real(MAX_NUM_STR_LEN - 5) / 2.0))
+ 
++! zuprima: upstream formats X with an internal WRITE (list-directed when X is not finite, else
++! with the edit descriptor 1PEw.dEe). Any WRITE links the Fortran runtime's I/O, which an R package
++! must not hold, so zpr_prima_real2str() (C, in zuprima's src/zpr_prima_hooks.c) formats X: NaN,
++! Infinity or -Infinity unpadded when X is not finite, else ndgt_loc decimal digits, right-justified
++! in WX characters. It returns the length written.
+ if (.not. is_finite(x)) then
+-    write (str, *) x
+-    s = strip(str)  ! Remove the leading and trailing spaces, if any.
++    wx = 0
+ else
+     wx = ndgt_loc + nexp_loc + 5
+     call validate(wx <= MAX_NUM_STR_LEN, 'The width of the printed number is at most ' &
+         & //int2str(int(MAX_NUM_STR_LEN, IK)), srname)
+-    sformat = '(1PE'//int2str(int(wx, IK))//'.'//int2str(int(ndgt_loc, IK))//'E'//int2str(int(nexp_loc, IK))//')'
+-    write (str, sformat) x
+-    s = trim(str)  ! Remove the trailing spaces, but keep the leading ones, if any.
+ end if
++slen = zpr_prima_real2str(real(x, C_DOUBLE), int(wx, C_INT), int(ndgt_loc, C_INT), int(nexp_loc, C_INT), &
++    & str, int(len(str), C_INT))
++s = str(1:slen)
+ 
+ !====================!
+ !  Calculation ends  !
+@@ -300,14 +318,25 @@ function str2real(s) result(x)
+ !--------------------------------------------------------------------------------------------------!
+ use, non_intrinsic :: consts_mod, only : RP, DEBUGGING
+ use, non_intrinsic :: debug_mod, only : assert
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_DOUBLE, C_INT
+ implicit none
+ character(len=*), intent(in) :: s
+ real(RP) :: x
++interface
++    function zpr_prima_str2real(str, str_len) result(y) bind(C, name="zpr_prima_str2real")
++    import :: C_CHAR, C_DOUBLE, C_INT
++    implicit none
++    character(kind=C_CHAR), intent(in) :: str(*)
++    integer(C_INT), intent(in), value :: str_len
++    real(C_DOUBLE) :: y
++    end function zpr_prima_str2real
++end interface
+ character(len=*), parameter :: srname = 'STR2REAL'
+ if (DEBUGGING) then
+     call assert(len(s) > 0, 'LEN(S) > 0', srname)
+ end if
+-read (s, *) x
++! zuprima: upstream reads X with an internal READ, which links the Fortran runtime's I/O.
++x = real(zpr_prima_str2real(s, int(len(s), C_INT)), RP)
+ end function str2real
+ 
+ 
+@@ -317,16 +346,28 @@ function int2str(x) result(s)
+ !--------------------------------------------------------------------------------------------------!
+ use, non_intrinsic :: consts_mod, only : IK, DEBUGGING
+ use, non_intrinsic :: debug_mod, only : assert
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_INT
+ implicit none
+ integer(IK), intent(in) :: x
++interface
++    function zpr_prima_int2str(x, str, str_len) result(n) bind(C, name="zpr_prima_int2str")
++    import :: C_CHAR, C_INT
++    implicit none
++    integer(C_INT), intent(in), value :: x
++    character(kind=C_CHAR), intent(out) :: str(*)
++    integer(C_INT), intent(in), value :: str_len
++    integer(C_INT) :: n
++    end function zpr_prima_int2str
++end interface
+ character(len=*), parameter :: srname = 'INT2STR'
+ character(len=:), allocatable :: s
+ character(len=MAX_NUM_STR_LEN) :: str
+-! In the following, 'I0' means to use the minimum number of digits needed to print.
+-! It should work also if we use * instead of I0. However, this sometimes lead to a segmentation
+-! fault on Windows Server 2022 with gcc/gfortran 13.
+-write (str, '(I0)') x
+-s = strip(str)
++integer(C_INT) :: slen  ! The length of the string that zpr_prima_int2str() writes
++! zuprima: upstream writes X with an internal WRITE and the edit descriptor I0, which links the
++! Fortran runtime's I/O. zpr_prima_int2str() (C, in zuprima's src/zpr_prima_hooks.c) writes the
++! same minimal digits and returns their number.
++slen = zpr_prima_int2str(int(x, C_INT), str, int(len(str), C_INT))
++s = strip(str(1:slen))
+ if (DEBUGGING) then
+     call assert(len(s) > 0 .and. len(s) <= MAX_NUM_STR_LEN, '0 < LEN(S) <= MAX_NUM_STR_LEN', srname)
+     call assert(str2int(s) == x, 'STR2INT(S) == X', srname)
+@@ -339,14 +380,25 @@ function str2int(s) result(x)
+ !--------------------------------------------------------------------------------------------------!
+ use, non_intrinsic :: consts_mod, only : IK, DEBUGGING
+ use, non_intrinsic :: debug_mod, only : assert
++use, intrinsic :: iso_c_binding, only : C_CHAR, C_INT
+ implicit none
+ character(len=*), intent(in) :: s
+ integer(IK) :: x
++interface
++    function zpr_prima_str2int(str, str_len) result(y) bind(C, name="zpr_prima_str2int")
++    import :: C_CHAR, C_INT
++    implicit none
++    character(kind=C_CHAR), intent(in) :: str(*)
++    integer(C_INT), intent(in), value :: str_len
++    integer(C_INT) :: y
++    end function zpr_prima_str2int
++end interface
+ character(len=*), parameter :: srname = 'STR2INT'
+ if (DEBUGGING) then
+     call assert(len(s) > 0, 'LEN(S) > 0', srname)
+ end if
+-read (s, *) x
++! zuprima: upstream reads X with an internal READ, which links the Fortran runtime's I/O.
++x = int(zpr_prima_str2int(s, int(len(s), C_INT)), IK)
+ end function str2int
+ 
+ 

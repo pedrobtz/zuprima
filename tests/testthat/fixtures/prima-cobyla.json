@@ -1,0 +1,24 @@
+{
+  "provenance": {
+    "generator": "tools/make-prima-fixtures",
+    "repository": "https://github.com/libprima/prima",
+    "commit": "2e786b40d7a3a368352a41ac6c58e5a123804d06",
+    "build": "upstream CMake, Release, static, unpatched",
+    "fortran_compiler": "GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "fortran_flags": "-ffp-contract=off -fno-stack-arrays -frecursive -O3 -Jmod -fPIC",
+    "c_compiler": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "c_flags": "-O2 -ffp-contract=off",
+    "os": "Ubuntu 26.04.1 LTS",
+    "arch": "x86_64",
+    "date": "2026-12-09"
+  },
+  "runs": [
+    {"solver": "cobyla", "problem": "rosen2", "n": 2, "x0": ["-0x1.3333333333333p+0", "0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 1000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 3, "nf": 1000, "f": "0x1.3c0e7a71dab89p-5", "cstrv": "0x0p+0", "x": ["0x1.9b72e22d17315p-1", "0x1.4ad3414c71fefp-1"]},
+    {"solver": "cobyla", "problem": "chrosen6", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 3, "nf": 3000, "f": "0x1.11a4ebbda648p-3", "cstrv": "0x0p+0", "x": ["0x1.f46bbe07bdddap-1", "0x1.e92d8d145b67ap-1", "0x1.d32d4bbfeb1e6p-1", "0x1.aa2c2aeef5dd6p-1", "0x1.624e6662b441ep-1", "0x1.e85014a5489e4p-2"]},
+    {"solver": "cobyla", "problem": "chrosen10", "n": 10, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 5000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 3, "nf": 5000, "f": "0x1.19f2e00b302cfp-1", "cstrv": "0x0p+0", "x": ["0x1.fe61ca345dd19p-1", "0x1.fc2c8ad626d0fp-1", "0x1.f8833c08125dfp-1", "0x1.f1bf25f89bea2p-1", "0x1.e377152655b1bp-1", "0x1.c8ecc77d16931p-1", "0x1.97b126a712eddp-1", "0x1.4466b6ca8c058p-1", "0x1.9b565773c90d6p-2", "0x1.44bec13fe1f89p-3"]},
+    {"solver": "cobyla", "problem": "chrosen6_bounds", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 0, "nf": 275, "f": "0x1.d14f4c348940ap+1", "cstrv": "0x0p+0", "x": ["0x1p-1", "0x1.0d60f3d1e91c7p-2", "0x1.47ccba4a3be59p-4", "0x1.0f6eaa225b985p-6", "0x1.4d50c71293d9dp-7", "0x1.b4d5ea5bac833p-14"]},
+    {"solver": "cobyla", "problem": "chrosen6_ineq", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 0, "nf": 913, "f": "0x1.29a0aaefdbfa1p+0", "cstrv": "0x0p+0", "x": ["0x1.cb22f9bf80224p-1", "0x1.9cb82a647dc4cp-1", "0x1.4e1d2e0ea995ap-1", "0x1.b70b8087c67aap-2", "0x1.7c88153baab31p-3", "0x1.ebfd07515326fp-6"]},
+    {"solver": "cobyla", "problem": "chrosen6_eq", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 0, "nf": 243, "f": "0x1.29a0aaee4b274p+0", "cstrv": "0x1p-51", "x": ["0x1.cb22d54cee72cp-1", "0x1.9cb7f7fc1a7c4p-1", "0x1.4e1cfd6fd458dp-1", "0x1.b70b6495f00b2p-2", "0x1.7c88afd99bc5fp-3", "0x1.ec0ae0b8781dp-6"]},
+    {"solver": "cobyla", "problem": "chrosen6_ball", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": null, "ctol": "0x1p-26", "status": 3, "nf": 3000, "f": "0x1.37f8d5b4e420fp-3", "cstrv": "0x1.c2fp-37", "x": ["0x1.f2f12be011b3dp-1", "0x1.e6ac6e7968038p-1", "0x1.cf3b40dc23561p-1", "0x1.a3b6160a86ea1p-1", "0x1.5862eb9237938p-1", "0x1.ce5618530504ep-2"]}
+  ]
+}

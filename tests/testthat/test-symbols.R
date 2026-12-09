@@ -1,7 +1,10 @@
 # R_init_zuprima is the only symbol the shared object exports (design
-# section 12): hidden visibility from src/Makevars, and zuprima-win.def on
-# Windows. Stage 1 adds the check on the object files for the Fortran
-# runtime's stop and I/O symbols.
+# section 12): hidden visibility for C, the linker's export list for
+# PRIMA's Fortran (configure, src/zuprima.map), and zuprima-win.def on
+# Windows. zuprima's own object files, PRIMA's included, reference no exit,
+# abort, stdio or Fortran STOP and I/O (design section 8.2): the object
+# files, because the flang runtime is linked statically, so the shared
+# object holds its I/O whoever calls it.
 
 test_that("the shared object exports only R_init_zuprima", {
   expect_identical(
@@ -37,4 +40,61 @@ test_that("only the linker's and an instrumented build's runtime symbols are ign
     names[foreign_symbol(names, instrumented = TRUE)],
     c("mangle_path", "writeout_fn_list", "__gcov_init", "_init")
   )
+})
+
+test_that("zuprima's object files reference no exit, abort, stdio or Fortran STOP and I/O", {
+  symbols <- object_symbols()
+  # The listing is not empty: PRIMA's objects and zuprima's own are there.
+  expect_true(any(startsWith(names(symbols), "prima/fortran/")))
+  expect_true(any(startsWith(names(symbols), "prima/c/")))
+  expect_true("zpr_prima_hooks.o" %in% basename(names(symbols)))
+  # "object: symbol" for each forbidden reference, so a failure names both.
+  bad <- unlist(lapply(names(symbols), function(object) {
+    s <- symbols[[object]]
+    s <- s[forbidden_symbol(s)]
+    if (length(s) > 0) paste0(object, ": ", s)
+  }))
+  expect_null(bad)
+})
+
+test_that("the forbidden-symbol list catches the runtimes' STOP, I/O and stdio", {
+  # forbidden_symbol() is the check's whole judgement: a name it misses is a
+  # leak that passes.
+  forbidden <- c(
+    "_gfortran_st_write",
+    "_gfortran_st_read",
+    "_gfortran_st_open",
+    "_gfortran_stop_string",
+    "_gfortran_stop_numeric",
+    "_gfortran_error_stop_string",
+    "_gfortran_random_r8",
+    "_FortranAioBeginExternalListOutput",
+    "_FortranAioOutputAscii",
+    "_FortranAStopStatement",
+    "_FortranAStopStatementText",
+    "_FortranAExit",
+    "exit",
+    "abort",
+    "printf",
+    "__printf_chk",
+    "puts",
+    "stderr",
+    "__stderrp",
+    "__sprintf_chk",
+    "rand",
+    "__assert_fail"
+  )
+  allowed <- c(
+    "snprintf",
+    "strtod",
+    "malloc",
+    "_gfortran_concat_string",
+    "_gfortran_os_error_at",
+    "_FortranAAllocatableAllocate",
+    "__debug_mod_MOD_errstop",
+    "zpr_prima_errstop",
+    "R_init_zuprima"
+  )
+  expect_true(all(forbidden_symbol(forbidden)))
+  expect_false(any(forbidden_symbol(allowed)))
 })
