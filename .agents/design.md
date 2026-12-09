@@ -270,6 +270,13 @@ D10):
 `tools/vendor-prima` fetches the pinned commit, copies these, applies §8.2's patches,
 generates the ordered source list (§8.3) and writes `src/prima/VERSION`
 with the tag, commit and SHA-256 per file.
+Done 2026-12-09 (Stage 1): 61 Fortran files (about 29,200 lines after
+pre-processing), `prima.c` and `prima.h`. `VERSION` records the
+repository, commit and date, the newest release the commit contains
+(`v0.7.2`, which `vendor-upstream.yaml` compares with upstream's), the
+patches, the pre-processor and its command, and the SHA-256 of every
+file. `tools/vendor-verify` checks the tree against it and, on CI,
+re-vendors from upstream and compares byte for byte.
 
 ### 8.2 Patches
 
@@ -289,6 +296,35 @@ with the tag, commit and SHA-256 per file.
    printing routines' bodies. Stage 0 verifies the NOTE is gone.
 3. **Symbol export macros** in `prima.h`: built with `PRIMAC_STATIC` so
    no `__declspec` appears on Windows.
+4. **Internal procedures as arguments** (added 2026-12-09, Stage 1). Each
+   `c/<solver>_c.f90` wraps the C objective and callback in internal
+   procedures of `<solver>_c` and passes them to the solver. Passing an
+   internal procedure needs a trampoline on the stack, so gfortran and
+   flang mark the object as needing an executable stack, and glibc 2.41
+   and later refuse to load such a shared object (`cannot enable
+   executable stack`; the `clang23` image has glibc 2.43, Fedora and
+   Debian testing are there too). The wrappers become module procedures;
+   the C function pointers (as `TYPE(C_FUNPTR)`: gfortran gives a module
+   procedure pointer with a `BIND(C)` interface a global C name, which
+   clashes across the five modules) and the user data become module
+   variables, which `<solver>_c` saves before a run and restores after
+   it, so a run started inside an objective leaves the outer one intact.
+   Not thread-safe, which R does not need.
+
+Done 2026-12-09 (Stage 1). Items 1, 2 and 4 are `tools/patches/0001` to
+`0003`, applied to upstream before pre-processing; item 3 is
+`-DPRIMAC_STATIC` in `PKG_CPPFLAGS`, not a patch. Patch 1 also routes
+`warning()`, which wrote to `STDERR`, to C. Patch 2 replaces the four
+conversions of `string.f90` (`real2str`, `int2str`, `str2real`,
+`str2int`) with C helpers and `fprint()`'s body with a call to C that
+discards the string. The C side is `src/zpr_prima_hooks.c`, with no R
+headers: it counts `errstop` calls and keeps the first one's message and
+code, counts warnings and keeps the last, and formats numbers with
+`snprintf()` as Fortran's `1PEw.dEe` would, which `ctest/hooks-test.f90`
+checks against the compiler's own `WRITE`. `ctest/prima-test.c` checks
+patch 4 with a run of each solver nested inside another's objective:
+the outer run's `x`, `f`, evaluations and callback calls are identical
+to a run without it.
 
 ### 8.3 Build
 
@@ -313,6 +349,15 @@ with the tag, commit and SHA-256 per file.
   anything else.
 - The generated `Makevars` puts `all: $(SHLIB)` before the module
   dependency rules, or no shared object is built.
+
+Done 2026-12-09 (Stage 1): pre-processed at vendoring time with
+`gfortran -E -cpp -P -undef -U__GFORTRAN__` and `ppf.h`'s defaults made
+explicit (no half or quadruple precision), recorded in `VERSION`; gfortran
+14 and 15 give the same output. `tools/vendor-prima` writes
+`src/Makevars.in` and `src/Makevars.win` from `tools/Makevars.in`. Both
+add `$(FLIBS)` to `PKG_LIBS`: R adds the Fortran runtime to the link only
+when `src/` itself holds Fortran sources, and PRIMA's are in
+subdirectories.
 
 ## 9. Errors
 
@@ -355,6 +400,29 @@ growable C buffer owned by an external pointer.
 - Stage 0 measures compile time (about 28,000 lines of Fortran and C at
   `43863c6`, including files not vendored), warnings under CRAN's
   gfortran and `flang-new` flags, and the compiled-code NOTE after §8.2.
+- Decided 2026-12-09 (Stage 1): the linker, not visibility, keeps
+  PRIMA's Fortran from being exported. gfortran ignores
+  `-fvisibility=hidden` for Fortran (module procedures stay global and
+  default, checked with gfortran 14 and 15), and flang 23 rejects the
+  flag. `configure` links a probe with `-Wl,--version-script` (GNU ld,
+  gold, lld; `src/zuprima.map`) or else `-Wl,-exported_symbol` (macOS)
+  and writes `src/Makevars` from `src/Makevars.in`; Windows keeps
+  `src/zuprima-win.def`. `$(C_VISIBILITY)` stays for C.
+- Measured 2026-12-09 (Stage 1), 61 Fortran files (about 29,200 lines)
+  and 530 lines of C. Install from the tarball, one job: 50 s with
+  gfortran 14.2 on macOS x86_64 (`-Wall -g -O2`), 36 s with `flang-new`
+  23 in `clang23`; about 24 s with `make -j4`. Compiler warnings from
+  `src/prima/`: none with gfortran 14.2 (`-Wall -g -O2`), gfortran 13.3
+  and 15.3 (`-O2 -Wall -pedantic`) or `flang-new` 23 (`-O2 -pedantic`,
+  fedora-clang's flags). Ubuntu's `flang-new` 18 warns that two constant
+  powers in `linalg.f90` overflow, a constant-folding false positive gone
+  by 23, so `ctest/` uses apt.llvm.org's flang 23. `R CMD check
+  --as-cran`: "checking compiled code ... OK" on macOS (R 4.6.2, gfortran)
+  and in `clang23` (R-devel, `flang-new` 23 with D12's stanza).
+- Left for Stage 2 (alloc-failure): the objects still reference the
+  gfortran runtime's `_gfortran_os_error_at` (an automatic array or an
+  `ALLOCATE` without `STAT=` that fails) and `_gfortran_runtime_error_at`,
+  which end the process. R's compiled-code check does not list them.
 
 ## 13. Testing
 
@@ -377,7 +445,14 @@ growable C buffer owned by an external pointer.
   `prima_minimize()` inside `fn`; `x0` on a bound; zero-width bounds;
   a zero row in `A_ineq`.
 - **Symbols:** no `_gfortran_stop_*`, `_gfortran_st_write`, `exit` or
-  stdio in the shared object.
+  stdio in the shared object. Done 2026-12-09 (Stage 1): checked in the
+  package's own object files (`libs/symbols.rds` under R CMD check, `nm`
+  on the built objects otherwise), for gfortran's and flang's STOP, I/O
+  and random-number entry points and the C library's.
+- Measured 2026-12-09 (Stage 1): the vendored, patched build (gfortran
+  13.3, `-O2`) reproduces the upstream fixtures (gfortran 13.3, upstream
+  CMake's `-O3 -frecursive`, unpatched) bit for bit in all 23 runs, on
+  Ubuntu x86_64 (`ctest/`, `make fixtures-check`).
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
@@ -409,6 +484,8 @@ evaluations dominate and fewer is better).
 | D11 | Exact oracle | fixtures from upstream PRIMA's own build (§13) |
 | D12 | `flang-new` check | `clang23` plus a `container-makevars` stanza |
 | D13 | `lme4` contract | `par`, `fval`, `feval`, `conv`, `message`; by name |
+| D14 | Executable stack | patched out: module procedures, not internal (§8.2, 4) |
+| D15 | Fortran exports | the linker's export list, chosen by `configure` (§12) |
 
 Reasons where they are not in the section cited:
 
@@ -431,11 +508,23 @@ Reasons where they are not in the section cited:
   `undefined symbol: _FortranANorm2_8`, because the image's `FLIBS` omits
   flang's runtime; with the stanza `R CMD check --as-cran` was clean. A
   separate flang job would duplicate the containers job. Drop the
-  override once r-hub or r-actions fix it upstream.
+  override once r-hub or r-actions fix it upstream: filed as
+  [r-hub/containers#130](https://github.com/r-hub/containers/issues/130)
+  (the image's `FLIBS` and `FCFLAGS`) and
+  [pedrobtz/r-actions#157](https://github.com/pedrobtz/r-actions/issues/157)
+  (adopt the stanza; log `FC`, `FFLAGS`, `FCFLAGS`, `FLIBS`).
 - D13 (2026-12-09): from lme4 2.0.6's `optwrap()` and `mkMerMod()`, which
   require `conv` and `fval` and read `feval` and `message`; lme4's
   `bobyqa` special case goes by name, so `minqa`'s field names would not
   be translated.
+- D14 (2026-12-09, Stage 1): found when the first flang build would not
+  load in `clang23`; gfortran 15's objects carry the same request. Making
+  the stack executable at link time (`-Wl,-z,execstack`) would be refused
+  by the same glibc, and `-z noexecstack` would crash on the first
+  trampoline. The patch keeps upstream's numerics: the fixtures match bit
+  for bit (§13).
+- D15 (2026-12-09, Stage 1): §12 meant visibility to do it, but neither
+  Fortran compiler applies it. A version script is what zulm uses.
 
 ## 16. Open questions
 

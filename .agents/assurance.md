@@ -21,15 +21,15 @@ columns as they are.
 check. Add `(own)` when that workflow is the package's own rather than a
 call to r-actions.
 
-| Check         | Status  | Where |
-| ------------- | ------- | ----- |
-| sanitizers    | gap #3  |       |
-| valgrind      | gap #3  |       |
-| rchk          | gap #3  |       |
-| gctorture     | gap #3  |       |
-| analyzers     | gap #3  |       |
-| alloc-failure | gap #4  |       |
-| mutation      | gap #4  |       |
+| Check         | Status  | Where              |
+| ------------- | ------- | ------------------ |
+| sanitizers    | done    | native-checks.yaml |
+| valgrind      | done    | native-checks.yaml |
+| rchk          | done    | native-checks.yaml |
+| gctorture     | done    | gctorture.yaml     |
+| analyzers     | done    | native-checks.yaml |
+| alloc-failure | gap #4  |                    |
+| mutation      | gap #4  |                    |
 
 ## Boundaries
 
@@ -46,7 +46,7 @@ One row per boundary the package crosses. An oracle knows the answer:
 <!-- markdownlint-disable MD013 -->
 | Boundary                          | Oracle                                                                    | Carried by |
 | --------------------------------- | ------------------------------------------------------------------------- | ---------- |
-| vendored PRIMA build              | fixtures from upstream PRIMA's own unpatched build at the same commit     | gap #3     |
+| vendored PRIMA build              | fixtures from upstream PRIMA's own unpatched build at the same commit     | `ctest/` `make fixtures-check` (platforms.yaml) |
 | R objective called from Fortran   | a wrapper `fn` logging every call: count, best value and point            | gap #4     |
 | BOBYQA                            | upstream-build fixtures; `minqa::bobyqa()` reaching the same optimum      | gap #4     |
 | NEWUOA, UOBYQA                    | upstream-build fixtures; `minqa` reaching the same optimum                | gap #5     |

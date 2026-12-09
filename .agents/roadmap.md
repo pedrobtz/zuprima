@@ -152,6 +152,32 @@ patched, with no forbidden symbol, under gfortran and `flang-new`.
 - If either compiler cannot be made clean, the stage stops and reports to
   the maintainer instead of merging.
 
+**Done (2026-12-09): go.** Clean under gfortran 13.3, 14.2 and 15.3 and
+`flang-new` 23: no compiler warning from `src/prima/`, "checking compiled
+code ... OK", loads, and `ctest/` solves with both. Additions and
+deviations, each recorded in the design:
+
+- A third patch, `0003-no-trampolines` (design §8.2 item 4, D14): PRIMA's
+  C interface passed internal procedures, whose trampolines make the
+  object ask for an executable stack, which glibc 2.41 and later refuse
+  to load. Without it neither compiler's build loads in `clang23`.
+- Exports by the linker, through a new `configure`, not visibility
+  (design §12, D15): gfortran ignores `-fvisibility=hidden` for Fortran
+  and flang 23 rejects it. `src/Makevars` is now generated.
+- `$(FLIBS)` in `PKG_LIBS` (design §8.3): R links the Fortran runtime
+  only when `src/` itself has Fortran sources.
+- `ctest/` also tests the hooks (`hooks-test.f90`, number formatting
+  against the compiler's own `WRITE`) and a run nested in another's
+  objective, and compares the vendored build with the fixtures bit for
+  bit (`make fixtures-check`, all 23 runs equal on Ubuntu x86_64
+  gfortran 13.3).
+- `platforms.yaml` installs flang 23 from apt.llvm.org: Ubuntu's own
+  `flang-new` 18 warns falsely on two constant powers in `linalg.f90`.
+  It runs on Ubuntu only; macOS and Windows build PRIMA in the R CMD
+  check legs.
+- Measured: the quick profile's slowest check, to be filled from the pull
+  request's runs.
+
 **Design.** [§8](design.md#8-the-vendored-library-as-zuprima-uses-it),
 [§12](design.md#12-build-portability-and-cran),
 [§18](design.md#18-acceptance-criteria-for-v010) items 1, 2 and 6.
