@@ -114,8 +114,10 @@ test_that("COBYLA's estimate counts the values nonlinear returns", {
 
 test_that("a problem no machine can hold is refused, whatever the machine", {
   # UOBYQA's models take 16 q^2 bytes for q = (n + 1)(n + 2) / 2 points:
-  # 6.4e17 bytes at n = 20000, past any 64-bit address space in use; at
-  # n = 46339, more than any allocator takes (PTRDIFF_MAX).
+  # 6.4e17 bytes at n = 20000, past the 2^48 bytes any process's address
+  # space holds; at n = 46339, past PTRDIFF_MAX. Past either, zuprima asks
+  # no allocator, as AddressSanitizer's would end R (the asan legs of
+  # native-checks.yaml).
   for (n in c(20000L, 46339L)) {
     q <- (n + 1) * (n + 2) / 2
     e <- refusal(prima_minimize(sum, rep(0, n), method = "uobyqa")) |>

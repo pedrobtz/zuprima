@@ -269,12 +269,20 @@ static SEXP zpr_memory_refused(SEXP cond, void *data) {
  * grants, as if no more could be allocated; +Inf leaves it to calloc(). */
 static double zpr_memory_limit = INFINITY;
 
-/* Can bytes be allocated now? Past PTRDIFF_MAX no allocator would. */
+/* More than any process's address space holds: x86-64 and arm64 give a
+ * process at most 2^48 bytes (Linux maps above 2^47 only when asked).
+ * Past it, or past PTRDIFF_MAX, no allocator would grant the bytes, so
+ * none is asked: AddressSanitizer's allocator ends the process on such a
+ * request rather than return NULL. */
+#define ZPR_ADDRESS_SPACE 281474976710656.0 /* 2^48 */
+
+/* Can bytes be allocated now? */
 static int zpr_memory_available(double bytes) {
   size_t size;
   int ok = 1;
 
-  if (!(bytes <= zpr_memory_limit) || !(bytes <= (double) PTRDIFF_MAX)) {
+  if (!(bytes <= zpr_memory_limit) || !(bytes <= ZPR_ADDRESS_SPACE) ||
+      !(bytes <= (double) PTRDIFF_MAX)) {
     return 0;
   }
   size = (size_t) bytes;
