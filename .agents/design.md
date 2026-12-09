@@ -450,13 +450,25 @@ growable C buffer owned by an external pointer.
   on the built objects otherwise), for gfortran's and flang's STOP, I/O
   and random-number entry points and the C library's.
 - Measured 2026-12-09 (Stage 1): the vendored, patched build (gfortran
-  13.3, `-O2`) reproduces the upstream fixtures (gfortran 13.3, upstream
+  13.3 and 15.2, `-O2`) reproduces the upstream fixtures (upstream
   CMake's `-O3 -frecursive`, unpatched) bit for bit in all 23 runs, on
-  Ubuntu x86_64 (`ctest/`, `make fixtures-check`). On macOS x86_64
-  (gfortran 14.2) UOBYQA, BOBYQA, LINCOA and COBYLA match too, but NEWUOA
-  does not: its trust-region step calls `sin` and `cos`, and Apple's libm
-  rounds differently from glibc's. So "bit-identical on x86_64 gfortran
-  legs" means Linux (glibc) legs; Stage 2 must not assert it on macOS or
+  Ubuntu x86_64 (`ctest/`, `make fixtures-check`). The fixtures are made
+  with `-ffp-contract=off`, every product rounded before it is added;
+  made so with gfortran 15.2 on Ubuntu 26.04, their runs are byte for
+  byte those made with gfortran 13.3 on 24.04. Fused multiply-add
+  changes every run of every solver: GitHub's `ubuntu-latest` runners
+  (Ubuntu 26.04, APT architecture variant `amd64v3`) have gcc and
+  gfortran default to `-march=x86-64-v3`, which contracts `a*b+c`, and
+  there all 23 runs differ; with `-ffp-contract=off` or `-march=x86-64`
+  all 23 match. So the R CMD check legs on `ubuntu-latest` build PRIMA
+  with FMA unless the package turns contraction off, and Stage 2 must
+  either compile PRIMA with `-ffp-contract=off` (configure-tested, as
+  the flag is compiler-specific) or assert bit-identity only on legs
+  built without FMA. On macOS x86_64 (gfortran 14.2) UOBYQA, BOBYQA,
+  LINCOA and COBYLA match too, but NEWUOA does not: its trust-region
+  step calls `sin` and `cos`, and Apple's libm rounds differently from
+  glibc's. So "bit-identical on x86_64 gfortran legs" means Linux
+  (glibc) legs without FMA; Stage 2 must not assert it on macOS or
   Windows.
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is

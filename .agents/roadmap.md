@@ -169,8 +169,16 @@ deviations, each recorded in the design:
 - `ctest/` also tests the hooks (`hooks-test.f90`, number formatting
   against the compiler's own `WRITE`) and a run nested in another's
   objective, and compares the vendored build with the fixtures bit for
-  bit (`make fixtures-check`, all 23 runs equal on Ubuntu x86_64
-  gfortran 13.3).
+  bit (`make fixtures-check`, all 23 runs equal on Ubuntu x86_64 with
+  gfortran 13.3 and 15.2).
+- The fixtures and `fixtures-check` are built with `-ffp-contract=off`
+  (design §13): on `ubuntu-latest`, now Ubuntu 26.04, gcc and gfortran
+  default to `-march=x86-64-v3`, whose fused multiply-adds change all 23
+  runs. `make test` keeps the compiler's default. Stage 2 inherits the
+  question for the R CMD check legs.
+- The Get started vignette's chunks that call the API say `eval = FALSE`
+  themselves: the sanitizer jobs, new here, run the tangled code, and
+  `knitr::purl()` ignores the global option the vignette set.
 - `platforms.yaml` installs flang 23 from apt.llvm.org: Ubuntu's own
   `flang-new` 18 warns falsely on two constant powers in `linalg.f90`.
   It runs on Ubuntu only; macOS and Windows build PRIMA in the R CMD
@@ -209,8 +217,8 @@ error or interrupt in `fn` never unwinds through Fortran.
 **Tests.**
 
 - BOBYQA's result: the upstream-build fixtures (bit-identical `x`, `f`,
-  evaluations and status on x86_64 gfortran legs; the known optimum to
-  `rhoend` elsewhere), and `minqa::bobyqa()` reaching the same optimum to
+  evaluations and status on x86_64 gfortran legs built without fused
+  multiply-add, design §13; the known optimum to `rhoend` elsewhere), and `minqa::bobyqa()` reaching the same optimum to
   `rhoend`, in `test-bobyqa.R`.
 - Evaluation accounting: a wrapper `fn` logs every call; `evaluations`
   equals the log's length and `value` equals the log's minimum at `x`, in

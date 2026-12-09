@@ -110,7 +110,8 @@ To be written as stages land; see `.agents/design.md` §4.
   returns), `fixtures.c` (the fixture driver, shared with
   `tools/make-prima-fixtures`). Builds with any `FC`, in
   `ctest/build/<compiler>/`, and fails on any compiler message about the
-  vendored code.
+  vendored code. `fixtures-check` builds again in
+  `ctest/build/<compiler>-fixtures/` with `-ffp-contract=off`.
 
 ## Invariants that are easy to break
 
@@ -158,7 +159,10 @@ These are fixed by the design before any code exists:
   sources beside the tests or in `00_pkg_src`.
 - `tests/testthat/fixtures/prima-<solver>.json`: upstream PRIMA's results
   (design D11), one JSON object per run and line, doubles as C `%a`
-  strings that `as.numeric()` reads exactly. Stage 2 compares with them.
+  strings that `as.numeric()` reads exactly, made with
+  `-ffp-contract=off`. Fused multiply-add changes every run, and gcc on
+  `ubuntu-latest` (Ubuntu 26.04) defaults to `-march=x86-64-v3`, which
+  has it (design §13). Stage 2 compares with them.
 - `skip_heavy()` (`helper-heavy.R`, tested in `test-heavy.R`) skips unless
   `ZUPRIMA_HEAVY_TESTS=true`. The CRAN suite must stay under 15 s; heavy
   problem sets go behind it. The coverage workflow's native job sets it.
