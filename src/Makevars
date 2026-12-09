@@ -1,0 +1,5 @@
+# $(C_VISIBILITY) is R's -fvisibility=hidden where the compiler supports it:
+# every C symbol is hidden except R_init_zuprima, which zuprima.c marks
+# attribute_visible (design section 12). Windows ignores visibility and
+# takes its exports from zuprima-win.def instead.
+PKG_CFLAGS = $(C_VISIBILITY)

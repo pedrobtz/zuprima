@@ -1,3 +1,23 @@
+/*
+ * Routine registration. R_init_zuprima is the only symbol the shared object
+ * exports (design section 12): every other function is static or hidden by
+ * $(C_VISIBILITY) in Makevars, and on Windows, where visibility does not
+ * apply, zuprima-win.def lists the exports. Dynamic lookup is off and
+ * symbols are forced, so R reaches only the registered routines, and only
+ * through their R objects, never by name.
+ */
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
+#include <R_ext/Rdynload.h>
+#include <R_ext/Visibility.h>
+
+static const R_CallMethodDef zpr_call_entries[] = {
+  {NULL, NULL, 0}
+};
+
+void attribute_visible R_init_zuprima(DllInfo *dll) {
+  R_registerRoutines(dll, NULL, zpr_call_entries, NULL, NULL);
+  R_useDynamicSymbols(dll, FALSE);
+  R_forceSymbols(dll, TRUE);
+}

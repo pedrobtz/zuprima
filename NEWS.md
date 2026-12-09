@@ -1,3 +1,3 @@
-# zuprima (development version)
+# zuprima 0.0.0.9000
 
 * Initial CRAN submission.

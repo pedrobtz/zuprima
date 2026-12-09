@@ -1,0 +1,3 @@
+LIBRARY zuprima.dll
+EXPORTS
+ R_init_zuprima

@@ -10,7 +10,7 @@ one sub-issue per stage.
 
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | | |
+| 0 | [Package identity](#stage-0--package-identity) | quick | [#2](https://github.com/pedrobtz/zuprima/issues/2) | [#15](https://github.com/pedrobtz/zuprima/pull/15) | 2026-12-09 |
 | 1 | [Vendor PRIMA](#stage-1--vendor-prima) | full | [#3](https://github.com/pedrobtz/zuprima/issues/3) | | |
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | | |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | | |
@@ -71,6 +71,17 @@ under, before any solver code exists.
 
 **Design.** [§3](design.md#3-position-in-the-zu-family),
 [§12](design.md#12-build-portability-and-cran).
+
+**Tuned (2026-12-09).** The first quick run's `clang23` leg took 5m45s,
+4m50s of it building every Suggests from source on R-devel (the Rcpp,
+RcppEigen, lme4 chain about 2.5 minutes). With binaries, two of the next
+three runs still took about 6 minutes: pak installed 57 MB of build-time
+system packages and pandoc from a slow Ubuntu mirror. `tools/ci-binaries.R`,
+the R-CMD-check caller's `pre-install`, now installs the Suggests and
+rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, takes
+pandoc from its GitHub release, and turns pak's system-package step off
+only when every one of those packages loads. The full profile and the
+`quick-containers` list are untouched.
 
 ## Stage 1 — Vendor PRIMA
 
