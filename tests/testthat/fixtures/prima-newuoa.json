@@ -1,0 +1,20 @@
+{
+  "provenance": {
+    "generator": "tools/make-prima-fixtures",
+    "repository": "https://github.com/libprima/prima",
+    "commit": "2e786b40d7a3a368352a41ac6c58e5a123804d06",
+    "build": "upstream CMake, Release, static, unpatched",
+    "fortran_compiler": "GNU Fortran (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "fortran_flags": " -fno-stack-arrays -frecursive -O3 -DNDEBUG -O3 -Jmod -fPIC",
+    "c_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "c_flags": "-O2 -ffp-contract=off",
+    "os": "Ubuntu 24.04.5 LTS",
+    "arch": "x86_64",
+    "date": "2026-12-09"
+  },
+  "runs": [
+    {"solver": "newuoa", "problem": "rosen2", "n": 2, "x0": ["-0x1.3333333333333p+0", "0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 1000, "ftarget": "-inf", "npt": 5, "ctol": null, "status": 0, "nf": 154, "f": "0x1.0be33486c07edp-49", "cstrv": "0x0p+0", "x": ["0x1.fffffe8ee6da8p-1", "0x1.fffffd20d8442p-1"]},
+    {"solver": "newuoa", "problem": "chrosen6", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": 13, "ctol": null, "status": 0, "nf": 460, "f": "0x1.c4180d1148bd4p-36", "cstrv": "0x0p+0", "x": ["0x1.fffff99366399p-1", "0x1.fffff4a106d7ep-1", "0x1.ffffe6e755199p-1", "0x1.ffffc5583811dp-1", "0x1.ffff8f12da97bp-1", "0x1.ffff22b6887ddp-1"]},
+    {"solver": "newuoa", "problem": "chrosen10", "n": 10, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 5000, "ftarget": "-inf", "npt": 21, "ctol": null, "status": 0, "nf": 865, "f": "0x1.9d807b1098549p-36", "cstrv": "0x0p+0", "x": ["0x1.fffffca3e3d76p-1", "0x1.fffffd6443906p-1", "0x1.000000c2171p+0", "0x1.ffffff5622089p-1", "0x1.fffff91119001p-1", "0x1.fffff3f4c85b1p-1", "0x1.ffffe63f33215p-1", "0x1.ffffcaf32db61p-1", "0x1.ffff965bbe42p-1", "0x1.ffff2d0c02525p-1"]}
+  ]
+}

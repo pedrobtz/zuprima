@@ -1,0 +1,23 @@
+{
+  "provenance": {
+    "generator": "tools/make-prima-fixtures",
+    "repository": "https://github.com/libprima/prima",
+    "commit": "2e786b40d7a3a368352a41ac6c58e5a123804d06",
+    "build": "upstream CMake, Release, static, unpatched",
+    "fortran_compiler": "GNU Fortran (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "fortran_flags": " -fno-stack-arrays -frecursive -O3 -DNDEBUG -O3 -Jmod -fPIC",
+    "c_compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+    "c_flags": "-O2 -ffp-contract=off",
+    "os": "Ubuntu 24.04.5 LTS",
+    "arch": "x86_64",
+    "date": "2026-12-09"
+  },
+  "runs": [
+    {"solver": "lincoa", "problem": "rosen2", "n": 2, "x0": ["-0x1.3333333333333p+0", "0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 1000, "ftarget": "-inf", "npt": 5, "ctol": "0x1p-26", "status": 0, "nf": 159, "f": "0x1.293568bb95p-63", "cstrv": "0x0p+0", "x": ["0x1.ffffffffc20a2p-1", "0x1.ffffffffd1d9dp-1"]},
+    {"solver": "lincoa", "problem": "chrosen6", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": 13, "ctol": "0x1p-26", "status": 0, "nf": 494, "f": "0x1.fcaa1513e16dep+1", "cstrv": "0x0p+0", "x": ["-0x1.f920586956228p-1", "0x1.f77ff31a4a708p-1", "0x1.f1b7e9eabcebp-1", "0x1.e5166a33dbf8dp-1", "0x1.cc1bceb113668p-1", "0x1.9d79f706a1184p-1"]},
+    {"solver": "lincoa", "problem": "chrosen10", "n": 10, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 5000, "ftarget": "-inf", "npt": 21, "ctol": "0x1p-26", "status": 0, "nf": 1263, "f": "0x1.93d438762b0acp-35", "cstrv": "0x0p+0", "x": ["0x1.000001329f58fp+0", "0x1.000001421930cp+0", "0x1.00000158d8ea8p+0", "0x1.fffffb87bacd6p-1", "0x1.fffff4fa9352dp-1", "0x1.ffffeabb91244p-1", "0x1.ffffd7fb246dp-1", "0x1.ffffb497e52f7p-1", "0x1.ffff64e907f6fp-1", "0x1.fffec39cf3875p-1"]},
+    {"solver": "lincoa", "problem": "chrosen6_bounds", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": 13, "ctol": "0x1p-26", "status": 0, "nf": 156, "f": "0x1.62e49c7cb3ccep+2", "cstrv": "0x0p+0", "x": ["-0x1.659c158263a84p-1", "0x1p-1", "0x1.0d59a4d5fe9cp-2", "0x1.4786837e6b75p-4", "0x1.09f09b72db605p-6", "0x1.14590ca417e1cp-12"]},
+    {"solver": "lincoa", "problem": "chrosen6_ineq", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": 13, "ctol": "0x1p-26", "status": 0, "nf": 290, "f": "0x1.00dcb03700c5bp+2", "cstrv": "0x0p+0", "x": ["-0x1.f23428069ff4ap-1", "0x1.e9cb9e44c971p-1", "0x1.d73cbdd2915d3p-1", "0x1.b32416e12baabp-1", "0x1.72675489c12adp-1", "0x1.0ba0608458504p-1"]},
+    {"solver": "lincoa", "problem": "chrosen6_eq", "n": 6, "x0": ["-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0", "-0x1p+0"], "rhobeg": "0x1p-1", "rhoend": "0x1.0c6f7a0b5ed8dp-20", "maxfun": 3000, "ftarget": "-inf", "npt": 13, "ctol": "0x1p-26", "status": 0, "nf": 290, "f": "0x1.00dcb03700c5bp+2", "cstrv": "0x1.8p-50", "x": ["-0x1.f23428069ff4ap-1", "0x1.e9cb9e44c971p-1", "0x1.d73cbdd2915d3p-1", "0x1.b32416e12baabp-1", "0x1.72675489c12adp-1", "0x1.0ba0608458504p-1"]}
+  ]
+}

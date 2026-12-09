@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Writes tests/testthat/fixtures/prima-<solver>.json (design D11): the
+# results of upstream PRIMA, unpatched, at the commit src/prima/VERSION
+# names, built with upstream's own CMake, over ctest/fixtures.c's problem
+# set, every option set explicitly. Tests compare zuprima's results with
+# them; ctest's fixtures-check compares the vendored build's, line by line.
+#
+# Run it on x86_64 Linux with gfortran, where the R CMD check legs that
+# compare bit for bit run, for instance in a container:
+#
+#   podman run --rm -v "$PWD":/pkg -w /pkg ubuntu:24.04 sh -c \
+#     'apt-get update -qq && apt-get install -y -qq cmake git gfortran gcc ca-certificates >/dev/null &&
+#      tools/make-prima-fixtures'
+#
+# Each file: a "provenance" object (repository, commit, how it was built,
+# compilers, flags, OS, architecture, date) and "runs", one JSON object per
+# line: solver, problem, n, x0, the options, status (PRIMA's return code),
+# nf, f, cstrv, x. Doubles are C's %a strings, exact; R reads them with
+# as.numeric().
+#
+# Environment: FC (gfortran), CC (gcc), PRIMA_SOURCE (a checkout of the
+# commit, instead of fetching it). Needs git, cmake, a C and a Fortran
+# compiler.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+FC=${FC:-gfortran}
+CC=${CC:-gcc}
+CFLAGS="-O2 -ffp-contract=off"
+SOLVERS="uobyqa newuoa bobyqa lincoa cobyla"
+
+version=$root/src/prima/VERSION
+repo=$(sed -n 's/^repository: //p' "$version")
+commit=$(sed -n 's/^commit: //p' "$version")
+[ -n "$repo" ] && [ -n "$commit" ] || { echo "no repository or commit in $version" >&2; exit 1; }
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# A git checkout, not an archive: upstream's CMake takes its version from
+# git describe (the short commit, with no tags fetched).
+if [ -n "${PRIMA_SOURCE:-}" ]; then
+  up=$PRIMA_SOURCE
+  have=$(git -C "$up" rev-parse HEAD)
+  [ "$have" = "$commit" ] || { echo "PRIMA_SOURCE is at $have, not $commit" >&2; exit 1; }
+else
+  up=$work/up
+  git -c init.defaultBranch=main init -q "$up"
+  git -C "$up" fetch -q --depth 1 "$repo" "$commit"
+  git -C "$up" -c advice.detachedHead=false checkout -q FETCH_HEAD
+fi
+
+# Upstream's own build, as upstream configures it: Release, static.
+cmake -S "$up" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DCMAKE_Fortran_COMPILER="$FC" -DCMAKE_C_COMPILER="$CC" \
+  -DCMAKE_INSTALL_PREFIX="$work/inst" > "$work/cmake.log"
+cmake --build "$work/build" --target install -j 4 > "$work/build.log"
+# The flags upstream's CMake compiled the Fortran with.
+fflags=$(sed -n 's/^Fortran_FLAGS = //p' "$work"/build/fortran/CMakeFiles/primaf.dir/flags.make | head -n 1)
+
+"$CC" $CFLAGS -I"$work/inst/include" -I"$root/ctest" -c "$root/ctest/fixtures.c" -o "$work/fixtures.o"
+"$FC" -o "$work/fixtures" "$work/fixtures.o" -L"$work/inst/lib" -lprimac -lprimaf
+
+os=$( (. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME") || uname -sr)
+mkdir -p "$root/tests/testthat/fixtures"
+for s in $SOLVERS; do
+  out=$root/tests/testthat/fixtures/prima-$s.json
+  {
+    printf '{\n  "provenance": {\n'
+    printf '    "generator": "tools/make-prima-fixtures",\n'
+    printf '    "repository": "%s",\n' "$repo"
+    printf '    "commit": "%s",\n' "$commit"
+    printf '    "build": "upstream CMake, Release, static, unpatched",\n'
+    printf '    "fortran_compiler": "%s",\n' "$("$FC" --version | head -n 1)"
+    printf '    "fortran_flags": "%s",\n' "$fflags"
+    printf '    "c_compiler": "%s",\n' "$("$CC" --version | head -n 1)"
+    printf '    "c_flags": "%s",\n' "$CFLAGS"
+    printf '    "os": "%s",\n' "$os"
+    printf '    "arch": "%s",\n' "$(uname -m)"
+    printf '    "date": "%s"\n' "$(date -u +%Y-%m-%d)"
+    printf '  },\n  "runs": [\n'
+    "$work/fixtures" "$s" | sed 's/^/    /; $!s/$/,/'
+    printf '  ]\n}\n'
+  } > "$out"
+  echo "$out: $(grep -c '^    {"solver"' "$out") runs"
+done
