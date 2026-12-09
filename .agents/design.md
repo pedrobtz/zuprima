@@ -482,8 +482,10 @@ checks a run's memory before PRIMA starts:
   (`preproc.f90:225`).
 - `zpr_eval.c` allocates that much with `R_Calloc()`, under
   `R_tryCatchError()`, and frees it. If the allocation fails, or the
-  estimate passes `PTRDIFF_MAX`, the run is refused with
-  `zuprima_cannot_allocate`. It comes after COBYLA's evaluation at `x0`
+  estimate passes 2^48 bytes (more than an x86-64 or arm64 process's
+  address space) or `PTRDIFF_MAX`, the run is refused with
+  `zuprima_cannot_allocate`; past those no allocator is asked, as
+  AddressSanitizer's ends the process rather than return `NULL`. It comes after COBYLA's evaluation at `x0`
   (D18), which tells it how many values `nonlinear` returns; nothing of
   PRIMA's has run, so the R error unwinds no Fortran frame.
 - The oracle is `ctest/heap-test.c` (`make heap-check`, glibc): over a
@@ -658,6 +660,15 @@ removed with its job: PRIMA cannot pass it.
   (D19): with `-mmlir -fdynamic-heap-array` the site runs under flang
   too, and `test-limits.R` runs BOBYQA at `n = 400` and COBYLA with 600
   constraints on builds with the flag.
+- Measured 2026-12-09 (#19's pull request, its first full run):
+  valgrind 3.26 reports `realloc()` of size 0, which gfortran's code for
+  an array constructor whose pieces are all empty calls, in PRIMA's
+  `get_lincon()` (`lincoa.f90:744-756`, `cobyla.f90:846-847`) when a
+  problem has no bounds or equality constraints; glibc frees the block
+  and nothing reads it. `tools/valgrind.supp` suppresses that kind from
+  `zuprima.so` only, whose own C calls no `realloc()`; the asan legs
+  ended at the first test that asked `calloc()` for more than 1 TB, now
+  refused without asking (§11).
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job

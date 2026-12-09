@@ -41,8 +41,9 @@ gfortran and `flang-new` 23; `ctest/` drives it from C, and upstream's
 own build gave the fixtures. Stage 2 added the evaluation trampoline and
 `prima_minimize(method = "bobyqa")` with `prima_control()`. Stage 3 added
 the other four solvers, `method = NULL` and every constraint kind;
-`callback` and `history` are Stage 4's. The roadmap in
-`.agents/roadmap.md` takes it to v0.1.0.
+`callback` and `history` are Stage 4's. #18 and #19 (2026-12-09) gave
+flang its heap flag (D19) and every run a memory check before PRIMA
+starts (D20). The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -70,6 +71,7 @@ shuffled, with the seed printed. `tools/run-benchmarks` is planned
 (cd ctest && make)                  # PRIMA without R: Rosenbrock, nesting, hooks, run layer
 (cd ctest && make FC=flang-new-23)  # the same with flang
 (cd ctest && make fixtures-check)   # bit for bit against the fixtures (x86_64 gfortran)
+(cd ctest && make heap-check)       # memory estimate against peak heap (Linux, gfortran)
 tools/vendor-verify                 # src/prima/ against VERSION; --upstream re-vendors
 FC_PP=gfortran tools/vendor-prima   # re-vendor (see "Vendored native code")
 tools/make-prima-fixtures           # rewrite the fixtures (x86_64 Linux gfortran)
@@ -99,21 +101,30 @@ To be written as stages land; see `.agents/design.md` §4.
   drives it too. `zpr_run_minimize()` sets PRIMA's callback to zuprima's,
   which asks the run's stop function whether to end the run, through one
   saved and restored static pointer (D3), and pushes the run's record.
-  Also `zpr_bobyqa_start()`, where BOBYQA starts from `x0`, and the
-  constants R's validation shares with PRIMA.
+  Also `zpr_bobyqa_start()`, where BOBYQA starts from `x0`, the
+  constants R's validation shares with PRIMA, and `zpr_run_memory()`,
+  the most bytes the solver may hold at once, from PRIMA's declarations
+  and gfortran's array temporaries (D20; each term names its arrays).
 - `src/zpr_eval.c`: the trampoline and the `.Call` entries
   (`zpr_minimize`, `zpr_build_info`, `zpr_run_state` for tests). Each
   evaluation calls `fn`, then `nonlinear` if there is one, under
   `R_tryCatch()` (errors, interrupts) inside `R_UnwindProtect()`, whose
   clean-up `longjmp`s back past its own frame only (D17). For COBYLA with
   `nonlinear`, the first evaluation, at `x0`, runs before PRIMA, learns
-  `m`, and reaches PRIMA as `f0` and `nlconstr0` (D18). `src/zpr_validate.c` repeats R's checks (a failure is
+  `m`, and reaches PRIMA as `f0` and `nlconstr0` (D18). Before PRIMA
+  starts, the memory check allocates `zpr_run_memory()`'s bytes once
+  with `R_Calloc()` under `R_tryCatchError()` and frees them; failing
+  that, or past 2^48 bytes or `PTRDIFF_MAX` (asked of no allocator), the
+  result is `list(memory = bytes)` and R raises
+  `zuprima_cannot_allocate` (D20; `zpr_memory_test_limit` for tests).
+  `src/zpr_validate.c` repeats R's checks (a failure is
   `zuprima_internal_error`); `src/zpr_result.c` returns the run as a
   list that `R/prima.R`'s `zpr_finish()` turns into the result and the
   conditions.
 - `src/zpr/zpr_probe.f90`: zuprima's own Fortran, compiled with PRIMA's
   flags: whether this build fuses multiply-adds, and the compiler's
-  version, for the tests' `fixtures_exact()`. In a subdirectory so R
+  version, for the tests' `fixtures_exact()`; `zpr_build()$heap_flag`
+  says whether configure gave flang its heap flag. In a subdirectory so R
   still links the package as one without top-level Fortran.
 - `R/prima.R`: `prima_minimize()`, `prima_control()`, the solver choice
   (`zpr_method()`, PRIMA's Python rule), validation (every default made
@@ -125,7 +136,9 @@ To be written as stages land; see `.agents/design.md` §4.
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
   `-Wl,-exported_symbol,_R_init_zuprima`; `PKG_CFLAGS = $(C_VISIBILITY)`
-  for C. Windows has `src/Makevars.win` and `src/zuprima-win.def`. A new
+  for C. It also compiles a probe with `-mmlir -fdynamic-heap-array` and,
+  if the Fortran compiler takes it silently (flang; gfortran refuses),
+  puts it in `PKG_FFLAGS` and `-DZPR_HEAP_FLAG` in `PKG_CPPFLAGS` (D19). Windows has `src/Makevars.win` and `src/zuprima-win.def`. A new
   exported entry point goes in `src/zuprima.map`, `configure`'s macOS
   flag and the `.def`; there should never be one.
 - `src/Makevars.in` and `src/Makevars.win` are generated from
@@ -137,10 +150,12 @@ To be written as stages land; see `.agents/design.md` §4.
   another's objective, a warning through the hooks), `hooks-test.f90`
   (number formatting against the compiler's own `WRITE`; `validate()`
   returns), `fixtures.c` (the fixture driver, shared with
-  `tools/make-prima-fixtures`). Builds with any `FC`, in
-  `ctest/build/<compiler>/`, and fails on any compiler message about the
-  vendored code. `fixtures-check` builds again in
-  `ctest/build/<compiler>-fixtures/` with `-ffp-contract=off`.
+  `tools/make-prima-fixtures`), `heap-test.c` with `heap-peak.c` (an
+  `LD_PRELOAD` interposer: `zpr_run_memory()` at or above each run's peak
+  heap, nothing left after it, over 102 runs). Builds with any `FC`, in
+  `ctest/build/<compiler>/`, flang with the heap flag, and fails on any
+  compiler message about the vendored code. `fixtures-check` builds again
+  in `ctest/build/<compiler>-fixtures/` with `-ffp-contract=off`.
 
 ## Invariants that are easy to break
 
@@ -171,6 +186,14 @@ These are fixed by the design before any code exists:
 - **`R_init_zuprima` is the only exported symbol**: hidden visibility for
   C, the linker's export list for Fortran (D15). Internal C names use
   `zpr_` / `ZPR_`.
+- **zuprima's own C allocates only through R** (`R_alloc()`,
+  `R_Calloc()`, R's vectors), never `malloc()`, `calloc()` or
+  `realloc()`. `alloc-failure.yaml` exempts every allocation called from
+  `zuprima.so` (PRIMA's), so a direct call would be neither counted nor
+  failed; check with `nm -u` on `src/zpr_*.o` and `src/zuprima.o`.
+- **`zpr_run_memory()` follows PRIMA's arrays at the vendored commit.**
+  A re-vendor or patch that changes a solver's arrays changes the
+  estimate: `make heap-check` with gfortran must still pass (D20).
 - **Every check PRIMA's own `validate()` would make is made first** in R and
   `src/zpr_validate.c`, so status `"invalid_input"` is never reached;
   reaching it is an internal error (§4, §6). The same goes for every
@@ -207,9 +230,13 @@ These are fixed by the design before any code exists:
   build can, their optima to `rhoend` everywhere (`expect_optimum()`),
   and `minqa::bobyqa()` reaching them. `test-evaluate.R`: the trampoline
   (a logging `fn`; errors, interrupts, invalid values, non-local exits,
-  nesting; `expect_no_run_left()`). `test-validate.R`, `test-limits.R`,
-  `test-warnings.R` (one test per PRIMA warning site the solvers can
-  reach, with `ctest/run-test.c` showing PRIMA's side).
+  nesting; `expect_no_run_left()`). `test-validate.R`, `test-limits.R`
+  (with BOBYQA at `n = 400` and COBYLA with 600 constraints where
+  `heap_flag` is set, #18), `test-warnings.R` (one test per PRIMA warning
+  site the solvers can reach, with `ctest/run-test.c` showing PRIMA's
+  side). `test-memory.R`: the memory check, straddled with a test-only
+  limit (`local_memory_limit()` in `helper-memory.R`), and problems past
+  any address space refused.
 - `test-solvers.R`: NEWUOA, UOBYQA, LINCOA and COBYLA fixtures bit for bit
   where `fixtures_exact()` says so; elsewhere a converged run reaches one
   of the minima upstream's runs of the problem reach (`fixture_minima()`,
@@ -224,8 +251,8 @@ These are fixed by the design before any code exists:
   `MAXFUN`, LINCOA's zero rows and infeasible start, COBYLA's filter),
   COBYLA given `f0` and `nlconstr0` against COBYLA evaluating `x0`
   itself, `zpr_bobyqa_start()` against PRIMA's first evaluated point, the
-  probe;
-  `--alloc` is alloc-failure's workload and `--startup` its baseline.
+  probe. `ctest/heap-test.c`: the memory estimate's oracle (gfortran
+  only: flang 23 leaks, #22).
 
 Planned (design §13): Moré–Garbow–Hillstrom problems (Stage 6).
 
@@ -244,21 +271,30 @@ workflow on `r-lib/actions`. No workflow of its own.
   rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, and
   pandoc from GitHub, then skips pak's apt step if they all load; that
   keeps the quick `clang23` leg under five minutes (roadmap, Stage 0).
+  `env` sets `_R_CHECK_COMPILATION_FLAGS_KNOWN_` to the r-hub images'
+  lists plus `-mmlir`, the flag `--as-cran` notes on the flang leg (D19);
+  the line replaces each image's own, so keep their lists in it.
 - `coverage.yaml`: `native: true`, running `tools/ci-run-tests.R` with
   `ZUPRIMA_HEAVY_TESTS=true`.
 - `assurance.yaml`: `ungated-jobs: fail`.
 - `native-checks.yaml`: rchk leaves out `prima/*` and `zpr/*` objects
-  (no R API there); analyzers report `src/prima` without gating on it. Weekly
+  (no R API there); analyzers report `src/prima` without gating on it;
+  valgrind reads `tools/valgrind.supp` (gfortran's `realloc(p, 0)` for
+  PRIMA's empty array constructors, from `zuprima.so` only). Weekly
   Saturday 14:47 UTC.
 - `gctorture.yaml`: quick step on pull requests, step 100 daily (03:17
   UTC) and on dispatch; a scheduled failure keeps one `gctorture` issue.
 - `platforms.yaml`: Ubuntu only, `tools/ci/platform.sh ubuntu`: `ctest/`
   with gfortran (`-Wall -pedantic`) and apt.llvm.org's `flang-new-23`
-  (`-pedantic`), and `fixtures-check` on x86_64. Weekly Saturday 14:52.
-- `alloc-failure.yaml`: weekly Saturday 14:57 UTC and on dispatch; two
-  sweeps, `tools/alloc-exercise.R` (the trampoline) and `ctest/run-test
-  --alloc` (PRIMA and the run layer without R), each from a baseline that
-  stops before the first run. Both are red until #19 is settled.
+  (`-pedantic`), `heap-check` with gfortran, and `fixtures-check` on
+  x86_64. Weekly Saturday 14:52.
+- `alloc-failure.yaml`: weekly Saturday 14:57 UTC and on dispatch; one
+  sweep, `tools/alloc-exercise.R` (the trampoline), from a baseline that
+  stops before the first run, with `exempt-callers:
+  "zuprima.so|libgfortran"` (PRIMA cannot survive a failed allocation;
+  the memory check stands before it, D20) and `max-allocations: 5000`,
+  the whole workload; `target-pattern` counts the runs the check
+  refused. The `ctest/run-test --alloc` sweep was removed (#19).
 - `mutation.yaml`: weekly Saturday 15:02 UTC and on dispatch; mutants in
   the C `ctest/` links (`zpr_run.c`, `zpr_prima_hooks.c`), killed by its
   three programs. Reported, never gated.
@@ -304,24 +340,28 @@ patch (regenerate it as a `git diff` against upstream, keeping its
 header); run `FC_PP=gfortran tools/vendor-prima`, then
 `tools/vendor-verify --upstream`; rewrite the fixtures with
 `tools/make-prima-fixtures` on x86_64 Linux (its header shows a podman
-line); run `ctest/` with gfortran and flang and the R tests. The
+line); run `ctest/` with gfortran and flang, `make heap-check` with
+gfortran (the memory estimate, D20), and the R tests. The
 pre-processor must be gfortran's (`-E -cpp -P -undef`); `vendor.yaml`
 re-vendors on CI and compares byte for byte, ignoring only the
 pre-processor's version line.
 
-Known upstream issues left as they are, for Stage 2: `<solver>_c`
-deallocates `xl_loc` when `xu_loc` is allocated (`if (allocated(xu_loc))
-deallocate (xl_loc)`), so pass both bounds or neither; flang puts
-automatic arrays on the stack (upstream builds with `-mmlir
--fdynamic-heap-array`, which R cannot pass), so BOBYQA overflows an 8 MB
-stack from about `n = 350`, and COBYLA, whose filter is `m` by
-`min(2000, maxfun)` doubles, from about 510 constraints (#18; `ctest`
-skips the filter site under flang); `safealloc()` assigns to the array
-before `validate()` sees a failed allocation (writing through an
-unallocated array), and `validate()` now returns; and the gfortran
-runtime's `_gfortran_os_error_at` still ends the process when an
-automatic array cannot be allocated. Stage 2's alloc-failure sweeps
-found both, and both sweeps stay red on them (#19). And
+Known upstream issues, collected in #21 (which to report upstream is
+decided before v0.1.0; nothing is filed on libprima/prima meanwhile):
+`<solver>_c` deallocates `xl_loc` when `xu_loc` is allocated (`if
+(allocated(xu_loc)) deallocate (xl_loc)`), so pass both bounds or
+neither. flang puts automatic arrays on the stack; `configure` gives it
+upstream's `-mmlir -fdynamic-heap-array` (D19, #18), without which
+BOBYQA overflowed R's 8 MB stack from `n = 255`. flang 23 also leaks the
+temporaries of PRIMA's left-hand vector subscripts, `y(trueloc(...)) =`,
+on every evaluation (#22, undecided; `heap-check` runs with gfortran
+only). `safealloc()` assigns to the array before `validate()` sees a
+failed allocation (writing through an unallocated array), and
+`validate()` now returns; and the gfortran runtime's
+`_gfortran_os_error_at` still ends the process when an automatic array
+cannot be allocated. Stage 2's alloc-failure sweeps found both; the
+memory check refuses a run before PRIMA starts instead (D20, #19), and
+overcommitted memory can still end R mid-run. And
 `prima_init_result()` frees `result->x`
 without setting it to `NULL` when its second `malloc()` fails, so
 `zpr_run_minimize()` frees nothing after `PRIMA_MEMORY_ALLOCATION_FAILS`.
