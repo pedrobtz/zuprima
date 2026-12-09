@@ -21,6 +21,21 @@
   the result so far in its `result` field; so is an interrupt. No R
   error, interrupt or other exit from them unwinds through PRIMA’s
   Fortran.
+- `prima_minimize(callback = )` takes a function that is called at every
+  iteration with the best point so far, its value, the evaluations and
+  iterations so far, and the constraint violation and nonlinear
+  constraint values there; returning `TRUE` stops the run cleanly, with
+  status `"terminated"`. An error, an interrupt or any other exit from
+  it stops the run as one in `fn` does. Runs may be nested inside `fn`
+  or the callback.
+- `prima_control(history = TRUE)` keeps every evaluation: the result’s
+  `history` is a data frame of the points (`x`, a matrix), what `fn`
+  returned (`f`) and the constraint violation there (`cstrv`), also in
+  the result attached to an error.
+- The result always has a `history` field (`NULL` unless asked for), and
+  prints as a short summary
+  ([`format()`](https://rdrr.io/r/base/format.html) and
+  [`print()`](https://rdrr.io/r/base/print.html) methods).
 - Every argument PRIMA would refuse or change is refused first, as
   `zuprima_invalid_argument`. An `x0` that BOBYQA would move away from
   or onto a bound is moved first, with a `zuprima_x0_adjusted` warning,

@@ -126,7 +126,9 @@ arguments.</p></dd>
 
 
 <dt id="arg-callback">callback<a class="anchor" aria-label="anchor" href="#arg-callback"></a></dt>
-<dd><p>Not available yet; must be <code>NULL</code>.</p></dd>
+<dd><p><code>NULL</code>, or a function called at every iteration with
+the run's progress, which returns <code>TRUE</code> to stop the run (see
+"Callback").</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -156,8 +158,11 @@ and BOBYQA, which keep <code>x</code> inside any bounds, and <code>NA</code> if 
 evaluation completed;</p></li>
 <li><p><code>nonlinear</code>: <code>nonlinear</code> at <code>x</code>, as PRIMA kept it; <code>numeric(0)</code>
 without <code>nonlinear</code>, and <code>NULL</code> if no evaluation completed;</p></li>
-<li><p><code>method</code>: the solver used.</p></li>
-</ul></div>
+<li><p><code>method</code>: the solver used;</p></li>
+<li><p><code>history</code>: with <code>prima_control(history = TRUE)</code>, a data frame of
+every evaluation (see "History"); otherwise <code>NULL</code>.</p></li>
+</ul><p>It prints as a summary; see <code><a href="format.zuprima_result.html">print.zuprima_result()</a></code>.</p>
+    </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Each evaluation calls <code>fn(x, ...)</code> with <code>x</code> a double vector, named as
@@ -169,6 +174,47 @@ with a <code>zuprima_invalid_value</code> error.</p>
 PRIMA has returned, with the result so far in its <code>result</code> field. An
 interrupt does the same: the run stops with status <code>"terminated"</code>, and
 the interrupt is signalled with the result in its <code>result</code> field.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="callback">Callback<a class="anchor" aria-label="anchor" href="#callback"></a></h2>
+
+
+<p>A <code>callback</code> is called once the solver has made its first evaluations,
+then at the end of every trust-region iteration, with these arguments,
+by name:</p><ul><li><p><code>x</code>: the best point so far, named as <code>x0</code> is;</p></li>
+<li><p><code>value</code>: <code>fn</code> at <code>x</code>, as PRIMA keeps it (<code>NaN</code> replaced, see above);</p></li>
+<li><p><code>evaluations</code>: the calls of <code>fn</code> so far;</p></li>
+<li><p><code>iteration</code>: the trust-region iterations so far, 0 at the first call;</p></li>
+<li><p><code>constraint_violation</code>: the constraint violation at <code>x</code>, 0 for NEWUOA,
+UOBYQA and BOBYQA;</p></li>
+<li><p><code>nonlinear</code>: <code>nonlinear</code> at <code>x</code>, <code>numeric(0)</code> without it.</p></li>
+</ul><p>A callback that returns <code>TRUE</code> (exactly one <code>TRUE</code>, as <code><a href="https://rdrr.io/r/base/Logic.html" class="external-link">isTRUE()</a></code> says)
+ends the run there, with status <code>"terminated"</code>, and <code>fn</code> is not called
+again; any other value, <code>NULL</code> included, lets the run go on. The
+arguments in <code>...</code> are not passed to it, so a callback that does not
+use every argument above should take <code>...</code>:
+<code>function(x, value, ...) value &lt; 1e-4</code>. An error or an interrupt in the
+callback stops the run as one in <code>fn</code> does, and is raised again with
+the result. The callback may call <code>prima_minimize()</code> itself.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="history">History<a class="anchor" aria-label="anchor" href="#history"></a></h2>
+
+
+<p>With <code>prima_control(history = TRUE)</code>, the result's <code>history</code> is a data
+frame with one row per evaluation, in order: <code>x</code>, a matrix with the
+point <code>fn</code> was called at in each row (and <code>x0</code>'s names as column names),
+<code>f</code>, what <code>fn</code> returned there, as a double (<code>NA</code> stays <code>NA</code>, <code>NaN</code> stays
+<code>NaN</code>), and <code>cstrv</code>, the constraint violation there, as
+<code>constraint_violation</code> measures it (0 for NEWUOA, UOBYQA and BOBYQA,
+<code>NA</code> where <code>nonlinear</code> returned <code>NA</code> or <code>NaN</code>). An evaluation stopped by
+an error, an interrupt or a value that is not a number has no row, so a
+run that ended that way has one row fewer than <code>evaluations</code>. The
+history takes <code>(n + 2) * 8</code> bytes per evaluation, in a buffer that
+doubles when it is full; a run whose history cannot grow stops before
+its next evaluation with a <code>zuprima_cannot_allocate</code> error, the result
+in its <code>result</code> field. The memory check (see "Memory") does not count
+the history.</p>
     </div>
     <div class="section level2">
     <h2 id="choosing-a-solver">Choosing a solver<a class="anchor" aria-label="anchor" href="#choosing-a-solver"></a></h2>
@@ -257,7 +303,9 @@ than the numbers it should; the condition's <code>result</code> field holds the
 result so far, and <code>fun</code> says which function it was;</p></li>
 <li><p><code>zuprima_cannot_allocate</code>: the solver's arrays may need more memory
 than could be allocated, so the run was not started (see "Memory");
-fields <code>solver</code> and <code>bytes</code>, the estimate;</p></li>
+fields <code>solver</code> and <code>bytes</code>, the estimate. Or the history could not
+grow, and the run stopped (see "History"): then <code>bytes</code> is what the
+history asked for, and <code>result</code> the result so far;</p></li>
 <li><p><code>zuprima_internal_error</code>: PRIMA failed in a way zuprima should have
 prevented, or could not allocate memory;</p></li>
 <li><p><code>zuprima_x0_adjusted</code> (warning): BOBYQA would not start at <code>x0</code>, see
@@ -307,6 +355,25 @@ what these methods are designed for.</p></li>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.7864155 0.6176979</span>
 <span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">nonlinear</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 2.000107e-10</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Stop as soon as the value is below 1e-4, and keep every evaluation.</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">prima_minimize</span><span class="op">(</span></span></span>
+<span class="r-in"><span>  <span class="va">rosenbrock</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1.2</span>, <span class="fl">1</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  control <span class="op">=</span> <span class="fu"><a href="prima_control.html">prima_control</a></span><span class="op">(</span>history <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  callback <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">value</span>, <span class="va">...</span><span class="op">)</span> <span class="va">value</span> <span class="op">&lt;</span> <span class="fl">1e-4</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;zuprima_result&gt; NEWUOA: terminated</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   x            0.9951 0.9904</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   value        2.547e-05</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   evaluations  125</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   history      125 rows</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   message      Callback function requested termination of optimization</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">tail</a></span><span class="op">(</span><span class="va">fit</span><span class="op">$</span><span class="va">history</span>, <span class="fl">3</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           x.1       x.2            f cstrv</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 123 0.9862927 0.9726614 1.891421e-04     0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 124 0.9893443 0.9789240 1.150289e-04     0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 125 0.9951172 0.9903856 2.546588e-05     0</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

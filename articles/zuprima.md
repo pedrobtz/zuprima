@@ -75,6 +75,11 @@ late is not lost.
 ``` r
 
 prima_minimize(rosen, x0, callback = function(x, value, ...) value < 1e-4)
+#> <zuprima_result> NEWUOA: terminated
+#>   x            0.9951 0.9904
+#>   value        2.547e-05
+#>   evaluations  125
+#>   message      Callback function requested termination of optimization
 
 calls <- 0
 flaky <- function(x) {
@@ -84,6 +89,7 @@ flaky <- function(x) {
 }
 err <- tryCatch(prima_minimize(flaky, x0), error = identity)
 err$result$x
+#> [1] -1.2  1.0
 ```
 
 ## Coming from minqa

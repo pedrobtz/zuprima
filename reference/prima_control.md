@@ -60,7 +60,9 @@ prima_control(
 
 - history:
 
-  Not available yet; must be `FALSE`.
+  `TRUE` to keep every evaluation in the result's `history`, `FALSE` not
+  to (see "History" in
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)).
 
 ## Value
 

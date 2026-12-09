@@ -81,7 +81,8 @@ prima_minimize(
 
 - callback:
 
-  Not available yet; must be `NULL`.
+  `NULL`, or a function called at every iteration with the run's
+  progress, which returns `TRUE` to stop the run (see "Callback").
 
 - ...:
 
@@ -120,7 +121,13 @@ A `zuprima_result`, a list with
 - `nonlinear`: `nonlinear` at `x`, as PRIMA kept it; `numeric(0)`
   without `nonlinear`, and `NULL` if no evaluation completed;
 
-- `method`: the solver used.
+- `method`: the solver used;
+
+- `history`: with `prima_control(history = TRUE)`, a data frame of every
+  evaluation (see "History"); otherwise `NULL`.
+
+It prints as a summary; see
+[`print.zuprima_result()`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md).
 
 ## Details
 
@@ -134,6 +141,52 @@ An error in `fn` stops the run, and the same error is raised again once
 PRIMA has returned, with the result so far in its `result` field. An
 interrupt does the same: the run stops with status `"terminated"`, and
 the interrupt is signalled with the result in its `result` field.
+
+## Callback
+
+A `callback` is called once the solver has made its first evaluations,
+then at the end of every trust-region iteration, with these arguments,
+by name:
+
+- `x`: the best point so far, named as `x0` is;
+
+- `value`: `fn` at `x`, as PRIMA keeps it (`NaN` replaced, see above);
+
+- `evaluations`: the calls of `fn` so far;
+
+- `iteration`: the trust-region iterations so far, 0 at the first call;
+
+- `constraint_violation`: the constraint violation at `x`, 0 for NEWUOA,
+  UOBYQA and BOBYQA;
+
+- `nonlinear`: `nonlinear` at `x`, `numeric(0)` without it.
+
+A callback that returns `TRUE` (exactly one `TRUE`, as
+[`isTRUE()`](https://rdrr.io/r/base/Logic.html) says) ends the run
+there, with status `"terminated"`, and `fn` is not called again; any
+other value, `NULL` included, lets the run go on. The arguments in `...`
+are not passed to it, so a callback that does not use every argument
+above should take `...`: `function(x, value, ...) value < 1e-4`. An
+error or an interrupt in the callback stops the run as one in `fn` does,
+and is raised again with the result. The callback may call
+`prima_minimize()` itself.
+
+## History
+
+With `prima_control(history = TRUE)`, the result's `history` is a data
+frame with one row per evaluation, in order: `x`, a matrix with the
+point `fn` was called at in each row (and `x0`'s names as column names),
+`f`, what `fn` returned there, as a double (`NA` stays `NA`, `NaN` stays
+`NaN`), and `cstrv`, the constraint violation there, as
+`constraint_violation` measures it (0 for NEWUOA, UOBYQA and BOBYQA,
+`NA` where `nonlinear` returned `NA` or `NaN`). An evaluation stopped by
+an error, an interrupt or a value that is not a number has no row, so a
+run that ended that way has one row fewer than `evaluations`. The
+history takes `(n + 2) * 8` bytes per evaluation, in a buffer that
+doubles when it is full; a run whose history cannot grow stops before
+its next evaluation with a `zuprima_cannot_allocate` error, the result
+in its `result` field. The memory check (see "Memory") does not count
+the history.
 
 ## Choosing a solver
 
@@ -221,7 +274,9 @@ Every error inherits `zuprima_error` and every warning
 
 - `zuprima_cannot_allocate`: the solver's arrays may need more memory
   than could be allocated, so the run was not started (see "Memory");
-  fields `solver` and `bytes`, the estimate;
+  fields `solver` and `bytes`, the estimate. Or the history could not
+  grow, and the run stopped (see "History"): then `bytes` is what the
+  history asked for, and `result` the result so far;
 
 - `zuprima_internal_error`: PRIMA failed in a way zuprima should have
   prevented, or could not allocate memory;
@@ -276,4 +331,23 @@ fit$x
 #> [1] 0.7864155 0.6176979
 fit$nonlinear
 #> [1] 2.000107e-10
+
+# Stop as soon as the value is below 1e-4, and keep every evaluation.
+fit <- prima_minimize(
+  rosenbrock, c(-1.2, 1),
+  control = prima_control(history = TRUE),
+  callback = function(x, value, ...) value < 1e-4
+)
+fit
+#> <zuprima_result> NEWUOA: terminated
+#>   x            0.9951 0.9904
+#>   value        2.547e-05
+#>   evaluations  125
+#>   history      125 rows
+#>   message      Callback function requested termination of optimization
+tail(fit$history, 3)
+#>           x.1       x.2            f cstrv
+#> 123 0.9862927 0.9726614 1.891421e-04     0
+#> 124 0.9893443 0.9789240 1.150289e-04     0
+#> 125 0.9951172 0.9903856 2.546588e-05     0
 ```

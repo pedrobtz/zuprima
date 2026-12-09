@@ -45,10 +45,13 @@ upstream’s own build gave the fixtures. Stage 2 added the evaluation
 trampoline and `prima_minimize(method = "bobyqa")` with
 [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md).
 Stage 3 added the other four solvers, `method = NULL` and every
-constraint kind; `callback` and `history` are Stage 4’s. \#18 and \#19
-(2026-12-09) gave flang its heap flag (D19) and every run a memory check
-before PRIMA starts (D20). The roadmap in `.agents/roadmap.md` takes it
-to v0.1.0.
+constraint kind. \#18 and \#19 (2026-12-09) gave flang its heap flag
+(D19) and every run a memory check before PRIMA starts (D20). Stage 4
+added `callback` (D21), `prima_control(history = TRUE)` (D22) and the
+result’s [`format()`](https://rdrr.io/r/base/format.html) and
+[`print()`](https://rdrr.io/r/base/print.html) methods; the minqa front
+ends and the lme4 adapter are Stage 5’s. The roadmap in
+`.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -108,33 +111,52 @@ To be written as stages land; see `.agents/design.md` §4.
 - `src/zpr_run.c`: one run of a PRIMA solver, no R headers, so `ctest/`
   drives it too. `zpr_run_minimize()` sets PRIMA’s callback to
   zuprima’s, which asks the run’s stop function whether to end the run,
-  through one saved and restored static pointer (D3), and pushes the
-  run’s record. Also `zpr_bobyqa_start()`, where BOBYQA starts from
-  `x0`, the constants R’s validation shares with PRIMA, and
-  `zpr_run_memory()`, the most bytes the solver may hold at once, from
-  PRIMA’s declarations and gfortran’s array temporaries (D20; each term
-  names its arrays).
+  giving it what PRIMA reports (`zpr_progress`: the best point, its
+  value and constraint values, `nf`, `tr`), through one saved and
+  restored static pointer (D3), and pushes the run’s record. Also
+  `zpr_bobyqa_start()`, where BOBYQA starts from `x0`, the constants R’s
+  validation shares with PRIMA, and `zpr_run_memory()`, the most bytes
+  the solver may hold at once, from PRIMA’s declarations and gfortran’s
+  array temporaries (D20; each term names its arrays).
 - `src/zpr_eval.c`: the trampoline and the `.Call` entries
-  (`zpr_minimize`, `zpr_build_info`, `zpr_run_state` for tests). Each
-  evaluation calls `fn`, then `nonlinear` if there is one, under
-  `R_tryCatch()` (errors, interrupts) inside `R_UnwindProtect()`, whose
-  clean-up `longjmp`s back past its own frame only (D17). For COBYLA
-  with `nonlinear`, the first evaluation, at `x0`, runs before PRIMA,
-  learns `m`, and reaches PRIMA as `f0` and `nlconstr0` (D18). Before
-  PRIMA starts, the memory check allocates `zpr_run_memory()`’s bytes
-  once with `R_Calloc()` under `R_tryCatchError()` and frees them;
-  failing that, or past 2^48 bytes or `PTRDIFF_MAX` (asked of no
-  allocator), the result is `list(memory = bytes)` and R raises
-  `zuprima_cannot_allocate` (D20; `zpr_memory_test_limit` for tests).
-  `src/zpr_validate.c` repeats R’s checks (a failure is
-  `zuprima_internal_error`); `src/zpr_result.c` returns the run as a
-  list that `R/prima.R`’s `zpr_finish()` turns into the result and the
-  conditions.
+  (`zpr_minimize`, `zpr_build_info`, `zpr_run_state` and the history’s
+  hooks for tests). Each evaluation calls `fn`, then `nonlinear` if
+  there is one, under `R_tryCatch()` (errors, interrupts) inside
+  `R_UnwindProtect()`, whose clean-up `longjmp`s back past its own frame
+  only (D17). For COBYLA with `nonlinear`, the first evaluation, at
+  `x0`, runs before PRIMA, learns `m`, and reaches PRIMA as `f0` and
+  `nlconstr0` (D18). The stop function, `zpr_eval_stop()`, calls the
+  user’s callback inside the same guards (`zpr_eval_guard()`), by name,
+  unless an evaluation has failed;
+  [`isTRUE()`](https://rdrr.io/r/base/Logic.html) of its value stops the
+  run (D21). With `history = TRUE`, each evaluation first makes room for
+  its row (`zpr_history_reserve()`: `min(maxfun, 64)` rows of `n + 2`
+  doubles, then doubling, through `R_Realloc()` under
+  `R_tryCatchError()`; a failure is state `memory`,
+  `zuprima_cannot_allocate` with `result`), then appends `x`, `f` as
+  `fn` returned it and the constraint violation computed in C. The
+  buffer is owned by an external pointer in the protected `keep` list,
+  freed once the result is built, or by its finalizer after
+  `R_ContinueUnwind()` (D22; `zpr_history_test_limit` and
+  `zpr_history_live` for tests). Before PRIMA starts, the memory check
+  allocates `zpr_run_memory()`’s bytes once with `R_Calloc()` under
+  `R_tryCatchError()` and frees them; failing that, or past 2^48 bytes
+  or `PTRDIFF_MAX` (asked of no allocator), the result is
+  `list(memory = bytes)` and R raises `zuprima_cannot_allocate` (D20;
+  `zpr_memory_test_limit` for tests). `src/zpr_validate.c` repeats R’s
+  checks (a failure is `zuprima_internal_error`); `src/zpr_result.c`
+  returns the run as a list that `R/prima.R`’s `zpr_finish()` turns into
+  the result and the conditions.
 - `src/zpr/zpr_probe.f90`: zuprima’s own Fortran, compiled with PRIMA’s
   flags: whether this build fuses multiply-adds, and the compiler’s
   version, for the tests’ `fixtures_exact()`; `zpr_build()$heap_flag`
   says whether configure gave flang its heap flag. In a subdirectory so
   R still links the package as one without top-level Fortran.
+- `R/result.R`: [`format()`](https://rdrr.io/r/base/format.html) and
+  [`print()`](https://rdrr.io/r/base/print.html) for `zuprima_result`:
+  the solver and status, then one labelled line per field (numbers
+  through [`format()`](https://rdrr.io/r/base/format.html), one at a
+  time, at most 8 of them).
 - `R/prima.R`:
   [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
   [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md),
@@ -142,8 +164,9 @@ To be written as stages land; see `.agents/design.md` §4.
   (every default made explicit, per solver; linear constraints passed as
   `t(A)`, row-major; `x0` moved where BOBYQA would start, with
   `zuprima_x0_adjusted`), and `zpr_finish()`: status names, PRIMA’s
-  warnings as `zuprima_solver_warning`, then the condition from `fn` or
-  `nonlinear` raised again with `result`. `R/conditions.R`: the
+  warnings as `zuprima_solver_warning`, then the condition from `fn`,
+  `nonlinear` or the callback raised again with `result`, and the
+  history as a data frame (`zpr_history_frame()`). `R/conditions.R`: the
   condition helpers.
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
@@ -177,15 +200,16 @@ To be written as stages land; see `.agents/design.md` §4.
 These are fixed by the design before any code exists:
 
 - **No R error, interrupt or other non-local exit may unwind through
-  Fortran frames.** Every call to `fn` or `nonlinear` runs under
-  `R_tryCatch()` for errors and interrupts (polled with
+  Fortran frames.** Every call to `fn`, `nonlinear` or `callback` runs
+  under `R_tryCatch()` for errors and interrupts (polled with
   `R_CheckUserInterrupt()` inside it), within `R_UnwindProtect()` for
   anything else, and all become PRIMA’s `terminate` flag; the condition
   is re-raised in R, or the exit continued, after
   [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
   returns. Nothing that can fail to allocate may run between PRIMA’s
-  call and the guards. A longjmp across Fortran leaks gfortran’s
-  allocatables and leaves PRIMA’s state half-updated (§4, D2, D17).
+  call and the guards: the history grows inside them. A longjmp across
+  Fortran leaks gfortran’s allocatables and leaves PRIMA’s state
+  half-updated (§4, D2, D17).
 - **The callback context is one static pointer, saved and restored**
   around each run, because `prima_callback_t` has no user-data argument.
   A nested
@@ -276,13 +300,26 @@ These are fixed by the design before any code exists:
   `test-method.R`: `method = NULL` against PRIMA’s Python rule
   (`helper-method.R`).
 
-- `ctest/run-test.c`: the run layer without R (stop, nesting, records),
-  PRIMA’s warning sites and the inputs just inside them (each solver’s
-  `MAXFUN`, LINCOA’s zero rows and infeasible start, COBYLA’s filter),
-  COBYLA given `f0` and `nlconstr0` against COBYLA evaluating `x0`
-  itself, `zpr_bobyqa_start()` against PRIMA’s first evaluated point,
-  the probe. `ctest/heap-test.c`: the memory estimate’s oracle (gfortran
-  only: flang 23 leaks, \#22).
+- `test-callback.R`: the callback’s arguments against a logging `fn`
+  (`traced()` in `helper-callback.R`), `TRUE` and only `TRUE` stopping
+  with no evaluation after it, errors, interrupts, restarts and exiting
+  handlers from it, and runs nested in `fn` and in the callback leaving
+  the outer run and its callbacks identical (`nested_runs()`; fails with
+  the D3 restore removed). `test-history.R`: one row per evaluation that
+  returned, `f` and `cstrv` recomputed, after every kind of stop, growth
+  straddled at 64 and 128 rows and refused with a test-only byte limit
+  (`local_history_limit()`), the finalizer after a restart
+  (`history_buffers()`). `test-result.R`: `zuqp`’s shared fields and
+  section 5’s (`helper-result.R`), and print snapshots
+  (`_snaps/result.md`) of results made by hand.
+
+- `ctest/run-test.c`: the run layer without R (stop, progress, nesting,
+  records), PRIMA’s warning sites and the inputs just inside them (each
+  solver’s `MAXFUN`, LINCOA’s zero rows and infeasible start, COBYLA’s
+  filter), COBYLA given `f0` and `nlconstr0` against COBYLA evaluating
+  `x0` itself, `zpr_bobyqa_start()` against PRIMA’s first evaluated
+  point, the probe. `ctest/heap-test.c`: the memory estimate’s oracle
+  (gfortran only: flang 23 leaks, \#22).
 
 Planned (design §13): Moré–Garbow–Hillstrom problems (Stage 6).
 
