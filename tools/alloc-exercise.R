@@ -49,8 +49,14 @@ e <- tryCatch(
     method = "bobyqa",
     control = control
   ),
-  zuprima_cannot_allocate = function(e) stop(e),
-  error = function(e) e
+  error = function(e) {
+    # Any other error (a failed allocation in fn, or the pre-check's
+    # refusal) ends the script with its own message.
+    if (!identical(conditionMessage(e), "third")) {
+      stop(e)
+    }
+    e
+  }
 )
 check(identical(conditionMessage(e), "third"), "error in fn")
 check(e$result$evaluations == 3L, "error in fn: result")
