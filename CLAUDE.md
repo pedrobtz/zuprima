@@ -326,8 +326,11 @@ workflow of its own.
   `exempt-callers: "zuprima.so|libgfortran"` (PRIMA cannot survive a
   failed allocation; the memory check stands before it, D20) and
   `max-allocations: 5000`, the whole workload; `target-pattern` counts
-  the runs the check refused. The `ctest/run-test --alloc` sweep was
-  removed (#19).
+  the runs the check refused. The exercise runs with R’s JIT off: R
+  4.6’s TRE crashes when an allocation in a regex compile fails, and the
+  byte compiler compiles regexes (#24; fixed in R-devel r91008, so turn
+  the JIT back on once the runners’ R has it). The
+  `ctest/run-test --alloc` sweep was removed (#19).
 - `mutation.yaml`: weekly Saturday 15:02 UTC and on dispatch; mutants in
   the C `ctest/` links (`zpr_run.c`, `zpr_prima_hooks.c`), killed by its
   three programs. Reported, never gated.
