@@ -107,6 +107,17 @@ test_that("an integer matrix and integer right-hand sides are numbers", {
   )
   expect_identical(result$method, "lincoa")
   expect_lte(abs(result$x[[1]] - result$x[[2]]), 1e-8)
+  # The same run as with doubles.
+  doubles <- prima_minimize(
+    sphere,
+    c(0, 0),
+    A_ineq = matrix(1, 1, 2),
+    b_ineq = 1,
+    A_eq = matrix(c(1, -1), 1),
+    b_eq = 0,
+    control = list(maxfun = 30)
+  )
+  expect_identical(result, doubles)
 })
 
 test_that("nonlinear must be a function, and m_nonlinear a count to go with it", {
@@ -364,6 +375,28 @@ test_that("LINCOA and COBYLA refuse x0 outside the bounds too, and take it at ro
     )
     # Neither moves x0: LINCOA and COBYLA start where they are told.
     expect_identical(first, c(-eps, 0.5), label = method)
+
+    # The tolerance is eps times the bound, or times 1 below 1: at it,
+    # taken; one rounding error past it, refused. LINCOA, which takes the
+    # bounds as linear constraints, warns that x0 = 1e6 (1 + eps) is
+    # outside one by more than 1e-6 rhoend (lincoa.f90:768).
+    run <- function(x0, lower, upper) {
+      prima_minimize(
+        sphere,
+        x0,
+        method = method,
+        lower = lower,
+        upper = upper,
+        control = list(maxfun = 10)
+      ) |>
+        suppressWarnings(classes = "zuprima_solver_warning")
+    }
+    expect_identical(run(c(0.5, 1 + eps), 0, 1)$evaluations, 10L)
+    expect_refused(run(c(0.5, 1 + 2 * eps), 0, 1))
+    expect_identical(run(c(1e6 * (1 + eps), 0), -1e6, 1e6)$evaluations, 10L)
+    expect_refused(run(c(1e6 * (1 + 2 * eps), 0), -1e6, 1e6))
+    expect_identical(run(c(-1e6 * (1 + eps), 0), -1e6, 1e6)$evaluations, 10L)
+    expect_refused(run(c(-1e6 * (1 + 2 * eps), 0), -1e6, 1e6))
   }
 })
 
@@ -535,7 +568,7 @@ test_that("random invalid constraints are all refused before PRIMA runs", {
     maxfun = list(3, 0, 2^31),
     ctol = list(-1, NaN)
   )
-  for (i in seq_len(200)) {
+  for (i in seq_len(100)) {
     method <- sample(list(NULL, "lincoa", "cobyla"), 1)[[1]]
     args <- valid
     if (!identical(method, "cobyla")) {

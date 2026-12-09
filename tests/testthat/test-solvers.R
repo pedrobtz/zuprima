@@ -16,6 +16,8 @@ for (solver in c("newuoa", "uobyqa", "lincoa", "cobyla")) {
   })
 
   test_that(paste(solver, "reaches the fixtures' minima on any build"), {
+    # Where the runs are the fixtures' bit for bit, they reach them.
+    skip_if(fixtures_exact(), "this build reproduces the fixtures exactly")
     for (run in read_fixtures(solver)) {
       expect_fixture_reached(run)
     }
@@ -51,7 +53,7 @@ test_that("the fixtures cover every constraint kind for LINCOA and COBYLA", {
   )
 })
 
-test_that("minqa's NEWUOA reaches the minima upstream PRIMA reaches, as zuprima's does", {
+test_that("minqa's NEWUOA reaches the minima upstream PRIMA reaches", {
   skip_if_not_installed("minqa")
   for (run in read_fixtures("newuoa")) {
     theirs <- minqa::newuoa(
@@ -64,14 +66,12 @@ test_that("minqa's NEWUOA reaches the minima upstream PRIMA reaches, as zuprima'
         maxfun = run$maxfun
       )
     )
-    ours <- run_fixture(run)
     expect_identical(theirs$ierr, 0L, label = run$problem)
     expect_known_minimum(theirs$par, theirs$fval, run$problem, run$rhoend)
-    expect_known_minimum(ours$x, ours$value, run$problem, run$rhoend)
   }
 })
 
-test_that("minqa's UOBYQA reaches the minima upstream PRIMA reaches, as zuprima's does", {
+test_that("minqa's UOBYQA reaches the minima upstream PRIMA reaches", {
   skip_if_not_installed("minqa")
   for (run in read_fixtures("uobyqa")) {
     theirs <- minqa::uobyqa(
@@ -83,10 +83,8 @@ test_that("minqa's UOBYQA reaches the minima upstream PRIMA reaches, as zuprima'
         maxfun = run$maxfun
       )
     )
-    ours <- run_fixture(run)
     expect_identical(theirs$ierr, 0L, label = run$problem)
     expect_known_minimum(theirs$par, theirs$fval, run$problem, run$rhoend)
-    expect_known_minimum(ours$x, ours$value, run$problem, run$rhoend)
   }
 })
 

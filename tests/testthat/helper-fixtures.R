@@ -209,16 +209,23 @@ fixture_optimum <- function(run) {
 # "chrosen6_eq" runs reach the minimum NEWUOA's and COBYLA's fixtures
 # reach, not their own.
 fixture_minima <- function(problem) {
-  minima <- list()
-  for (solver in names(zpr_algorithm)) {
-    for (run in read_fixtures(solver)) {
-      if (identical(run$problem, problem) && run$status == 0) {
-        minima[[length(minima) + 1]] <- list(x = run$x, f = run$f)
+  if (is.null(fixture_minima_read[[problem]])) {
+    minima <- list()
+    for (solver in names(zpr_algorithm)) {
+      for (run in read_fixtures(solver)) {
+        if (identical(run$problem, problem) && run$status == 0) {
+          minima[[length(minima) + 1]] <- list(x = run$x, f = run$f)
+        }
       }
     }
+    assign(problem, minima, envir = fixture_minima_read)
   }
-  minima
+  fixture_minima_read[[problem]]
 }
+
+# What fixture_minima() has read, by problem: the files do not change
+# while the tests run.
+fixture_minima_read <- new.env()
 
 # (x, value) at one of a fixture problem's minima, "to rhoend" as
 # expect_optimum() measures it.

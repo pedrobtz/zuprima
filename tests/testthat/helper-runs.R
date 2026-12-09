@@ -111,3 +111,13 @@ first_points <- function(method, x0, ..., control = list()) {
   )
   seen
 }
+
+# Each solver's least maxfun for n variables (preproc.f90).
+min_maxfun <- function(method, n) {
+  switch(
+    method,
+    uobyqa = (n + 1) * (n + 2) / 2 + 1,
+    cobyla = n + 2,
+    n + 3
+  )
+}

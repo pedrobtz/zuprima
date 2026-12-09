@@ -360,3 +360,33 @@ test_that("a row is zero when its squares are, as LINCOA computes its norm", {
   )
   expect_identical(result$method, "lincoa")
 })
+
+test_that("ftarget ends a constrained run only at a point within ctol of the constraints", {
+  # sphere(x) = sum((x - 0.25)^2) with x1 >= 1: the constrained minimum
+  # is (1, 0.25), with value 0.5625. COBYLA starts at (0, 0), where fn is
+  # 0.125 but the constraint is violated by 1, and passes through more
+  # such points; LINCOA, which keeps to the constraints, at (2, 0).
+  for (method in c("cobyla", "lincoa")) {
+    run <- function(ftarget) {
+      prima_minimize(
+        sphere,
+        if (method == "cobyla") c(0, 0) else c(2, 0),
+        method = method,
+        A_ineq = if (method == "lincoa") matrix(c(-1, 0), 1),
+        b_ineq = if (method == "lincoa") -1,
+        nonlinear = if (method == "cobyla") function(x) 1 - x[[1]],
+        control = prima_control(ftarget = ftarget, maxfun = 500)
+      )
+    }
+    # Below the constrained minimum: never reached where it counts.
+    low <- run(0.3)
+    expect_identical(low$status, "small_trust_region", label = method)
+    expect_equal(low$value, 0.5625, tolerance = 1e-6, label = method)
+    # Above it: reached, at a point within ctol.
+    high <- run(0.6)
+    expect_identical(high$status, "ftarget_reached", label = method)
+    expect_lte(high$value, 0.6)
+    expect_lte(high$constraint_violation, sqrt(.Machine$double.eps))
+    expect_true(high$success, label = method)
+  }
+})

@@ -29,6 +29,18 @@ test_that("method = NULL chooses as PRIMA does, for every set of constraints", {
   }
 })
 
+test_that("method = NULL runs exactly as the solver it chooses, named", {
+  for (i in seq_len(nrow(method_cases))) {
+    case <- method_cases[i, ]
+    chosen <- python_method(case$nonlinear, case$linear, case$bounds)
+    expect_identical(
+      run_choice(NULL, case$nonlinear, case$linear, case$bounds),
+      run_choice(chosen, case$nonlinear, case$linear, case$bounds),
+      label = paste(names(case)[unlist(case)], collapse = "+")
+    )
+  }
+})
+
 test_that("each branch of the rule is taken alone", {
   expect_identical(run_choice(NULL, FALSE, FALSE, FALSE)$method, "newuoa")
   expect_identical(run_choice(NULL, FALSE, FALSE, TRUE)$method, "bobyqa")

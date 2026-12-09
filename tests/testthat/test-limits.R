@@ -207,15 +207,6 @@ test_that("more than 46339 variables is refused", {
 # The least maxfun each solver takes (preproc.f90): n + 3 for NEWUOA, BOBYQA
 # and LINCOA, n + 2 for COBYLA, (n + 1)(n + 2) / 2 + 1 for UOBYQA, whose
 # first model interpolates that many points.
-min_maxfun <- function(method, n) {
-  switch(
-    method,
-    uobyqa = (n + 1) * (n + 2) / 2 + 1,
-    cobyla = n + 2,
-    n + 3
-  )
-}
-
 test_that("maxfun runs from each solver's least, and the run stops exactly there", {
   n <- 3
   for (method in c("newuoa", "uobyqa", "lincoa", "cobyla")) {
