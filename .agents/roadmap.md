@@ -74,9 +74,13 @@ under, before any solver code exists.
 
 **Tuned (2026-12-09).** The first quick run's `clang23` leg took 5m45s,
 4m50s of it building every Suggests from source on R-devel (the Rcpp,
-RcppEigen, lme4 chain about 2.5 minutes). `tools/ci-binaries.R`, the
-R-CMD-check caller's `pre-install`, installs them as cran.r-universe.dev
-binaries on the R-devel Linux legs instead. The full profile and the
+RcppEigen, lme4 chain about 2.5 minutes). With binaries, two of the next
+three runs still took about 6 minutes: pak installed 57 MB of build-time
+system packages and pandoc from a slow Ubuntu mirror. `tools/ci-binaries.R`,
+the R-CMD-check caller's `pre-install`, now installs the Suggests and
+rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, takes
+pandoc from its GitHub release, and turns pak's system-package step off
+only when every one of those packages loads. The full profile and the
 `quick-containers` list are untouched.
 
 ## Stage 1 — Vendor PRIMA

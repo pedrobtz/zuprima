@@ -44,6 +44,7 @@ jobs:
          {"os": "ubuntu-latest", "r": "release"},
          {"os": "ubuntu-latest", "r": "oldrel-1"}]
       # R-devel Linux legs take the Suggests as cran.r-universe.dev binaries
-      # instead of building them: from source, the clang23 leg took 5m45s,
-      # 4m50s of it installing dependencies (roadmap, Stage 0).
+      # and pandoc from GitHub instead of building them and fetching system
+      # packages: the quick clang23 leg took 5m45s to 6m42s that way, almost
+      # all of it installing dependencies (roadmap, Stage 0).
       pre-install: Rscript tools/ci-binaries.R
