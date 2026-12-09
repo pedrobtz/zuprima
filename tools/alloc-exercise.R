@@ -1,10 +1,11 @@
 # The workload alloc-failure.yaml runs once per injected allocation failure
 # (pedrobtz/r-actions' alloc-failure.yml): every path of the evaluation
 # trampoline (src/zpr_eval.c), each small. A failed allocation should end
-# this script with an R error ("cannot allocate", R's or zuprima's own for
-# PRIMA's result), never with a signal or the Fortran runtime's exit; a
-# result that comes back wrong ends it with "alloc-exercise:", which the
-# sweep reports.
+# this script with an R error ("cannot allocate": R's, or zuprima's when its
+# memory pre-check refuses a run), never with a signal or the Fortran
+# runtime's exit; a result that comes back wrong ends it with
+# "alloc-exercise:", which the sweep reports. The pre-check's refusal is
+# never caught here, so it reaches the top level as it is.
 #
 # With the argument "startup" it stops before the first run: the sweep's
 # baseline, so that the sweep starts at the runs' allocations rather than
@@ -48,6 +49,7 @@ e <- tryCatch(
     method = "bobyqa",
     control = control
   ),
+  zuprima_cannot_allocate = function(e) stop(e),
   error = function(e) e
 )
 check(identical(conditionMessage(e), "third"), "error in fn")
