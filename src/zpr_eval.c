@@ -235,9 +235,10 @@ void zpr_eval_objcon(const double x[], double *const f, double constr[],
   }
 }
 
-int zpr_eval_stop(void *data) {
+int zpr_eval_stop(void *data, const zpr_progress *progress) {
   const zpr_eval *ev = data;
 
+  (void) progress;
   return ev->state != ZPR_EVAL_OK;
 }
 

@@ -64,7 +64,7 @@ void zpr_eval_objective(const double x[], double *const f, const void *data);
 void zpr_eval_objcon(const double x[], double *const f, double constr[],
                      const void *data);
 /* zpr_run's stop function: has an evaluation gone wrong? */
-int zpr_eval_stop(void *data);
+int zpr_eval_stop(void *data, const zpr_progress *progress);
 
 /* .Call entries. */
 SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,

@@ -23,8 +23,26 @@
 #include "prima/prima.h"
 #include "zpr_prima_hooks.h"
 
-/* Asked at each of PRIMA's callbacks; nonzero ends the run there. */
-typedef int (*zpr_stop_t)(void *data);
+/* What PRIMA's callback reports (prima.h): the best point so far, x, n
+ * values, with its value f, its constraint violation cstrv (0 for the
+ * solvers without constraints) and, for COBYLA, its m_nlcon nonlinear
+ * constraint values; the evaluations so far, nf; and the trust-region
+ * iterations, tr, 0 at the callback after the initial evaluations. The
+ * arrays are PRIMA's, valid during the call only. */
+typedef struct zpr_progress {
+  int n;
+  const double *x;
+  double f;
+  int nf;
+  int tr;
+  double cstrv;
+  int m_nlcon;
+  const double *nlconstr;
+} zpr_progress;
+
+/* Asked at each of PRIMA's callbacks, with what it reports; nonzero ends
+ * the run there. */
+typedef int (*zpr_stop_t)(void *data, const zpr_progress *progress);
 
 typedef struct zpr_run {
   /* The problem. xl and xu are both NULL or both n values: PRIMA's
