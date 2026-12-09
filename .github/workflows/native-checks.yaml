@@ -33,6 +33,10 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
       profile: auto
+      # realloc(p, 0) from gfortran's code for PRIMA's empty array
+      # constructors (get_lincon), which valgrind 3.21 and later report,
+      # from zuprima.so only (tools/valgrind.supp, design section 13).
+      suppressions: tools/valgrind.supp
 
   lto:
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1

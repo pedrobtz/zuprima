@@ -1,0 +1,16 @@
+# valgrind suppressions for native-checks.yaml's valgrind job.
+#
+# gfortran builds an allocatable array from an array constructor whose
+# pieces are all empty, as in PRIMA's get_lincon() (lincoa.f90:744-756,
+# cobyla.f90:846-847) when a problem has no bounds or no equality
+# constraints, with realloc(p, 0). valgrind 3.21 and later report every
+# realloc() of size 0. The call is the compiler's, glibc frees the block,
+# and nothing reads past it (valgrind finds no invalid access), so it is
+# suppressed for calls from zuprima's shared object only, whose own C
+# calls no realloc() (design section 13).
+{
+   gfortran-empty-array-constructor-realloc-zero
+   Memcheck:ReallocZero
+   fun:realloc
+   obj:*/zuprima.so
+}
