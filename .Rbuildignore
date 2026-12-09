@@ -17,3 +17,14 @@
 ^pkgdown$
 ^tools/ci-run-tests\.R$
 ^tools/ci-binaries\.R$
+^\.gitattributes$
+^ctest$
+^tools/vendor-prima$
+^tools/make-prima-fixtures$
+^tools/patches$
+^tools/Makevars\.in$
+^tools/ci$
+^src/Makevars$
+^src/.*\.mod$
+^src/symbols\.rds$
+^tools/vendor-verify$

@@ -1,0 +1,221 @@
+#!/usr/bin/env bash
+# Vendor PRIMA into src/prima (design section 8; CLAUDE.md, "Vendored native
+# code"). Run from anywhere; it writes, relative to the package root:
+#
+#   src/prima/       PRIMA's Fortran and C interface, patched and pre-processed
+#   src/prima/VERSION  commit, patches, pre-processor, SHA-256 of every file
+#   src/Makevars.in  from tools/Makevars.in, with the ordered object list and
+#                    the module dependencies filled in; configure turns it
+#                    into src/Makevars
+#   src/Makevars.win the same, for Windows, which runs no configure
+#   inst/COPYRIGHTS  PRIMA's LICENCE.txt under zuprima's own header
+#
+# Steps: fetch the pinned commit with git; apply tools/patches/*.patch in
+# order; copy the files fortran/common/ffiles.txt and each solver's
+# ffiles.txt list, the C interface and LICENCE.txt; pre-process the .F90
+# files into .f90 once, with PRIMA's default configuration made explicit
+# (design D4), so R's Fortran compilers see plain .f90; generate the rest.
+#
+# Usage: tools/vendor-prima [--out DIR]
+#   --out DIR  write the outputs under DIR instead of the package root
+#              (tools/vendor-verify uses this to re-vendor and compare).
+#
+# Environment:
+#   PRIMA_SOURCE  an existing checkout of the pinned commit, used instead of
+#                 fetching (it is checked to be that commit).
+#   FC_PP         the Fortran compiler whose pre-processor runs (gfortran).
+#
+# Needs git, patch, awk, sed, and sha256sum or shasum. No network access
+# when PRIMA_SOURCE is given.
+set -euo pipefail
+
+# The pin (design D10). To move it: change these three, re-run this script,
+# re-run tools/make-prima-fixtures, and run the tests.
+PRIMA_REPO=https://github.com/libprima/prima
+PRIMA_COMMIT=2e786b40d7a3a368352a41ac6c58e5a123804d06
+PRIMA_COMMIT_DATE=2026-12-07
+# The newest upstream release the pinned commit contains; vendor-upstream.yaml
+# compares it with upstream's latest release.
+PRIMA_RELEASE=v0.7.2
+
+# PRIMA's ppf.h defaults, made explicit, and the compilers' own macros
+# removed (-undef, -U__GFORTRAN__), so the output does not depend on the
+# compiler that pre-processes it. Half and quadruple precision are off: no
+# code path for REAL*2 or REAL*16 is compiled, which flang does not need to
+# support. The value of PRIMA_DEBUGGING switches assertions off.
+PP_DEFINES="-DPRIMA_FORTRAN_STANDARD=2008 -DPRIMA_RELEASED=1 -DPRIMA_DEBUGGING=0 \
+-DPRIMA_INTEGER_KIND=0 -DPRIMA_REAL_PRECISION=64 -DPRIMA_HP_AVAILABLE=0 \
+-DPRIMA_QP_AVAILABLE=0 -DPRIMA_MAX_HIST_MEM_MB=300 -DPRIMA_AGGRESSIVE_OPTIONS=0"
+PP_FLAGS="-E -cpp -P -undef -U__GFORTRAN__"
+
+SOLVERS="bobyqa cobyla lincoa newuoa uobyqa"
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+out=$root
+while [ $# -gt 0 ]; do
+  case $1 in
+    --out) out=$2; shift 2 ;;
+    *) echo "usage: $0 [--out DIR]" >&2; exit 2 ;;
+  esac
+done
+FC_PP=${FC_PP:-gfortran}
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256() { sha256sum "$@"; }
+else
+  sha256() { shasum -a 256 "$@"; }
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# 1. The pinned commit, never a moving branch.
+if [ -n "${PRIMA_SOURCE:-}" ]; then
+  have=$(git -C "$PRIMA_SOURCE" rev-parse HEAD)
+  if [ "$have" != "$PRIMA_COMMIT" ]; then
+    echo "PRIMA_SOURCE is at $have, not $PRIMA_COMMIT" >&2
+    exit 1
+  fi
+  git -C "$PRIMA_SOURCE" archive --format=tar HEAD | (mkdir -p "$work/up" && tar -xf - -C "$work/up")
+else
+  git -c init.defaultBranch=main init -q "$work/git"
+  git -C "$work/git" fetch -q --depth 1 "$PRIMA_REPO" "$PRIMA_COMMIT"
+  git -C "$work/git" archive --format=tar FETCH_HEAD | (mkdir -p "$work/up" && tar -xf - -C "$work/up")
+fi
+up=$work/up
+
+# 2. The local patches, in order (design section 8.2).
+patches=""
+for p in "$root"/tools/patches/*.patch; do
+  patch -s -d "$up" -p1 --forward --no-backup-if-mismatch < "$p"
+  patches="$patches $(basename "$p")"
+done
+
+# 3. The file set: ffiles.txt gives each directory's sources in build order.
+stage=$work/prima
+mkdir -p "$stage"
+sources=""
+copy_dir() {
+  dir=$1
+  while IFS= read -r f; do
+    f=${f%%[[:space:]]*}
+    [ -n "$f" ] || continue
+    mkdir -p "$stage/$dir"
+    case $f in
+      *.F90)
+        g=${f%.F90}.f90
+        {
+          printf '! zuprima: pre-processed from PRIMA %s/%s by tools/vendor-prima;\n' "$dir" "$f"
+          printf '! see src/prima/VERSION. Do not edit: change tools/patches/ and re-run it.\n'
+          # cat -s: pre-processors differ only in how many blank lines they
+          # leave where the directives were.
+          (cd "$up/$dir" && $FC_PP $PP_FLAGS $PP_DEFINES "$f") | cat -s
+        } > "$stage/$dir/$g"
+        sources="$sources $dir/$g"
+        ;;
+      *.f90)
+        cp "$up/$dir/$f" "$stage/$dir/$f"
+        sources="$sources $dir/$f"
+        ;;
+      *) echo "unexpected file in $dir/ffiles.txt: $f" >&2; exit 1 ;;
+    esac
+  done < "$up/$dir/ffiles.txt"
+}
+copy_dir fortran/common
+for s in $SOLVERS; do
+  copy_dir "fortran/$s"
+done
+mkdir -p "$stage/c/include/prima"
+for f in cintrf.f90 $(for s in $SOLVERS; do printf '%s_c.f90 ' "$s"; done); do
+  cp "$up/c/$f" "$stage/c/$f"
+  sources="$sources c/$f"
+done
+cp "$up/c/prima.c" "$stage/c/prima.c"
+cp "$up/c/include/prima/prima.h" "$stage/c/include/prima/prima.h"
+cp "$up/LICENCE.txt" "$stage/LICENCE.txt"
+
+# 4. Module dependencies: object A depends on object B when A uses a module
+# B defines. The .mod files are written where the compiler runs (src/), so
+# depending on B's object is depending on its .mod.
+modmap=$work/modules.tsv
+: > "$modmap"
+for f in $sources; do
+  awk -v file="$f" 'tolower($1) == "module" && tolower($2) != "procedure" {
+      sub(/!.*/, "", $2); print tolower($2) "\t" file }' "$stage/$f" >> "$modmap"
+done
+deps=$work/deps.mk
+: > "$deps"
+for f in $sources; do
+  obj=prima/${f%.f90}.o
+  used=$(awk 'tolower($0) ~ /^[[:space:]]*use[[:space:],]/ {
+      line = tolower($0); sub(/!.*/, "", line)
+      if (line ~ /intrinsic/ && line !~ /non_intrinsic/) next
+      sub(/.*::[[:space:]]*/, "", line); sub(/^[[:space:]]*use[[:space:]]+/, "", line)
+      sub(/[[:space:]]*,.*/, "", line); gsub(/[[:space:]]/, "", line)
+      print line }' "$stage/$f" | sort -u)
+  objs=""
+  for m in $used; do
+    src=$(awk -F '\t' -v m="$m" '$1 == m { print $2 }' "$modmap")
+    if [ -z "$src" ]; then
+      echo "$f uses $m, which no vendored file defines" >&2
+      exit 1
+    fi
+    [ "$src" = "$f" ] && continue
+    objs="$objs prima/${src%.f90}.o"
+  done
+  if [ -n "$objs" ]; then
+    printf '%s:%s\n' "$obj" "$(printf '%s\n' $objs | sort -u | tr '\n' ' ' | sed 's/ $//; s/^/ /')" >> "$deps"
+  fi
+done
+
+# 5. src/Makevars.in and src/Makevars.win from the template: objects in build
+# order, one per line. On Windows zuprima-win.def chooses the exports, so the
+# placeholder configure fills in for Unix is left empty there.
+objfile=$work/objects.mk
+for f in $sources; do
+  printf '  prima/%s \\\n' "${f%.f90}.o"
+done > "$objfile"
+printf '  prima/c/prima.o \\\n' >> "$objfile"
+mkdir -p "$out/src" "$out/inst"
+awk -v objfile="$objfile" -v depfile="$deps" '
+  $0 == "@PRIMA_OBJECTS@" { while ((getline line < objfile) > 0) print line; next }
+  $0 == "@PRIMA_DEPENDENCIES@" { while ((getline line < depfile) > 0) print line; next }
+  { print }' "$root/tools/Makevars.in" > "$out/src/Makevars.in"
+sed 's/@ZPR_EXPORT_LDFLAGS@//' "$out/src/Makevars.in" > "$out/src/Makevars.win"
+
+# 6. inst/COPYRIGHTS.
+{
+  cat <<'EOF'
+zuprima includes PRIMA (https://github.com/libprima/prima), Zaikun Zhang's
+modern Fortran implementation of M. J. D. Powell's derivative-free solvers,
+with its C interface, under src/prima/. src/prima/VERSION records the
+upstream commit and the local patches (tools/patches/). PRIMA's licence
+follows.
+
+EOF
+  cat "$up/LICENCE.txt"
+} > "$out/inst/COPYRIGHTS"
+
+# 7. VERSION, with the SHA-256 of every vendored file.
+pp_version=$($FC_PP --version | head -n 1)
+{
+  cat <<EOF
+# PRIMA, vendored by tools/vendor-prima. Do not edit: re-run that script.
+repository: $PRIMA_REPO
+commit: $PRIMA_COMMIT
+commit-date: $PRIMA_COMMIT_DATE
+tag: none (main, after $PRIMA_RELEASE; design D10)
+release: $PRIMA_RELEASE
+patches:$patches
+preprocessor: $pp_version
+preprocess: ${FC_PP##*/} $PP_FLAGS $PP_DEFINES <file>.F90 | cat -s
+sha256:
+EOF
+  (cd "$stage" && find . -type f ! -name VERSION | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r f; do
+    sha256 "$f"
+  done)
+} > "$stage/VERSION"
+
+rm -rf "$out/src/prima"
+cp -R "$stage" "$out/src/prima"
+echo "vendored PRIMA $PRIMA_COMMIT into $out/src/prima ($(printf '%s\n' $sources | wc -l | tr -d ' ') Fortran files)"

@@ -1,0 +1,41 @@
+#!/bin/sh
+# Writes src/Makevars from src/Makevars.in (design section 12): links the
+# shared object so that it exports R_init_zuprima alone. C is hidden by
+# $(C_VISIBILITY), but gfortran ignores -fvisibility=hidden and flang 23 has
+# no such flag, so without the linker every Fortran module procedure of
+# PRIMA's would be exported. A small library is linked with each way of
+# saying "only this symbol" and the first the linker accepts is used:
+#
+#   -Wl,--version-script  GNU ld, gold, lld: the version script zuprima.map
+#   -Wl,-exported_symbol  macOS ld64 and ld-prime
+#
+# Windows runs no configure; src/Makevars.win and zuprima-win.def do it.
+: "${R_HOME:=$(R RHOME)}"
+R="${R_HOME}/bin/R"
+CC=$("${R}" CMD config CC)
+SHLIB_LDFLAGS=$("${R}" CMD config SHLIB_LDFLAGS)
+
+tmp=${TMPDIR:-/tmp}/zuprima-configure-$$
+mkdir -p "${tmp}"
+printf 'int zpr_link_probe(void);\nint zpr_link_probe(void) { return 0; }\n' > "${tmp}/t.c"
+printf '{ global: zpr_link_probe; local: *; };\n' > "${tmp}/t.map"
+
+links() {
+  ${CC} ${SHLIB_LDFLAGS} -fPIC -o "${tmp}/t.so" "${tmp}/t.c" "$@" > /dev/null 2>&1
+}
+
+if links "-Wl,--version-script=${tmp}/t.map"; then
+  ldflags='-Wl,--version-script=zuprima.map'
+  echo "zuprima: linking with a version script; R_init_zuprima is the only export"
+elif links "-Wl,-exported_symbol,_zpr_link_probe"; then
+  ldflags='-Wl,-exported_symbol,_R_init_zuprima'
+  echo "zuprima: linking with -exported_symbol; R_init_zuprima is the only export"
+else
+  ldflags=''
+  echo "zuprima: the linker takes neither a version script nor -exported_symbol;"
+  echo "zuprima: PRIMA's Fortran symbols stay exported"
+fi
+rm -f "${tmp}/t.c" "${tmp}/t.map" "${tmp}/t.so"
+rmdir "${tmp}"
+
+sed "s|@ZPR_EXPORT_LDFLAGS@|${ldflags}|" src/Makevars.in > src/Makevars

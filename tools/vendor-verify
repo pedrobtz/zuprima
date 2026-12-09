@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Checks the vendored PRIMA (design section 8, D10). r-actions' vendor.yml
+# runs it as ./tools/vendor-verify on every pull request
+# (.github/workflows/vendor.yaml); run it by hand after tools/vendor-prima.
+#
+#   1. Every file under src/prima/ but VERSION is listed in VERSION, every
+#      listed file is there, and each has the SHA-256 VERSION records.
+#      Build products (objects, coverage notes) are ignored.
+#   2. With --upstream, and always on CI ($CI set): tools/vendor-prima, re-run
+#      from upstream into a temporary directory, reproduces src/prima/,
+#      src/Makevars.in, src/Makevars.win and inst/COPYRIGHTS byte for byte,
+#      but for the pre-processor's version line in VERSION. So the tree is
+#      upstream at the pinned commit with exactly tools/patches/ applied.
+#
+# Usage: tools/vendor-verify [--upstream]
+# Environment: FC_PP, the Fortran pre-processor for step 2 (gfortran).
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+upstream=0
+case ${1:-} in
+  --upstream) upstream=1 ;;
+  "") ;;
+  *) echo "usage: $0 [--upstream]" >&2; exit 2 ;;
+esac
+if [ -n "${CI:-}" ]; then
+  upstream=1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256() { sha256sum "$@"; }
+else
+  sha256() { shasum -a 256 "$@"; }
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+status=0
+
+# 1. The tree against VERSION.
+cd "$root/src/prima"
+sed -n '/^sha256:$/,$p' VERSION | sed 1d | sed '/^$/d' > "$work/recorded"
+sed 's/^[0-9a-f]*  *//' "$work/recorded" | LC_ALL=C sort > "$work/listed"
+find . -type f ! -name VERSION ! -name '*.o' ! -name '*.obj' ! -name '*.gcno' ! -name '*.gcda' |
+  sed 's|^\./||' | LC_ALL=C sort > "$work/present"
+if ! diff "$work/listed" "$work/present" > "$work/files.diff"; then
+  echo "src/prima/: files and VERSION disagree (<: listed only, >: present only):"
+  cat "$work/files.diff"
+  status=1
+fi
+bad=0
+while read -r hash file; do
+  [ -f "$file" ] || continue
+  have=$(sha256 "$file" | cut -d ' ' -f 1)
+  if [ "$have" != "$hash" ]; then
+    echo "src/prima/$file: SHA-256 $have, VERSION records $hash"
+    bad=$((bad + 1))
+  fi
+done < "$work/recorded"
+if [ "$bad" -gt 0 ]; then
+  status=1
+fi
+echo "src/prima/: $(wc -l < "$work/recorded" | tr -d ' ') files recorded in VERSION, $bad with another hash"
+
+# 2. The tree against upstream plus the patches.
+if [ "$upstream" = 1 ]; then
+  "$root/tools/vendor-prima" --out "$work/out"
+  for f in src/Makevars.in src/Makevars.win inst/COPYRIGHTS; do
+    if ! cmp -s "$root/$f" "$work/out/$f"; then
+      echo "$f differs from a fresh tools/vendor-prima:"
+      diff "$root/$f" "$work/out/$f" || true
+      status=1
+    fi
+  done
+  if ! diff -r -x VERSION -x '*.o' -x '*.obj' -x '*.gcno' -x '*.gcda' \
+      "$root/src/prima" "$work/out/src/prima" > "$work/tree.diff"; then
+    echo "src/prima/ differs from a fresh tools/vendor-prima:"
+    head -n 200 "$work/tree.diff"
+    status=1
+  fi
+  if ! diff <(grep -v '^preprocessor: ' "$root/src/prima/VERSION") \
+      <(grep -v '^preprocessor: ' "$work/out/src/prima/VERSION"); then
+    echo "src/prima/VERSION differs from a fresh tools/vendor-prima"
+    status=1
+  fi
+  if [ "$status" = 0 ]; then
+    echo "a fresh tools/vendor-prima reproduces src/prima/ and the generated files"
+  fi
+fi
+
+exit $status

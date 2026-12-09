@@ -1,0 +1,5 @@
+#!/bin/sh
+# Removes what configure and the build leave in src/: the generated
+# Makevars, objects under src/ and src/prima/, and Fortran's .mod files.
+rm -f src/Makevars src/*.o src/*.so src/*.dll src/*.mod src/symbols.rds
+find src/prima -name '*.o' -exec rm -f {} +

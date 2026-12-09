@@ -17,6 +17,12 @@
 *.dll
 *.dylib
 *.a
+# Fortran module files (src/), and what configure and R CMD INSTALL write.
+*.mod
+src/Makevars
+src/symbols.rds
+# ctest's builds, one directory per compiler
+ctest/build/
 
 # R CMD build / check output
 /*.tar.gz
