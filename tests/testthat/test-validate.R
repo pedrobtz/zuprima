@@ -36,15 +36,6 @@ test_that("BOBYQA refuses linear and nonlinear constraints", {
   }
 })
 
-test_that("callback is not available yet", {
-  expect_refused(prima_minimize(
-    never,
-    c(1, 2),
-    method = "bobyqa",
-    callback = function(...) FALSE
-  ))
-})
-
 test_that("linear constraints must be finite matrices with one column per variable", {
   for (kind in c("ineq", "eq")) {
     A <- paste0("A_", kind)
@@ -297,7 +288,7 @@ test_that("prima_control() refuses what PRIMA would replace", {
     ftarget = list(NA, NaN, "0", NULL, c(0, 1)),
     npt = list(0, -1, 2.5, NA, Inf, 2^31, "5", c(5, 6)),
     ctol = list(-1, NA, NaN, "0", c(0, 1)),
-    history = list(NA, "yes", c(TRUE, FALSE), 1, TRUE)
+    history = list(NA, "yes", c(TRUE, FALSE), 1, NULL, NA_integer_, list(TRUE))
   )
   for (name in names(bad)) {
     for (value in bad[[name]]) {
@@ -313,7 +304,8 @@ test_that("prima_control() keeps valid options", {
     maxfun = 100,
     ftarget = Inf,
     npt = 7,
-    ctol = Inf
+    ctol = Inf,
+    history = TRUE
   )
   expect_s3_class(control, "zuprima_control")
   expect_identical(control$rhobeg, 2)
@@ -322,6 +314,7 @@ test_that("prima_control() keeps valid options", {
   expect_identical(control$ftarget, Inf)
   expect_identical(control$npt, 7L)
   expect_identical(control$ctol, Inf)
+  expect_identical(control$history, TRUE)
 })
 
 test_that("x0 outside the bounds is refused beyond rounding error", {
@@ -661,7 +654,13 @@ test_that("the C check refuses what R's would, as an internal error", {
     list(ftarget = 1L),
     list(ctol = -1),
     list(ctol = NaN),
-    list(ctol = 1L)
+    list(ctol = 1L),
+    list(callback = 1),
+    list(callback = "f"),
+    list(history = NA),
+    list(history = 1L),
+    list(history = c(TRUE, FALSE)),
+    list(history = NULL)
   )
   # ... and the changes that make them invalid for one.
   bounds <- list(

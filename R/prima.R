@@ -17,6 +17,43 @@
 #' interrupt does the same: the run stops with status `"terminated"`, and
 #' the interrupt is signalled with the result in its `result` field.
 #'
+#' @section Callback:
+#' A `callback` is called once the solver has made its first evaluations,
+#' then at the end of every trust-region iteration, with these arguments,
+#' by name:
+#' * `x`: the best point so far, named as `x0` is;
+#' * `value`: `fn` at `x`, as PRIMA keeps it (`NaN` replaced, see above);
+#' * `evaluations`: the calls of `fn` so far;
+#' * `iteration`: the trust-region iterations so far, 0 at the first call;
+#' * `constraint_violation`: the constraint violation at `x`, 0 for NEWUOA,
+#'   UOBYQA and BOBYQA;
+#' * `nonlinear`: `nonlinear` at `x`, `numeric(0)` without it.
+#'
+#' A callback that returns `TRUE` (exactly one `TRUE`, as [isTRUE()] says)
+#' ends the run there, with status `"terminated"`, and `fn` is not called
+#' again; any other value, `NULL` included, lets the run go on. The
+#' arguments in `...` are not passed to it, so a callback that does not
+#' use every argument above should take `...`:
+#' `function(x, value, ...) value < 1e-4`. An error or an interrupt in the
+#' callback stops the run as one in `fn` does, and is raised again with
+#' the result. The callback may call `prima_minimize()` itself.
+#'
+#' @section History:
+#' With `prima_control(history = TRUE)`, the result's `history` is a data
+#' frame with one row per evaluation, in order: `x`, a matrix with the
+#' point `fn` was called at in each row (and `x0`'s names as column names),
+#' `f`, what `fn` returned there, as a double (`NA` stays `NA`, `NaN` stays
+#' `NaN`), and `cstrv`, the constraint violation there, as
+#' `constraint_violation` measures it (0 for NEWUOA, UOBYQA and BOBYQA,
+#' `NA` where `nonlinear` returned `NA` or `NaN`). An evaluation stopped by
+#' an error, an interrupt or a value that is not a number has no row, so a
+#' run that ended that way has one row fewer than `evaluations`. The
+#' history takes `(n + 2) * 8` bytes per evaluation, in a buffer that
+#' doubles when it is full; a run whose history cannot grow stops before
+#' its next evaluation with a `zuprima_cannot_allocate` error, the result
+#' in its `result` field. The memory check (see "Memory") does not count
+#' the history.
+#'
 #' @section Choosing a solver:
 #' With `method = NULL`, PRIMA's own rule chooses: COBYLA if there are
 #' nonlinear constraints, else LINCOA if there are linear ones, else BOBYQA
@@ -107,7 +144,9 @@
 #'   to `.Machine$integer.max`.
 #' @param control Options, from [prima_control()] or a list of its
 #'   arguments.
-#' @param callback Not available yet; must be `NULL`.
+#' @param callback `NULL`, or a function called at every iteration with
+#'   the run's progress, which returns `TRUE` to stop the run (see
+#'   "Callback").
 #' @param ... Further arguments to `fn` and `nonlinear`.
 #'
 #' @returns A `zuprima_result`, a list with
@@ -132,7 +171,11 @@
 #'     evaluation completed;
 #'   * `nonlinear`: `nonlinear` at `x`, as PRIMA kept it; `numeric(0)`
 #'     without `nonlinear`, and `NULL` if no evaluation completed;
-#'   * `method`: the solver used.
+#'   * `method`: the solver used;
+#'   * `history`: with `prima_control(history = TRUE)`, a data frame of
+#'     every evaluation (see "History"); otherwise `NULL`.
+#'
+#'   It prints as a summary; see [print.zuprima_result()].
 #'
 #' @section Conditions:
 #' Every error inherits `zuprima_error` and every warning
@@ -144,7 +187,9 @@
 #'   result so far, and `fun` says which function it was;
 #' * `zuprima_cannot_allocate`: the solver's arrays may need more memory
 #'   than could be allocated, so the run was not started (see "Memory");
-#'   fields `solver` and `bytes`, the estimate;
+#'   fields `solver` and `bytes`, the estimate. Or the history could not
+#'   grow, and the run stopped (see "History"): then `bytes` is what the
+#'   history asked for, and `result` the result so far;
 #' * `zuprima_internal_error`: PRIMA failed in a way zuprima should have
 #'   prevented, or could not allocate memory;
 #' * `zuprima_x0_adjusted` (warning): BOBYQA would not start at `x0`, see
@@ -184,6 +229,15 @@
 #' )
 #' fit$x
 #' fit$nonlinear
+#'
+#' # Stop as soon as the value is below 1e-4, and keep every evaluation.
+#' fit <- prima_minimize(
+#'   rosenbrock, c(-1.2, 1),
+#'   control = prima_control(history = TRUE),
+#'   callback = function(x, value, ...) value < 1e-4
+#' )
+#' fit
+#' tail(fit$history, 3)
 prima_minimize <- function(
   fn,
   x0,
@@ -229,8 +283,8 @@ prima_minimize <- function(
     bounds = !is.null(lower) || !is.null(upper),
     call = call
   )
-  if (!is.null(callback)) {
-    zpr_invalid("`callback` is not available yet; it must be NULL.", call)
+  if (!is.null(callback) && !is.function(callback)) {
+    zpr_invalid("`callback` must be NULL or a function.", call)
   }
   control <- zpr_as_control(control, call)
   x0_names <- names(x0)
@@ -287,7 +341,9 @@ prima_minimize <- function(
     options$maxfun,
     options$npt,
     options$ftarget,
-    options$ctol
+    options$ctol,
+    callback,
+    control$history
   )
   zpr_finish(out, method, call, m_given = !is.null(m_nonlinear))
 }
@@ -318,7 +374,8 @@ prima_minimize <- function(
 #'   `sqrt(.Machine$double.eps)`. It decides which point the run returns
 #'   and whether it is a `success`, not the steps it takes. NEWUOA, UOBYQA
 #'   and BOBYQA do not use it.
-#' @param history Not available yet; must be `FALSE`.
+#' @param history `TRUE` to keep every evaluation in the result's
+#'   `history`, `FALSE` not to (see "History" in [prima_minimize()]).
 #'
 #' @returns A `zuprima_control` object, for [prima_minimize()].
 #' @export
@@ -358,9 +415,6 @@ prima_control <- function(
   if (!is.logical(history) || length(history) != 1 || is.na(history)) {
     zpr_invalid("`history` must be TRUE or FALSE.", call)
   }
-  if (history) {
-    zpr_invalid("`history = TRUE` is not available yet.", call)
-  }
   structure(
     list(
       rhobeg = if (is.null(rhobeg)) NULL else as.double(rhobeg),
@@ -369,7 +423,7 @@ prima_control <- function(
       ftarget = as.double(ftarget),
       npt = if (is.null(npt)) NULL else as.integer(npt),
       ctol = if (is.null(ctol)) NULL else as.double(ctol),
-      history = FALSE
+      history = isTRUE(history)
     ),
     class = "zuprima_control"
   )
@@ -849,7 +903,8 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
       evaluations = out$evaluations,
       constraint_violation = if (usable > 0) out$cstrv else NA_real_,
       nonlinear = if (usable > 0 || !out$has_nonlinear) out$nlconstr,
-      method = method
+      method = method,
+      history = if (!is.null(out$history)) zpr_history_frame(out$history)
     ),
     class = "zuprima_result"
   )
@@ -887,6 +942,22 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
     signalCondition(cnd)
     # As R does with an interrupt no handler took: back to the top level.
     invokeRestart("abort")
+  }
+  if (state == "memory") {
+    zpr_abort(
+      "zuprima_cannot_allocate",
+      paste0(
+        "The history of evaluations needs ",
+        zpr_bytes(out$history_bytes),
+        ", and zuprima cannot allocate that much; the run stopped after ",
+        out$evaluations,
+        " evaluations."
+      ),
+      solver = method,
+      bytes = out$history_bytes,
+      result = result,
+      call = call
+    )
   }
   if (state == "invalid") {
     fun <- out$fun
@@ -953,7 +1024,9 @@ zpr_stop_message <- function(out) {
     error = paste0(
       "`",
       out$fun,
-      "` signalled an error at evaluation ",
+      "` signalled an error ",
+      if (out$fun == "callback") "after" else "at",
+      " evaluation ",
       at,
       "."
     ),
@@ -964,7 +1037,18 @@ zpr_stop_message <- function(out) {
       "` returned something other than numbers at evaluation ",
       at,
       "."
-    )
+    ),
+    memory = paste0("The history could not grow after ", at, " evaluations.")
+  )
+}
+
+# The history zpr_minimize() kept (src/zpr_result.c: x, a matrix of one row
+# per evaluation, f and cstrv) as a data frame of three columns, x a matrix.
+zpr_history_frame <- function(h) {
+  structure(
+    list(x = h$x, f = h$f, cstrv = h$cstrv),
+    class = "data.frame",
+    row.names = .set_row_names(length(h$f))
   )
 }
 

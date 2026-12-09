@@ -121,7 +121,8 @@ test_that("a result has the fields of design section 5", {
       "evaluations",
       "constraint_violation",
       "nonlinear",
-      "method"
+      "method",
+      "history"
     )
   )
   expect_named(result$x, c("a", "b"))

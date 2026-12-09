@@ -161,7 +161,8 @@ test_that("every solver gives the result fields of design section 5", {
     "evaluations",
     "constraint_violation",
     "nonlinear",
-    "method"
+    "method",
+    "history"
   )
   for (method in names(zpr_algorithm)) {
     result <- prima_minimize(

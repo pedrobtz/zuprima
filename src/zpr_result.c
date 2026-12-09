@@ -12,7 +12,7 @@ static const char *const zpr_result_names[] = {
   "completed", "state", "condition", "invalid_type", "invalid_length",
   "rc", "errstop", "errstop_code", "warnings", "warning_count",
   "callbacks", "stopped", "cstrv", "nlconstr", "has_nonlinear",
-  "m_nonlinear", "fun"};
+  "m_nonlinear", "fun", "history", "history_bytes"};
 
 #define ZPR_RESULT_N (sizeof zpr_result_names / sizeof zpr_result_names[0])
 
@@ -28,6 +28,8 @@ static const char *zpr_state_name(zpr_eval_state state) {
     return "invalid";
   case ZPR_EVAL_JUMP:
     return "jump";
+  case ZPR_EVAL_MEMORY:
+    return "memory";
   }
   return "unknown";
 }
@@ -42,10 +44,54 @@ static void zpr_set_names(SEXP out) {
   UNPROTECT(1);
 }
 
+/* The history buffer's rows, as list(x, f, cstrv): x a matrix of one row
+ * per evaluation and one column per variable, with x0's names as column
+ * names. */
+static SEXP zpr_history_list(const zpr_eval *ev, const double *buf) {
+  static const char *const names[] = {"x", "f", "cstrv"};
+  R_xlen_t rows = ev->history.rows;
+  size_t width = (size_t) ev->history.width, n = (size_t) ev->n;
+  SEXP out, nms, x, v;
+  double *xv, *fv, *cv;
+
+  out = PROTECT(Rf_allocVector(VECSXP, 3));
+  nms = Rf_allocVector(STRSXP, 3);
+  Rf_setAttrib(out, R_NamesSymbol, nms);
+  for (int i = 0; i < 3; i++) {
+    SET_STRING_ELT(nms, i, Rf_mkChar(names[i]));
+  }
+  x = Rf_allocMatrix(REALSXP, (int) rows, ev->n);
+  SET_VECTOR_ELT(out, 0, x);
+  if (ev->names != R_NilValue) {
+    v = PROTECT(Rf_allocVector(VECSXP, 2));
+    SET_VECTOR_ELT(v, 1, ev->names);
+    Rf_setAttrib(x, R_DimNamesSymbol, v);
+    UNPROTECT(1);
+  }
+  v = Rf_allocVector(REALSXP, rows);
+  SET_VECTOR_ELT(out, 1, v);
+  v = Rf_allocVector(REALSXP, rows);
+  SET_VECTOR_ELT(out, 2, v);
+  xv = REAL(x);
+  fv = REAL(VECTOR_ELT(out, 1));
+  cv = REAL(VECTOR_ELT(out, 2));
+  for (R_xlen_t i = 0; i < rows; i++) {
+    const double *row = buf + (size_t) i * width;
+
+    for (size_t j = 0; j < n; j++) {
+      xv[(size_t) i + j * (size_t) rows] = row[j];
+    }
+    fv[i] = row[n];
+    cv[i] = row[n + 1];
+  }
+  UNPROTECT(1);
+  return out;
+}
+
 /* nlconstr: nonlinear's values at x when PRIMA ran with them; numeric(0)
  * without nonlinear; NULL when the run ended before PRIMA did. */
 SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev,
-                int ran) {
+                int ran, const double *history) {
   const zpr_prima_record *rec = &run->record;
   /* PRIMA leaves x alone when prima_minimize() refuses to start. */
   const double *x = rc == PRIMA_RC_DFT ? run->x : run->x0;
@@ -98,6 +144,10 @@ SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev,
   SET_VECTOR_ELT(out, 21, Rf_ScalarLogical(ev->nonlinear != R_NilValue));
   SET_VECTOR_ELT(out, 22, Rf_ScalarInteger(ev->m));
   SET_VECTOR_ELT(out, 23, Rf_mkString(ev->fun));
+  if (ev->history.on) {
+    SET_VECTOR_ELT(out, 24, zpr_history_list(ev, history));
+  }
+  SET_VECTOR_ELT(out, 25, Rf_ScalarReal(ev->history.refused));
   UNPROTECT(1);
   return out;
 }
