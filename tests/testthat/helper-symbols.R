@@ -28,12 +28,25 @@ symbol_tool <- function(tool, args) {
   out
 }
 
-# Symbols a coverage runtime (gcov, or LLVM's profile runtime) or the linker
-# defines. They are not zuprima's: an instrumented build carries them on its
-# own account.
-foreign_symbol <- function(names) {
-  grepl("^(__gcov_|__llvm_)", names) |
-    names %in% c("_init", "_fini", "_edata", "_end", "__bss_start", "_etext")
+# Symbols the linker or a coverage runtime defines, not zuprima. A build
+# instrumented for coverage (covr, or coverage.yaml's native job) links
+# libgcov or LLVM's profile runtime, which export their own symbols:
+# libgcov's mangle_path (GCC 13 and later), and the reset_fn_list and
+# writeout_fn_list of LLVM's gcov-compatible runtime (Apple clang). Those
+# are dropped only when the object is instrumented, so the same name in an
+# ordinary build still fails the check.
+foreign_symbol <- function(names, instrumented) {
+  linker <- names %in% c("_init", "_fini", "_edata", "_end", "__bss_start")
+  runtime <- grepl("^(__gcov_|__llvm_)", names) |
+    names %in% c("mangle_path", "reset_fn_list", "writeout_fn_list")
+  linker | (instrumented & runtime)
+}
+
+# TRUE when the object carries a coverage runtime: its full symbol table
+# names gcov's or LLVM's profiling entry points.
+coverage_instrumented <- function(path) {
+  all <- symbol_tool("nm", shQuote(path))
+  any(grepl("__gcov_|__llvm_profile_", all))
 }
 
 # Names of the symbols the shared object at `path` exports.
@@ -58,7 +71,9 @@ exported_symbols <- function(path) {
       names <- sub("^_", "", names)
     }
   }
-  sort(unique(names[!foreign_symbol(names)]))
+  instrumented <- .Platform$OS.type != "windows" &&
+    coverage_instrumented(path)
+  sort(unique(names[!foreign_symbol(names, instrumented)]))
 }
 
 # The names in `objdump -p`'s export table: the rows after its header, up to

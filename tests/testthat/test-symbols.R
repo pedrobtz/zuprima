@@ -17,3 +17,24 @@ test_that("routines are reached through registration only", {
   expect_false(dll[["dynamicLookup"]])
   expect_true(dll[["forceSymbols"]])
 })
+
+test_that("only the linker's and an instrumented build's runtime symbols are ignored", {
+  # foreign_symbol() decides what exported_symbols() leaves out; leaving out
+  # too much would let a leaked export pass.
+  names <- c(
+    "R_init_zuprima",
+    "zpr_leak",
+    "mangle_path",
+    "writeout_fn_list",
+    "__gcov_init",
+    "_init"
+  )
+  expect_identical(
+    names[foreign_symbol(names, instrumented = FALSE)],
+    "_init"
+  )
+  expect_identical(
+    names[foreign_symbol(names, instrumented = TRUE)],
+    c("mangle_path", "writeout_fn_list", "__gcov_init", "_init")
+  )
+})
