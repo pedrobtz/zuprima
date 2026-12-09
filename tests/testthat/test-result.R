@@ -1,5 +1,8 @@
 # The result (design section 5, D8): the fields zuprima shares with zuqp,
 # every field of section 5's table with its type, and how a result prints.
+# The snapshots say `cran = TRUE`: R CMD check on CI (r-lib's
+# check-r-package) does not set NOT_CRAN, and without it they would run on
+# no leg. What they show depends only on R's own format().
 
 test_that("a result starts with zuqp's shared fields, of zuqp's types", {
   for (method in memory_methods()) {
@@ -37,14 +40,14 @@ test_that("every result has section 5's fields, in order, with their types", {
 })
 
 test_that("a result prints its solver, status, point and counts", {
-  expect_snapshot(print(hand_result()))
+  expect_snapshot(print(hand_result()), cran = TRUE)
   expect_snapshot(print(hand_result(
     x = c(alpha = 0.123456789, beta = -12345.6789),
     status = "maxfun_reached",
     success = FALSE,
     message = "Return from BOBYQA because the objective function has been evaluated MAXFUN times",
     method = "bobyqa"
-  )))
+  )), cran = TRUE)
 })
 
 test_that("a constrained result prints its violation and constraint values", {
@@ -68,7 +71,7 @@ test_that("a constrained result prints its violation and constraint values", {
     message = "Return from COBYLA because the trust region radius reaches its lower bound",
     evaluations = 2L,
     history = history
-  )))
+  )), cran = TRUE)
 })
 
 test_that("a result with no evaluation prints NA, and long vectors are cut", {
@@ -82,13 +85,13 @@ test_that("a result with no evaluation prints NA, and long vectors are cut", {
     constraint_violation = NA_real_,
     nonlinear = NULL,
     method = "cobyla"
-  )))
-  expect_snapshot(print(hand_result(x = seq(0.5, 6, by = 0.5))))
+  )), cran = TRUE)
+  expect_snapshot(print(hand_result(x = seq(0.5, 6, by = 0.5))), cran = TRUE)
 })
 
 test_that("a result prints with R's options for numbers", {
   withr::local_options(OutDec = ",", digits = 3, scipen = -5)
-  expect_snapshot(print(hand_result(x = c(a = 1.5, b = 1e-3))))
+  expect_snapshot(print(hand_result(x = c(a = 1.5, b = 1e-3))), cran = TRUE)
 })
 
 test_that("print() returns the result invisibly, and format() its lines", {
@@ -100,6 +103,28 @@ test_that("print() returns the result invisibly, and format() its lines", {
   expect_type(format(result), "character")
   expect_identical(format(result)[[1]], "<zuprima_result> NEWUOA: small_trust_region (success)")
   expect_true(any(startsWith(format(result), "  evaluations")))
+})
+
+test_that("format() takes the digits to show, and print() passes them on", {
+  result <- hand_result(x = c(pi, exp(1)), value = 1 / 3)
+  expect_identical(
+    grep("^  (x|value) ", format(result, digits = 3), value = TRUE),
+    c("  x            3.14 2.72", "  value        0.333")
+  )
+  expect_identical(
+    grep("^  value ", format(result, digits = 9), value = TRUE),
+    "  value        0.333333333"
+  )
+  expect_identical(
+    utils::capture.output(print(result, digits = 3)),
+    format(result, digits = 3)
+  )
+  # The default is R's digits option less 3, as print.lm() shows numbers.
+  withr::local_options(digits = 10)
+  expect_identical(
+    grep("^  value ", format(result), value = TRUE),
+    "  value        0.3333333"
+  )
 })
 
 test_that("names of x print as given, repeated or not ASCII", {

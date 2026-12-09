@@ -288,7 +288,16 @@ test_that("prima_control() refuses what PRIMA would replace", {
     ftarget = list(NA, NaN, "0", NULL, c(0, 1)),
     npt = list(0, -1, 2.5, NA, Inf, 2^31, "5", c(5, 6)),
     ctol = list(-1, NA, NaN, "0", c(0, 1)),
-    history = list(NA, "yes", c(TRUE, FALSE), 1, NULL, NA_integer_, list(TRUE))
+    history = list(
+      NA,
+      "yes",
+      c(TRUE, FALSE),
+      logical(0),
+      1,
+      NULL,
+      NA_integer_,
+      list(TRUE)
+    )
   )
   for (name in names(bad)) {
     for (value in bad[[name]]) {
@@ -658,6 +667,7 @@ test_that("the C check refuses what R's would, as an internal error", {
     list(callback = 1),
     list(callback = "f"),
     list(history = NA),
+    list(history = logical(0)),
     list(history = 1L),
     list(history = c(TRUE, FALSE)),
     list(history = NULL)

@@ -427,7 +427,17 @@ test_that("an error in a run nested in the callback is the inner run's", {
 })
 
 test_that("callback must be NULL or a function", {
-  for (value in list(1, "f", TRUE, NA, list(function(...) FALSE), quote(f))) {
+  values <- list(
+    1,
+    "f",
+    TRUE,
+    NA,
+    list(),
+    character(0),
+    list(function(...) FALSE),
+    quote(f)
+  )
+  for (value in values) {
     expect_refused(prima_minimize(
       never,
       c(1, 2),

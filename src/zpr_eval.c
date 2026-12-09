@@ -202,8 +202,8 @@ static SEXP zpr_memory_refused(SEXP cond, void *data) {
 #define ZPR_HISTORY_ROWS 64
 
 /* For tests (zpr_history_test_limit()): the most bytes the history buffer
- * may take, as if no more could be allocated; +Inf leaves it to
- * R_Realloc(). */
+ * may take; a growth past it fails as R_Realloc() does when realloc()
+ * fails, with an R error. +Inf leaves it to R_Realloc(). */
 static double zpr_history_limit = INFINITY;
 
 /* History buffers allocated and not yet freed, for tests: 0 whenever no
@@ -233,9 +233,12 @@ typedef struct zpr_history_growth {
  * fails, and leaves the old buffer as it was. */
 static SEXP zpr_history_realloc(void *data) {
   const zpr_history_growth *g = data;
-  double *old = R_ExternalPtrAddr(g->ptr);
-  double *buf = R_Realloc(old, g->len, double);
+  double *old = R_ExternalPtrAddr(g->ptr), *buf;
 
+  if ((double) g->len * (double) sizeof(double) > zpr_history_limit) {
+    Rf_error("the history may not grow past the test limit");
+  }
+  buf = R_Realloc(old, g->len, double);
   R_SetExternalPtrAddr(g->ptr, buf);
   if (old == NULL) {
     zpr_history_buffers++;
@@ -257,8 +260,7 @@ static int zpr_history_reserve(zpr_eval *ev) {
   rows = h->capacity == 0 ? fmin(ZPR_HISTORY_ROWS, ev->run->maxfun)
                           : 2 * (double) h->capacity;
   bytes = rows * h->width * (double) sizeof(double);
-  if (!(bytes <= zpr_history_limit) || !(bytes <= ZPR_ADDRESS_SPACE) ||
-      !(bytes <= (double) PTRDIFF_MAX)) {
+  if (!(bytes <= ZPR_ADDRESS_SPACE) || !(bytes <= (double) PTRDIFF_MAX)) {
     h->refused = bytes;
     return 0;
   }
