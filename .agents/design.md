@@ -523,8 +523,11 @@ Fortran and C, and from `libgfortran`. zuprima's own C allocates only
 through R (`nm -u`: `R_chk_calloc` and `R_chk_free` in `zpr_eval.o`, no
 `malloc`, `calloc` or `realloc` in any `zpr_*.o` or `zuprima.o`), so the
 sweep still fails every allocation of the trampoline, the check's
-included. `ctest/run-test --alloc`, the sweep of PRIMA without R, is
-removed with its job: PRIMA cannot pass it.
+included. The workload runs with R's JIT off. R 4.6's TRE crashes when
+an allocation in a regex compile fails, and the byte compiler compiles
+regexes as it compiles fn (#24; fixed in R-devel r91008).
+`ctest/run-test --alloc`, the sweep of PRIMA without R, is removed with
+its job: PRIMA cannot pass it.
 
 ## 12. Build, portability and CRAN
 
