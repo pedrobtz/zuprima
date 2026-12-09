@@ -141,7 +141,10 @@
 #' fit$method
 #'
 #' # Bounds: BOBYQA.
-#' prima_minimize(rosenbrock, c(-1.2, 1), lower = -2, upper = 0.5)$x
+#' prima_minimize(
+#'   rosenbrock, c(-1.2, 1),
+#'   lower = c(-2, -2), upper = c(0.5, 2)
+#' )$x
 #'
 #' # x1 + x2 <= 1: LINCOA.
 #' prima_minimize(
