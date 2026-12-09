@@ -1,3 +1,472 @@
-# zuprima design
+# RFC 0012: `zuprima`, Powell's derivative-free solvers in R with PRIMA
 
-What the package is for, its API, and the decisions behind it.
+Adopted from [RFC 0012](https://github.com/pedrobtz/packages/blob/e3622ba124ac4b7bf640a6f1e1c484f22847d45d/rfcs/not-started/0012-zuprima-derivative-free-optimisation.md)
+on 2026-12-09. This file is the single source of truth for the design; the
+RFC is now a pointer here.
+
+- **Status:** Proposed. Merging this file adopts the design as the starting
+  point for the package's own `.agents/design.md`; each decision in section
+  15 stays the maintainer's until the package repository records it.
+- **Date:** 2026-10-09.
+- **Packages:** `zuprima` (not yet created; name unchecked); vendors
+  PRIMA's modern Fortran and its C interface.
+- **Source:** the PRIMA repository at `main` commit `43863c6`
+  (2026-09-11; the latest tag is `v0.7.2`): `c/include/prima/prima.h`,
+  `c/prima.c`, `c/cintrf.f90` and the five `*_c.f90` files,
+  `fortran/common/` (including `ppf.h`, `debug.F90`, `fprint.f90`,
+  `string.f90`, `ffiles.txt`), each solver's `ffiles.txt`,
+  `python/prima/__init__.py` (the automatic solver choice), `LICENCE.txt`
+  and `README.md`; the APIs of `minqa` and `nloptr`; the CRAN
+  Optimization task view, which lists Powell's methods only through
+  `minqa` and `nloptr` and no LINCOA; the alternatives review that
+  proposed this package. The reading was of source, not of a running
+  build; section 12 says what the first stage measures.
+
+## 1. What zuprima is
+
+`zuprima` minimises a function of several variables using only its
+values, no gradients, through PRIMA: Zaikun Zhang's reference
+implementation of M. J. D. Powell's five solvers, rewritten in modern
+Fortran (finished December 2022), with bugs in Powell's Fortran 77
+fixed (infinite loops, uninitialised variables, COBYLA returning a point
+that is not the best one evaluated) and, per its README, better
+solutions in fewer evaluations. SciPy 1.16 replaced its COBYLA with a
+translation of PRIMA.
+
+| Solver | Problem |
+| --- | --- |
+| UOBYQA | unconstrained |
+| NEWUOA | unconstrained, larger `n` |
+| BOBYQA | bound-constrained |
+| LINCOA | linear constraints (and bounds) |
+| COBYLA | nonlinear constraints |
+
+In R today these methods come from Powell's original code: `minqa`
+(Fortran 77 for BOBYQA, NEWUOA, UOBYQA) and `nloptr` (NLopt's C
+translations of COBYLA, BOBYQA, NEWUOA). LINCOA is not available in R
+at all.
+
+It is a *solver* package, the sibling of `zuqp` (RFC 0011), sharing its
+result shape.
+
+The one-line statement that governs every decision below:
+
+> **Give R users PRIMA's corrected solvers behind interfaces they already
+> know, and never let the R objective function take R down.**
+
+## 2. Scope
+
+**In v0.1.0:**
+
+- `prima_minimize()`: all five solvers through one entry point, with
+  PRIMA's automatic choice when `method` is not given.
+- Bounds, linear inequalities and equalities (LINCOA, COBYLA), and
+  nonlinear inequality constraints `c(x) ≤ 0` (COBYLA).
+- `minqa`-compatible front ends: `bobyqa()`, `newuoa()` and
+  `uobyqa()` with `minqa`'s arguments and result shape.
+- An adapter for `lme4`'s optimizer interface.
+- A per-iteration callback from R, and early termination.
+- Exact accounting of evaluations; optional evaluation history.
+
+**Later, when asked:**
+
+- An `optimx` method registration and an `nloptr`-style front end for
+  COBYLA.
+- Parallel evaluation of the initial interpolation points (PRIMA's
+  algorithms are sequential afterwards).
+
+**Never:**
+
+- Gradient-based methods; `optim()`, `nloptr` and `lbfgsb3c` exist.
+- Global optimisation. These are local methods.
+
+## 3. Position in the `zu*` family
+
+| | zuprima |
+| --- | --- |
+| Role | solver |
+| R prefix | `prima_` |
+| Info function | `zuprima_info()` |
+| Root condition class | `zuprima_error` |
+| Public C prefix | none; internal `zpr_` / `ZPR_` |
+| From C | no C API in 0.1.0 |
+| Hides symbols | yes, from Stage 0 (R3) |
+| Vendored code | PRIMA (BSD-3-Clause) |
+| `Depends: R` | 4.1 (R2) |
+| Language | en-GB (R2) |
+
+**Relationships.** `zuqp` shares the result shape (`x`, `value`,
+`status`, `success`, …) and the condition conventions. No provider
+packages are used.
+
+**Consumers.** Model calibration where gradients are unavailable or
+noisy: likelihoods with simulation inside, volatility-surface and term-
+structure fits, hyperparameter tuning, engineering design; and indirectly
+every `lme4` fit that uses BOBYQA, through the adapter, if the user
+chooses it.
+
+**`zupmxfit`** (RFC 0072) is a named consumer, added 2026-11-12: it
+runs FOCE-I's outer minimisation through `prima_minimize(method =
+"bobyqa")` from R when `zuprima` is installed, and through `nlminb()`
+otherwise, so it never waits on this package's release. It needs no C
+API from `zuprima`; the outer loop is in R. LINCOA has no role there,
+since neither theta nor eta carries linear constraints.
+The
+[`foce.md`](https://github.com/pedrobtz/packages/blob/main/rfcs/plans/foce.md)
+plan gives the order of releases.
+
+**What exists elsewhere.**
+
+- `minqa` (CRAN, about 48 reverse dependencies, `lme4` among them):
+  Powell's Fortran 77 BOBYQA, NEWUOA, UOBYQA.
+- `nloptr` (CRAN): NLopt's C translations of COBYLA, BOBYQA, NEWUOA,
+  and the default optimizer path of `lme4` (`nloptwrap`).
+- `rminqa`: a C++ port of the same old code.
+- `pdfo`, PRIMA's predecessor interface, has no R binding.
+
+The gap: the corrected implementation, LINCOA, and a callback that can
+stop a run cleanly.
+
+## 4. Architecture
+
+```text
+R: fn, x0, bounds, constraints, control
+   |
+   v
+validate  (R/prima.R, src/zpr_validate.c)
+   - shapes, finiteness, x0 inside bounds (moved in, with a warning),
+     npt range, rhobeg/rhoend, constraint rows; every check PRIMA's
+     own `validate()` would make, so PRIMA's never fires
+   |
+   v
+prima_minimize()  (vendored C interface, c/prima.c)
+   |  calls back for every evaluation
+   v
+evaluation trampoline  (src/zpr_eval.c)
+   - copy x into an R vector, call fn (and the constraint function)
+     under R_tryCatchError
+   - on an R error or interrupt: record the condition, return NaN,
+     and set terminate at the next callback
+   |
+   v
+PRIMA's Fortran (vendored, fortran/common + one directory per solver)
+   |
+   v
+result  (src/zpr_result.c), then the recorded condition, if any,
+re-signalled from R
+```
+
+Two R-specific problems drive the design:
+
+1. **The objective is R code called from inside Fortran.** An R error or
+   an interrupt must never unwind through Fortran frames: gfortran's
+   allocatable locals would leak, and PRIMA's state would be left
+   half-updated. So every evaluation runs under `R_tryCatchError()`,
+   interrupts are polled through `R_ToplevelExec()`, and both turn into
+   an orderly termination: PRIMA's own `terminate` flag in the callback,
+   status `PRIMA_CALLBACK_TERMINATE`, then the original condition is
+   raised again in R after `prima_minimize()` has returned.
+2. **PRIMA's callback has no user-data pointer** (`prima_callback_t` in
+   `prima.h`), unlike the objective (`const void *data`). The callback
+   reads the run's context from one static pointer set for the duration
+   of the call. R is single-threaded and a nested call (a `prima_minimize`
+   inside an objective) saves and restores the pointer, so this is safe;
+   a test covers the nested case.
+
+## 5. Public R API (complete v0.1.0 surface)
+
+```r
+prima_minimize(fn, x0, method = NULL,
+               lower = NULL, upper = NULL,
+               A_ineq = NULL, b_ineq = NULL,        # A_ineq %*% x <= b_ineq
+               A_eq = NULL, b_eq = NULL,
+               nonlinear = NULL, m_nonlinear = NULL, # nonlinear(x) <= 0
+               control = prima_control(), callback = NULL, ...)
+
+prima_control(rhobeg = NULL, rhoend = 1e-6, maxfun = NULL,
+              ftarget = -Inf, npt = NULL, ctol = NULL, history = FALSE)
+
+# minqa-compatible
+bobyqa(par, fn, lower = -Inf, upper = Inf, control = list(), ...)
+newuoa(par, fn, control = list(), ...)
+uobyqa(par, fn, control = list(), ...)
+
+# lme4's optimizer interface
+prima_lme4_bobyqa(par, fn, lower, upper, control = list(), ...)
+
+zuprima_info()
+```
+
+`method = NULL` follows PRIMA's own rule (`python/prima/__init__.py`):
+nonlinear constraints give COBYLA, else linear constraints give LINCOA,
+else bounds give BOBYQA, else NEWUOA.
+
+**Result** (class `zuprima_result`, the shape `zuqp` uses):
+
+| Field | Meaning |
+| --- | --- |
+| `x` | best point found |
+| `value` | objective at `x` |
+| `status` | a name for PRIMA's return code (§6) |
+| `success` | PRIMA's `success` flag |
+| `message` | PRIMA's message string |
+| `evaluations` | number of function evaluations |
+| `constraint_violation` | `cstrv` (COBYLA, LINCOA) |
+| `nonlinear` | constraint values at `x` (COBYLA) |
+| `method` | the solver used |
+| `history` | data frame of `x`, `f`, `cstrv` per evaluation, if asked |
+
+The `callback` receives `x`, `value`, `evaluations`, `iteration`,
+`constraint_violation` and `nonlinear`, and returns `TRUE` to stop.
+
+`prima_lme4_bobyqa()` returns `par`, `fval`, `feval`, `conv` (the
+`minqa`-style `ierr` of `bobyqa()`, 0 on success, positive on failure)
+and `message`, and takes `minqa`'s control names from lme4's `optCtrl`
+(D13). It is used by name with zuprima attached,
+`lmerControl(optimizer = "prima_lme4_bobyqa")`: lme4 2.0.6 looks the
+name up with `get()`, and its `refit()`, `bootMer()` and `summary()` fail
+when the optimizer is a function object. lme4's `verbose` is not passed
+to it; bounds may be infinite.
+
+The `minqa` front ends return `minqa`'s shape (`par`, `fval`, `feval`,
+`ierr`, `msg`) with `ierr` mapped from PRIMA's codes as closely as their
+meanings allow; the mapping is a documented table.
+
+## 6. Return codes
+
+PRIMA's `prima_rc_t` mapped to `status` names: `"small_trust_region"`
+(the normal convergence, `PRIMA_SMALL_TR_RADIUS`), `"ftarget_reached"`,
+`"maxfun_reached"`, `"maxtr_reached"`, `"trust_region_subproblem_failed"`,
+`"nan_inf_x"`, `"nan_inf_f"`, `"nan_inf_model"`,
+`"no_space_between_bounds"`, `"damaging_rounding"`, `"zero_linear_constraint"`,
+`"terminated"` (callback or R error), and `"invalid_input"` (never
+expected, since §4 validates first; reaching it is an internal error).
+
+## 7. Evaluation semantics
+
+- `fn` must return one finite double or `NaN`/`Inf`; PRIMA moderates
+  non-finite values itself. A value of the wrong type or length is a
+  `zuprima_invalid_value` error raised after termination.
+- `nonlinear(x)` returns `m_nonlinear` values; when `m_nonlinear` is not
+  given, it is learned from one evaluation at `x0`, as PRIMA's interfaces
+  do, and that evaluation counts.
+- `...` is passed to `fn` and `nonlinear`.
+- Evaluations are never cached; PRIMA does not re-evaluate points.
+
+## 8. The vendored library, as zuprima uses it
+
+### 8.1 What is vendored
+
+At `main` commit `2e786b40d7a3a368352a41ac6c58e5a123804d06` (2026-12-07;
+D10):
+
+- `fortran/common/*` and the five solver directories, without `tests`,
+  `examples`, `classical` (Powell's original code, kept upstream for
+  comparison), `original`, `notes` and the lint scripts;
+- `c/prima.c`, `c/cintrf.f90`, the five `c/*_c.f90`, and
+  `c/include/prima/prima.h`;
+- `LICENCE.txt` into `inst/COPYRIGHTS`.
+
+`tools/vendor-prima` fetches the pinned commit, copies these, applies §8.2's patches,
+generates the ordered source list (§8.3) and writes `src/prima/VERSION`
+with the tag, commit and SHA-256 per file.
+
+### 8.2 Patches
+
+1. **`errstop` in `debug.F90`** ends in `error stop`, which would kill the
+   R process. It is replaced by a call to a C function that records the
+   message and returns; `validate()` failures are prevented by §4's
+   checks, and assertions are compiled out (`PRIMA_DEBUGGING=0`, the
+   default in `ppf.h`). A test proves no path reaches `error stop` by
+   checking the package's own object files for `_gfortran_stop_*` and
+   flang's `_FortranAStopStatement*` symbols (flang's runtime is linked
+   statically, so the shared object alone is the wrong place to look).
+2. **Fortran I/O.** `fprint.f90`, `string.f90` and `debug.F90` hold the
+   only `write` statements (three files at `43863c6`). Printing is
+   disabled by `iprint = 0`, but CRAN's compiled-code check flags the
+   presence of `_gfortran_st_write` even for internal writes; the patch
+   replaces the number-to-string routine with a C helper and removes the
+   printing routines' bodies. Stage 0 verifies the NOTE is gone.
+3. **Symbol export macros** in `prima.h`: built with `PRIMAC_STATIC` so
+   no `__declspec` appears on Windows.
+
+### 8.3 Build
+
+- R's build compiles `.f90` but not the preprocessed `.F90` files
+  (`consts.F90`, `debug.F90`, `huge.F90`, `inf.F90`, `infnan.F90`,
+  `memory.F90`, which include `ppf.h`). `src/Makevars` carries explicit
+  rules running `$(FC) -cpp` for those, or the vendoring script
+  pre-processes them into `.f90` once, recorded in `VERSION`.
+  Recommended: pre-process at vendoring time, so CRAN's compilers see
+  plain `.f90` (§16 question 2).
+- Fortran modules must compile in dependency order. The order comes from
+  `fortran/common/ffiles.txt` and each solver's `ffiles.txt`, then
+  `cintrf.f90` and the `*_c.f90`; the generated `Makevars` lists objects
+  in that order and states each module dependency, so parallel `make`
+  is safe.
+- Compilers: gfortran on every CRAN platform; CRAN also checks with
+  LLVM `flang-new` (flang 23 on its debian-clang and fedora-clang
+  flavours). The `flang-new` check is r-actions' `clang23` container,
+  whose image already sets `FC=flang-new-23`, with a stanza appended to
+  the caller's `container-makevars` that links `libflang_rt.runtime.a`
+  and sets `FCFLAGS = $(FFLAGS)` (D12). Both compilers build it before
+  anything else.
+- The generated `Makevars` puts `all: $(SHLIB)` before the module
+  dependency rules, or no shared object is built.
+
+## 9. Errors
+
+Every condition inherits `zuprima_error`: `zuprima_invalid_argument`
+(shapes, `x0` outside bounds beyond tolerance, infeasible bounds, `npt`
+out of range, `rhobeg` larger than half the smallest bound width),
+`zuprima_invalid_value` (what `fn` returned), `zuprima_internal_error`
+(an `errstop` reached anyway). An R error inside `fn` is re-raised as
+itself, with the result so far attached as the condition's `result`
+field, so a long run that failed late is not lost.
+
+## 10. Limits
+
+- `maxfun` defaults to PRIMA's (`500 × n`). An interrupt stops the run
+  within one evaluation and returns the best point so far with status
+  `"terminated"` before signalling the interrupt.
+- Dimensions: PRIMA's default integer kind; `n` above a few thousand is
+  outside these methods' design and warns (`zuprima_large_problem`).
+
+## 11. Memory model
+
+PRIMA allocates its work arrays in Fortran and frees them on every
+normal return, including termination. Because R errors never cross
+Fortran frames (§4), no frame is abandoned. Results are copied into R
+vectors after `prima_minimize()` returns, then `prima_free_result()`
+releases PRIMA's copies. The history, when asked, is accumulated in a
+growable C buffer owned by an external pointer.
+
+## 12. Build, portability and CRAN
+
+- `DESCRIPTION`: `SystemRequirements` empty (R itself requires a
+  Fortran compiler); `Suggests: minqa, nloptr, lme4, testthat, withr`.
+- `src/Makevars`: hidden visibility for C; `R_init_zuprima` the only
+  export; Fortran objects in the generated order.
+- Stage 0 measures compile time (about 28,000 lines of Fortran and C at
+  `43863c6`, including files not vendored), warnings under CRAN's
+  gfortran and `flang-new` flags, and the compiled-code NOTE after §8.2.
+
+## 13. Testing
+
+- **Oracles:** `minqa` and `nloptr` on the same problems. zuprima must
+  reach the same optimum (to `rhoend`) and is expected to use no more
+  evaluations; evaluation counts are recorded, not asserted.
+- **Fixtures from upstream PRIMA** (D11): `tools/make-prima-fixtures`
+  builds PRIMA unpatched at the vendored commit with upstream's own
+  CMake, runs a C driver over a fixed problem set with every option
+  explicit, and commits JSON fixtures (`x`, `f`, `cstrv` as `%a` hex,
+  `nf`, status) with their provenance. Tests require bit-identical `x`,
+  `f`, evaluation count and status on x86_64 gfortran CI legs, outside
+  CRAN; elsewhere the known optimum to `rhoend`, with the count recorded.
+  Objectives are scalar loops in the same operation order in C and R.
+- **Moré–Garbow–Hillstrom** and Powell's own test problems for each
+  solver; LINCOA and COBYLA on problems with known constrained optima.
+- **Robustness**, each a permanent regression: `fn` that errors on the
+  third evaluation; `fn` returning `NA`, `Inf`, a vector, a string; an
+  interrupt mid-run (simulated); a callback that stops; a nested
+  `prima_minimize()` inside `fn`; `x0` on a bound; zero-width bounds;
+  a zero row in `A_ineq`.
+- **Symbols:** no `_gfortran_stop_*`, `_gfortran_st_write`, `exit` or
+  stdio in the shared object.
+- CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
+
+## 14. Performance targets
+
+Measured by `tools/run-benchmarks`, recorded in the design: on the
+Moré–Garbow–Hillstrom set, median evaluations to `rhoend = 1e-6` no worse
+than `minqa` for BOBYQA and NEWUOA, and wall time within 1.5× of `minqa`
+for cheap objectives (PRIMA's README notes the Fortran 77 code can be
+faster when evaluations cost nothing; for expensive objectives,
+evaluations dominate and fewer is better).
+
+## 15. Decisions
+
+| # | Question | Decision |
+| --- | --- | --- |
+| D1 | Implementation | PRIMA's Fortran with its C interface, vendored |
+| D2 | R errors in `fn` | caught per evaluation; terminate; re-raise after |
+| D3 | Callback context | one saved and restored static pointer |
+| D4 | `.F90` files | pre-processed at vendoring time |
+| D5 | Fortran I/O and `error stop` | patched out (§8.2) |
+| D6 | Default method | PRIMA's automatic rule |
+| D7 | Compatibility | `minqa`-shaped front ends and an `lme4` adapter |
+| D8 | Result shape | shared with `zuqp` |
+| D9 | Info function | `zuprima_info()`, the package name (R1) |
+| D10 | PRIMA revision | `main` at `2e786b4`, not tag `v0.7.2` |
+| D11 | Exact oracle | fixtures from upstream PRIMA's own build (§13) |
+| D12 | `flang-new` check | `clang23` plus a `container-makevars` stanza |
+| D13 | `lme4` contract | `par`, `fval`, `feval`, `conv`, `message`; by name |
+
+Reasons where they are not in the section cited:
+
+- D1: `pyprima`, the Python translation SciPy adopted, would need porting
+  again to C; PRIMA's own C interface calls the reference Fortran, which
+  is what the project tests and maintains.
+- D7: `minqa` users and `lme4`'s optimizer argument are where Powell's
+  methods are used in R; meeting them where they are matters more than
+  a new API.
+- D10 (2026-12-09): `v0.7.2` (2023-10) is still the newest tag but has
+  the old positional C API and lacks three years of fixes, among them
+  the BOBYQA `rescue.f90` fix (#317).
+- D11 (2026-12-09): the Python `prima` this section first named does not
+  exist (PyPI `prima` 0.0 is a placeholder; upstream's bindings are never
+  published, and wrap the same C build while rewriting the problem).
+  Exactness holds only within one platform: a probe gave bit-identical
+  results across `-O0`/`-O2`/`-O3` on x86_64 gfortran, but none with
+  `-mfma`, and aarch64 gfortran contracts to FMA by default.
+- D12 (2026-12-09): a probe in the `clang23` image failed with
+  `undefined symbol: _FortranANorm2_8`, because the image's `FLIBS` omits
+  flang's runtime; with the stanza `R CMD check --as-cran` was clean. A
+  separate flang job would duplicate the containers job. Drop the
+  override once r-hub or r-actions fix it upstream.
+- D13 (2026-12-09): from lme4 2.0.6's `optwrap()` and `mkMerMod()`, which
+  require `conv` and `fval` and read `feval` and `message`; lme4's
+  `bobyqa` special case goes by name, so `minqa`'s field names would not
+  be translated.
+
+## 16. Open questions
+
+1. **The name.** Decided: `zuprima`, the repository's name.
+2. **Pre-processing.** Pre-processed `.f90` at vendoring time (one
+   configuration, frozen) or `-cpp` rules in `Makevars` (configurable,
+   but relies on every CRAN Fortran compiler accepting `-cpp`)?
+   Decided: pre-process (D4).
+3. **The `lme4` adapter's contract.** `lme4` documents its optimizer
+   interface (`fn`, `par`, `lower`, `upper`, `control`; returning `par`,
+   `fval`, `conv`, `message`); confirm the field names against the
+   current `lme4`. Decided: D13.
+4. **Upstream.** PRIMA lists R as a planned interface. Offer zuprima as
+   that interface, or keep it independent? Recommended: tell the
+   maintainer once 0.1.0 is on CRAN.
+
+## 17. Roadmap
+
+The stages, their order and exit criteria are in [roadmap.md](roadmap.md).
+
+## 18. Acceptance criteria for v0.1.0
+
+1. Builds everywhere from package sources with R's own Fortran compiler;
+   `R CMD check --as-cran` clean on every CI leg, including the
+   `flang-new` flavour; `R_init_zuprima` the only export.
+2. No `error stop`, Fortran I/O, `exit` or stdio symbol in the shared
+   object.
+3. An R error or interrupt in `fn` never crashes or leaks; it returns
+   control with the best point found and re-raises the condition.
+4. All five solvers agree with the upstream-build fixtures (§13).
+5. The `minqa` front ends pass `minqa`'s own examples.
+6. `src/prima/VERSION` matches the vendored files' hashes.
+
+## 19. What this RFC does not decide
+
+- Whether `lme4` should use zuprima by default. That is its maintainers'
+  call; the adapter makes it a one-argument experiment.
+- Whether to follow `pyprima` instead of the Fortran if upstream moves
+  its primary implementation. Re-decide at the first re-vendor after
+  such a move.
+
+Review prepared with assistance from generative AI.
