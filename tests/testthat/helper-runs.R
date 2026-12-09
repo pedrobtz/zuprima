@@ -85,7 +85,9 @@ c_args <- function(...) {
     maxfun = 100L,
     npt = 0L,
     ftarget = -Inf,
-    ctol = sqrt(.Machine$double.eps)
+    ctol = sqrt(.Machine$double.eps),
+    callback = NULL,
+    history = FALSE
   )
   given <- list(...)
   args[names(given)] <- given

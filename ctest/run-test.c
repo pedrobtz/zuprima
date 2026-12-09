@@ -4,7 +4,11 @@
  * or "FAIL", and exits with status 1 if any failed.
  *
  *  - A stop function ends the run at PRIMA's next callback, with status
- *    PRIMA_CALLBACK_TERMINATE, as zpr_eval.c's does after an R error.
+ *    PRIMA_CALLBACK_TERMINATE, as zpr_eval.c's does after an R error or
+ *    when the R callback returns TRUE; and it is given what PRIMA's
+ *    callback reports, which zpr_eval.c passes to the R callback: the
+ *    evaluations so far, the best point and its value, the iteration, and
+ *    COBYLA's constraint values and violation there.
  *  - A run inside another's objective leaves the outer run as it was
  *    without it, and each run's record keeps its own warnings (D3, D16).
  *  - Each PRIMA warning site BOBYQA can reach fires for the input
@@ -68,9 +72,10 @@ static void counted_obj(const double x[], double *const f,
   *f = zpr_chrosen(x, run->n);
 }
 
-static int counted_stop(void *data) {
+static int counted_stop(void *data, const zpr_progress *progress) {
   const counted *c = data;
 
+  (void) progress;
   return c->stop_after > 0 && c->calls >= c->stop_after;
 }
 
@@ -113,6 +118,144 @@ static void test_stop(void) {
         "stop: no more than one evaluation after stop() says yes");
   check(zpr_run_current() == NULL && !zpr_prima_hooks_pushed(),
         "stop: no run or record is current afterwards");
+}
+
+/* --- Progress ------------------------------------------------------------ */
+
+/* What each solver's callbacks report, against what its objective saw: nf
+ * the calls so far, tr 0 then 1 more each time, f the least value so far
+ * (COBYLA: a value it returned, with the constraint value there, as COBYLA
+ * reports its best vertex by merit, not by value alone), x where it was
+ * returned (up to rounding: the solvers other than COBYLA rebuild x from a
+ * base point and a displacement). */
+typedef struct watched {
+  int n;
+  int calls;
+  int log_n;
+  double log_f[400];
+  double log_c[400];
+  double log_x[400][3];
+  int reports;
+  int bad_nf, bad_tr, bad_f, bad_x, bad_c, bad_n;
+} watched;
+
+static void watched_log(watched *w, const double x[], double f, double c) {
+  if (w->log_n < 400) {
+    w->log_f[w->log_n] = f;
+    w->log_c[w->log_n] = c;
+    for (int i = 0; i < w->n; i++) {
+      w->log_x[w->log_n][i] = x[i];
+    }
+    w->log_n++;
+  }
+}
+
+static void watched_obj(const double x[], double *const f,
+                        const void *data) {
+  watched *w = (watched *) data;
+
+  w->calls++;
+  *f = zpr_chrosen(x, w->n);
+  watched_log(w, x, *f, 0);
+}
+
+static void watched_objcon(const double x[], double *const f,
+                           double constr[], const void *data) {
+  watched *w = (watched *) data;
+
+  w->calls++;
+  *f = zpr_chrosen(x, w->n);
+  constr[0] = zpr_ball(x, w->n);
+  watched_log(w, x, *f, constr[0]);
+}
+
+static int watched_stop(void *data, const zpr_progress *p) {
+  watched *w = data;
+  int at = -1;
+  double least = INFINITY;
+
+  if (p->nf != w->calls) {
+    w->bad_nf++;
+  }
+  if (p->tr != w->reports) {
+    w->bad_tr++;
+  }
+  for (int k = 0; k < w->log_n && k < p->nf; k++) {
+    if (w->log_f[k] < least) {
+      least = w->log_f[k];
+    }
+    if (w->log_f[k] == p->f && at < 0) {
+      at = k;
+    }
+  }
+  if (at < 0 || (p->m_nlcon == 0 && p->f != least)) {
+    w->bad_f++;
+  } else {
+    for (int i = 0; i < p->n; i++) {
+      double xi = w->log_x[at][i];
+
+      if (fabs(p->x[i] - xi) > 1e-14 * (1 + fabs(xi))) {
+        w->bad_x++;
+      }
+    }
+    if (p->m_nlcon == 1 ? p->nlconstr[0] != w->log_c[at] ||
+                              p->cstrv != fmax(0, w->log_c[at])
+                        : p->cstrv != 0) {
+      w->bad_c++;
+    }
+  }
+  if (p->n != w->n) {
+    w->bad_n++;
+  }
+  w->reports++;
+  return 0;
+}
+
+static void test_progress(void) {
+  static const prima_algorithm_t solvers[] = {
+    PRIMA_UOBYQA, PRIMA_NEWUOA, PRIMA_BOBYQA, PRIMA_LINCOA, PRIMA_COBYLA};
+  double x0[3] = {-1.2, 1, 0.5}, xl[3] = {-2, -2, -2}, xu[3] = {2, 2, 2};
+  double x[3], nlconstr[1];
+  char what[160];
+
+  for (size_t k = 0; k < sizeof solvers / sizeof solvers[0]; k++) {
+    static watched w;
+    zpr_run run;
+    int cobyla = solvers[k] == PRIMA_COBYLA;
+
+    memset(&w, 0, sizeof w);
+    w.n = 3;
+    init_run(&run, 3, x0, NULL, NULL, x, NULL);
+    run.algorithm = solvers[k];
+    if (solvers[k] == PRIMA_BOBYQA) {
+      run.xl = xl;
+      run.xu = xu;
+    }
+    run.data = &w;
+    run.stop = watched_stop;
+    run.maxfun = 300;
+    if (cobyla) {
+      run.calfun = NULL;
+      run.calcfc = watched_objcon;
+      run.m_nlcon = 1;
+      run.nlconstr = nlconstr;
+    } else {
+      run.calfun = watched_obj;
+    }
+    zpr_run_minimize(&run);
+    printf("     %s: %d reports over %d evaluations\n",
+           zpr_solver_name(solvers[k]), w.reports, w.calls);
+    snprintf(what, sizeof what,
+             "progress, %s: nf, tr and n as the run made them",
+             zpr_solver_name(solvers[k]));
+    check(w.reports > 2 && w.reports == run.callbacks && w.bad_nf == 0 &&
+            w.bad_tr == 0 && w.bad_n == 0,
+          what);
+    snprintf(what, sizeof what,
+             "progress, %s: x, f and the constraints at the best point",
+             zpr_solver_name(solvers[k]));
+    check(w.bad_f == 0 && w.bad_x == 0 && w.bad_c == 0, what);
+  }
 }
 
 /* --- Nesting ------------------------------------------------------------- */
@@ -674,6 +817,7 @@ int main(int argc, char **argv) {
   int no_fma = argc > 1 && strcmp(argv[1], "--no-fma") == 0;
 
   test_stop();
+  test_progress();
   test_nesting();
   test_sites();
   test_ctol_site();

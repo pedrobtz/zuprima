@@ -45,7 +45,8 @@ LINCOA and COBYLA: \code{NULL} for PRIMA's default,
 and whether it is a \code{success}, not the steps it takes. NEWUOA, UOBYQA
 and BOBYQA do not use it.}
 
-\item{history}{Not available yet; must be \code{FALSE}.}
+\item{history}{\code{TRUE} to keep every evaluation in the result's
+\code{history}, \code{FALSE} not to (see "History" in \code{\link[=prima_minimize]{prima_minimize()}}).}
 }
 \value{
 A \code{zuprima_control} object, for \code{\link[=prima_minimize]{prima_minimize()}}.

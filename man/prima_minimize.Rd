@@ -55,7 +55,9 @@ to \code{.Machine$integer.max}.}
 \item{control}{Options, from \code{\link[=prima_control]{prima_control()}} or a list of its
 arguments.}
 
-\item{callback}{Not available yet; must be \code{NULL}.}
+\item{callback}{\code{NULL}, or a function called at every iteration with
+the run's progress, which returns \code{TRUE} to stop the run (see
+"Callback").}
 
 \item{...}{Further arguments to \code{fn} and \code{nonlinear}.}
 }
@@ -83,8 +85,12 @@ and BOBYQA, which keep \code{x} inside any bounds, and \code{NA} if no
 evaluation completed;
 \item \code{nonlinear}: \code{nonlinear} at \code{x}, as PRIMA kept it; \code{numeric(0)}
 without \code{nonlinear}, and \code{NULL} if no evaluation completed;
-\item \code{method}: the solver used.
+\item \code{method}: the solver used;
+\item \code{history}: with \code{prima_control(history = TRUE)}, a data frame of
+every evaluation (see "History"); otherwise \code{NULL}.
 }
+
+It prints as a summary; see \code{\link[=print.zuprima_result]{print.zuprima_result()}}.
 }
 \description{
 \code{prima_minimize()} minimises \code{fn}, a function of a numeric vector, from
@@ -105,6 +111,49 @@ PRIMA has returned, with the result so far in its \code{result} field. An
 interrupt does the same: the run stops with status \code{"terminated"}, and
 the interrupt is signalled with the result in its \code{result} field.
 }
+\section{Callback}{
+
+A \code{callback} is called once the solver has made its first evaluations,
+then at the end of every trust-region iteration, with these arguments,
+by name:
+\itemize{
+\item \code{x}: the best point so far, named as \code{x0} is;
+\item \code{value}: \code{fn} at \code{x}, as PRIMA keeps it (\code{NaN} replaced, see above);
+\item \code{evaluations}: the calls of \code{fn} so far;
+\item \code{iteration}: the trust-region iterations so far, 0 at the first call;
+\item \code{constraint_violation}: the constraint violation at \code{x}, 0 for NEWUOA,
+UOBYQA and BOBYQA;
+\item \code{nonlinear}: \code{nonlinear} at \code{x}, \code{numeric(0)} without it.
+}
+
+A callback that returns \code{TRUE} (exactly one \code{TRUE}, as \code{\link[=isTRUE]{isTRUE()}} says)
+ends the run there, with status \code{"terminated"}, and \code{fn} is not called
+again; any other value, \code{NULL} included, lets the run go on. The
+arguments in \code{...} are not passed to it, so a callback that does not
+use every argument above should take \code{...}:
+\code{function(x, value, ...) value < 1e-4}. An error or an interrupt in the
+callback stops the run as one in \code{fn} does, and is raised again with
+the result. The callback may call \code{prima_minimize()} itself.
+}
+
+\section{History}{
+
+With \code{prima_control(history = TRUE)}, the result's \code{history} is a data
+frame with one row per evaluation, in order: \code{x}, a matrix with the
+point \code{fn} was called at in each row (and \code{x0}'s names as column names),
+\code{f}, what \code{fn} returned there, as a double (\code{NA} stays \code{NA}, \code{NaN} stays
+\code{NaN}), and \code{cstrv}, the constraint violation there, as
+\code{constraint_violation} measures it (0 for NEWUOA, UOBYQA and BOBYQA,
+\code{NA} where \code{nonlinear} returned \code{NA} or \code{NaN}). An evaluation stopped by
+an error, an interrupt or a value that is not a number has no row, so a
+run that ended that way has one row fewer than \code{evaluations}. The
+history takes \code{(n + 2) * 8} bytes per evaluation, in a buffer that
+doubles when it is full; a run whose history cannot grow stops before
+its next evaluation with a \code{zuprima_cannot_allocate} error, the result
+in its \code{result} field. The memory check (see "Memory") does not count
+the history.
+}
+
 \section{Choosing a solver}{
 
 With \code{method = NULL}, PRIMA's own rule chooses: COBYLA if there are
@@ -191,7 +240,9 @@ than the numbers it should; the condition's \code{result} field holds the
 result so far, and \code{fun} says which function it was;
 \item \code{zuprima_cannot_allocate}: the solver's arrays may need more memory
 than could be allocated, so the run was not started (see "Memory");
-fields \code{solver} and \code{bytes}, the estimate;
+fields \code{solver} and \code{bytes}, the estimate. Or the history could not
+grow, and the run stopped (see "History"): then \code{bytes} is what the
+history asked for, and \code{result} the result so far;
 \item \code{zuprima_internal_error}: PRIMA failed in a way zuprima should have
 prevented, or could not allocate memory;
 \item \code{zuprima_x0_adjusted} (warning): BOBYQA would not start at \code{x0}, see
@@ -231,6 +282,15 @@ fit <- prima_minimize(
 )
 fit$x
 fit$nonlinear
+
+# Stop as soon as the value is below 1e-4, and keep every evaluation.
+fit <- prima_minimize(
+  rosenbrock, c(-1.2, 1),
+  control = prima_control(history = TRUE),
+  callback = function(x, value, ...) value < 1e-4
+)
+fit
+tail(fit$history, 3)
 }
 \seealso{
 \code{\link[=prima_control]{prima_control()}} for the options.

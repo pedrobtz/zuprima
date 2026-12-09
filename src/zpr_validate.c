@@ -83,6 +83,13 @@ const char *zpr_validate(const zpr_args *a) {
   if (!Rf_isFunction(a->fn)) {
     return "fn is not a function";
   }
+  if (!Rf_isNull(a->callback) && !Rf_isFunction(a->callback)) {
+    return "callback is neither NULL nor a function";
+  }
+  if (!zpr_is_scalar(a->history, LGLSXP) ||
+      LOGICAL(a->history)[0] == NA_LOGICAL) {
+    return "history is not TRUE or FALSE";
+  }
   if (!zpr_is_scalar(a->algorithm, INTSXP)) {
     return "the algorithm is not one integer";
   }

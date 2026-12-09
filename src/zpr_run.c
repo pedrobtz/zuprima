@@ -21,22 +21,26 @@ static void zpr_callback(const int n, const double x[], const double f,
                          const int m_nlcon, const double nlconstr[],
                          bool *const terminate) {
   zpr_run *run = zpr_current_run;
+  zpr_progress progress;
 
-  (void) n;
-  (void) x;
-  (void) f;
-  (void) nf;
-  (void) tr;
-  (void) cstrv;
-  (void) m_nlcon;
-  (void) nlconstr;
   /* PRIMA reads terminate after every call, so it is always written. */
   *terminate = false;
   if (run == NULL) {
     return;
   }
   run->callbacks++;
-  if (run->stop != NULL && run->stop(run->data)) {
+  progress.n = n;
+  progress.x = x;
+  progress.f = f;
+  progress.nf = nf;
+  progress.tr = tr;
+  progress.cstrv = cstrv;
+  progress.m_nlcon = m_nlcon;
+  progress.nlconstr = nlconstr;
+  /* The stop function may start a run of its own (an R callback that calls
+   * prima_minimize()): that run restores zpr_current_run before it
+   * returns, and run is this one's either way. */
+  if (run->stop != NULL && run->stop(run->data, &progress)) {
     run->stopped = 1;
     *terminate = true;
   }

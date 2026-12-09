@@ -230,6 +230,16 @@ the call is `zuprima_invalid_argument`. UOBYQA runs only when named.
 The `callback` receives `x`, `value`, `evaluations`, `iteration`,
 `constraint_violation` and `nonlinear`, and returns `TRUE` to stop.
 
+Done 2026-12-09 (Stage 4, D8, D21, D22): the result always has all ten
+fields, in the table's order, `history` `NULL` when it was not asked
+for; its first four are `zuqp`'s first four, with the same types (`x`
+double, `value` double, `status` a string, `success` a logical), which
+`test-result.R` checks against `zuqp`'s design §5 (`zuqp` has no
+release to compare with). `format()` and `print()` methods summarise it
+in lines of their own: `zuqp`'s design gives it none to share. The
+callback's arguments are passed by name (D21), and `history` is a data
+frame of three columns, `x` a matrix (D22).
+
 `prima_lme4_bobyqa()` returns `par`, `fval`, `feval`, `conv` (the
 `minqa`-style `ierr` of `bobyqa()`, 0 on success, positive on failure)
 and `message`, and takes `minqa`'s control names from lme4's `optCtrl`
@@ -407,7 +417,8 @@ right-hand side per row, or with a row whose squares are all 0;
 `zuprima_invalid_value` (what `fn` or `nonlinear` returned; field
 `fun` says which), `zuprima_cannot_allocate` (the memory the solver may
 need could not be allocated, so the run was not started, §11; fields
-`solver` and `bytes`, D20), `zuprima_internal_error`
+`solver` and `bytes`, D20; or the history could not grow, so the run
+stopped, with `result` too, D22), `zuprima_internal_error`
 (an `errstop` reached anyway, a status validation should have made
 impossible, or PRIMA unable to allocate its result). An R error inside
 `fn` is re-raised as itself, with the result so far attached as the
@@ -457,6 +468,24 @@ Fortran frames (§4), no frame is abandoned. Results are copied into R
 vectors after `prima_minimize()` returns, then `prima_free_result()`
 releases PRIMA's copies. The history, when asked, is accumulated in a
 growable C buffer owned by an external pointer.
+
+Done 2026-12-09 (Stage 4, D22): the buffer is allocated with
+`R_Realloc()`, so zuprima's C still allocates only through R, and grows
+inside an evaluation's guards, before `fn` is called, under
+`R_tryCatchError()`: a growth that fails stops the run there (no
+evaluation is made) and is raised as `zuprima_cannot_allocate` with the
+result, its history included, after PRIMA returns. It starts at
+`min(maxfun, 64)` rows of `n + 2` doubles and doubles when full; past
+2^48 bytes or `PTRDIFF_MAX` no allocator is asked, as for the memory
+check. The external pointer, in the `.Call` frame's protected list, is
+created before PRIMA starts and is never returned: `zpr_minimize()`
+frees the buffer once the result is built, and the pointer's finalizer
+frees it when a restart or an exiting handler leaves through
+`R_ContinueUnwind()` instead, or the result cannot be built.
+`zpr_run_memory()` does not count it: a failed growth stops the run
+cleanly, where a failed allocation in PRIMA ends R, and the history
+grows with the evaluations made, not with the problem, so counting
+`maxfun`'s worth would refuse runs that end long before `maxfun`.
 
 Decided 2026-12-09 (#19, D20): PRIMA cannot survive a failed allocation.
 `safealloc()` writes to the array before it looks at the status
@@ -710,6 +739,8 @@ evaluations dominate and fewer is better).
 | D18 | Constraints | COBYLA's `x0` evaluated first by zuprima; LINCOA's infeasible start signalled, not refused (§7, §9) |
 | D19 | flang's automatic arrays | on the heap: `-mmlir -fdynamic-heap-array` from `configure`; the check NOTE accepted (§8.3, §12) |
 | D20 | Memory | estimated and allocated once before PRIMA starts; refused with `zuprima_cannot_allocate` (§11) |
+| D21 | Callback | by name, inside the evaluations' guards; only `TRUE` stops (§5) |
+| D22 | History | kept by the trampoline, one row per evaluation that returned; a data frame with a matrix `x` (§5, §11) |
 
 Reasons where they are not in the section cited:
 
@@ -841,6 +872,39 @@ Reasons where they are not in the section cited:
   through R, which the alloc-failure sweep relies on to exempt
   `zuprima.so`. The sweep of PRIMA without R (`ctest/run-test --alloc`)
   is removed rather than kept red.
+
+- D21 (2026-12-09, Stage 4): PRIMA's callback reaches the run's stop
+  function with what it reports (`zpr_progress`: the best point, its
+  value and constraint values, `nf`, `tr`), and the stop function calls
+  the R callback inside the same `R_tryCatch()` and `R_UnwindProtect()`
+  as `fn` (D17): an error, an interrupt or any other exit from it takes
+  `fn`'s paths, and is raised again, or continued, after PRIMA returns;
+  the message says "`callback` signalled an error after evaluation N".
+  It is not called once an evaluation has failed. Its arguments are
+  passed by name, `x` with `x0`'s names, and not `...`, which goes to
+  `fn` and `nonlinear` (§7); `evaluations` is PRIMA's `nf`, which is the
+  number of calls of `fn`, and `iteration` its `tr`, 0 at the call after
+  the initial evaluations. It stops the run when it returns `TRUE` as
+  `isTRUE()` says; anything else, `NULL` included, lets the run go on,
+  so that a callback that only prints, or returns `NULL` when it has
+  nothing to say, needs no `FALSE` at its end. PRIMA makes no evaluation after a
+  callback asks it to stop: status `"terminated"`, PRIMA's own message.
+- D22 (2026-12-09, Stage 4): PRIMA's C interface returns no history
+  (`prima_result_t` has none), so zuprima keeps it in the trampoline.
+  A row is an evaluation whose `fn`, and `nonlinear` if there is one,
+  returned numbers: an evaluation that failed, or returned something
+  else, has none, so `nrow(history)` is `evaluations` less the one that
+  failed, if any. COBYLA's evaluation of `x0` (D18) is its first row,
+  once. `f` is what `fn` returned, as a double, before PRIMA's
+  moderation (`NA` stays `NA`), so it can be compared with `fn(x)`
+  recomputed; `cstrv` is computed in C at each evaluation, as
+  `constraint_violation` measures it (D18), from the bounds, `A`, `b` and
+  `nonlinear`'s values, 0 for NEWUOA, UOBYQA and BOBYQA, `NA` where
+  `nonlinear` returned `NA` or `NaN`; it can differ from PRIMA's own in
+  the last bits, from the order of the sums. The data frame has three
+  columns, `x` a matrix of one row per evaluation with `x0`'s names as
+  column names, so that no name of `x0` can clash with `f` or `cstrv`.
+  The buffer and its growth are §11's.
 
 ## 16. Open questions
 
