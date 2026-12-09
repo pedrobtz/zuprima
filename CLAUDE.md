@@ -20,13 +20,14 @@ alone, with no gradients, through a vendored copy of
 [PRIMA](https://github.com/libprima/prima): Zaikun Zhang’s
 modern-Fortran rewrite of Powell’s five solvers (UOBYQA, NEWUOA, BOBYQA,
 LINCOA, COBYLA), called through PRIMA’s own C interface. It offers one
-entry point, `prima_minimize()`, `minqa`-compatible front ends
-(`bobyqa()`, `newuoa()`, `uobyqa()`) and an `lme4` optimizer adapter. It
-is a solver package, sibling of `zuqp`, and shares that package’s result
-shape and condition conventions. No runtime dependencies beyond R
-(`Depends: R (>= 4.1)`); `minqa`, `nloptr` and `lme4` are only in
-`Suggests`, as test oracles. It never offers gradient-based or global
-methods.
+entry point,
+[`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
+`minqa`-compatible front ends (`bobyqa()`, `newuoa()`, `uobyqa()`) and
+an `lme4` optimizer adapter. It is a solver package, sibling of `zuqp`,
+and shares that package’s result shape and condition conventions. No
+runtime dependencies beyond R (`Depends: R (>= 4.1)`); `minqa`, `nloptr`
+and `lme4` are only in `Suggests`, as test oracles. It never offers
+gradient-based or global methods.
 
 The specification is
 [`.agents/design.md`](https://pedrobtz.github.io/zuprima/.agents/design.md),
@@ -40,8 +41,10 @@ real `DESCRIPTION`, routine registration with `R_init_zuprima` the only
 export, the symbol test, the test runner and `skip_heavy()`. Stage 1
 vendored PRIMA under `src/prima/`, patched, and builds it CRAN-clean
 with gfortran and `flang-new` 23; `ctest/` drives it from C, and
-upstream’s own build gave the fixtures. There is no R-facing solver yet:
-Stage 2 adds the trampoline and `prima_minimize(method = "bobyqa")`. The
+upstream’s own build gave the fixtures. Stage 2 added the evaluation
+trampoline and `prima_minimize(method = "bobyqa")` with
+[`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md);
+the other solvers, `method = NULL` and constraints are Stage 3’s. The
 roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
@@ -68,7 +71,7 @@ namespace, shuffled, with the seed printed. `tools/run-benchmarks` is
 planned (design §14).
 
 ``` sh
-(cd ctest && make)                  # PRIMA without R: Rosenbrock, nesting, hooks
+(cd ctest && make)                  # PRIMA without R: Rosenbrock, nesting, hooks, run layer
 (cd ctest && make FC=flang-new-23)  # the same with flang
 (cd ctest && make fixtures-check)   # bit for bit against the fixtures (x86_64 gfortran)
 tools/vendor-verify                 # src/prima/ against VERSION; --upstream re-vendors
@@ -92,11 +95,38 @@ To be written as stages land; see `.agents/design.md` §4.
   files are written to `src/`.
 - `src/zpr_prima_hooks.c`: the C end of the patches, no R headers.
   PRIMA’s `errstop()` and
-  [`warning()`](https://rdrr.io/r/base/warning.html) land here (counted;
-  first errstop and last warning kept with `zpr_prima_errstop_message()`
-  and friends, cleared by `zpr_prima_hooks_reset()`), `fprint()` is
-  discarded, and numbers are formatted with `snprintf()`. Stage 2 reads
-  these after each run.
+  [`warning()`](https://rdrr.io/r/base/warning.html) land in the current
+  `zpr_prima_record` (first errstop, the first 32 warnings and a count);
+  a run pushes its own record and pops it after
+  (`zpr_prima_hooks_push()`, `_pop()`), so nested runs keep theirs
+  apart; `fprint()` is discarded, and numbers are formatted with
+  `snprintf()`.
+- `src/zpr_run.c`: one run of a PRIMA solver, no R headers, so `ctest/`
+  drives it too. `zpr_run_minimize()` sets PRIMA’s callback to
+  zuprima’s, which asks the run’s stop function whether to end the run,
+  through one saved and restored static pointer (D3), and pushes the
+  run’s record. Also `zpr_bobyqa_start()`, where BOBYQA starts from
+  `x0`, and the constants R’s validation shares with PRIMA.
+- `src/zpr_eval.c`: the trampoline and the `.Call` entries
+  (`zpr_minimize`, `zpr_build_info`, `zpr_run_state` for tests). Each
+  evaluation calls `fn` under `R_tryCatch()` (errors, interrupts) inside
+  `R_UnwindProtect()`, whose clean-up `longjmp`s back past its own frame
+  only (D17). `src/zpr_validate.c` repeats R’s checks (a failure is
+  `zuprima_internal_error`); `src/zpr_result.c` returns the run as a
+  list that `R/prima.R`’s `zpr_finish()` turns into the result and the
+  conditions.
+- `src/zpr/zpr_probe.f90`: zuprima’s own Fortran, compiled with PRIMA’s
+  flags: whether this build fuses multiply-adds, and the compiler’s
+  version, for the tests’ `fixtures_exact()`. In a subdirectory so R
+  still links the package as one without top-level Fortran.
+- `R/prima.R`:
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
+  [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md),
+  validation (every default made explicit; `x0` moved where BOBYQA would
+  start, with `zuprima_x0_adjusted`), and `zpr_finish()`: status names,
+  PRIMA’s warnings as `zuprima_solver_warning`, then the condition from
+  `fn` raised again with `result`. `R/conditions.R`: the condition
+  helpers.
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
   `-Wl,-exported_symbol,_R_init_zuprima`; `PKG_CFLAGS = $(C_VISIBILITY)`
@@ -121,16 +151,21 @@ To be written as stages land; see `.agents/design.md` §4.
 
 These are fixed by the design before any code exists:
 
-- **No R error or interrupt may unwind through Fortran frames.** Every
-  call to `fn` or `nonlinear` runs under `R_tryCatchError()`, interrupts
-  are polled through `R_ToplevelExec()`, and both become PRIMA’s
-  `terminate` flag; the condition is re-raised in R after
-  `prima_minimize()` returns. A longjmp across Fortran leaks gfortran’s
-  allocatables and leaves PRIMA’s state half-updated (§4, D2).
+- **No R error, interrupt or other non-local exit may unwind through
+  Fortran frames.** Every call to `fn` or `nonlinear` runs under
+  `R_tryCatch()` for errors and interrupts (polled with
+  `R_CheckUserInterrupt()` inside it), within `R_UnwindProtect()` for
+  anything else, and all become PRIMA’s `terminate` flag; the condition
+  is re-raised in R, or the exit continued, after
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+  returns. Nothing that can fail to allocate may run between PRIMA’s
+  call and the guards. A longjmp across Fortran leaks gfortran’s
+  allocatables and leaves PRIMA’s state half-updated (§4, D2, D17).
 - **The callback context is one static pointer, saved and restored**
   around each run, because `prima_callback_t` has no user-data argument.
-  A nested `prima_minimize()` inside `fn` breaks if it is not restored
-  (§4, D3).
+  A nested
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+  inside `fn` breaks if it is not restored (§4, D3).
 - **zuprima’s object files reference no `_gfortran_stop_*`,
   `_gfortran_st_*`, flang `_FortranAio*` or `_FortranAStopStatement*`,
   `exit` or stdio symbol.** `error stop` would kill R; any Fortran write
@@ -146,7 +181,10 @@ These are fixed by the design before any code exists:
   use `zpr_` / `ZPR_`.
 - **Every check PRIMA’s own `validate()` would make is made first** in R
   and `src/zpr_validate.c`, so status `"invalid_input"` is never
-  reached; reaching it is an internal error (§4, §6).
+  reached; reaching it is an internal error (§4, §6). The same goes for
+  every value PRIMA would revise with a warning (D16): change a default
+  or a check in R, and `zpr_validate.c`, `zpr_bobyqa_start()` and
+  `ctest/run-test.c`’s warning sites with it.
 - Messages and documentation are in en-GB.
 
 ## Testing
@@ -159,11 +197,13 @@ These are fixed by the design before any code exists:
   `helper-vendor.R`): `libs/symbols.rds` under R CMD check, `nm` on
   `src/` objects under `devtools::test()`; it skips only when neither
   exists.
+
 - `test-vendor.R`: every file under `src/prima/` has the SHA-256
   `VERSION` records, both directions (needs R 4.5’s
   [`tools::sha256sum()`](https://rdrr.io/r/tools/sha256sum.html)); the
   fixtures’ commit is `VERSION`’s. `zuprima_source_dir()` finds the
   sources beside the tests or in `00_pkg_src`.
+
 - `tests/testthat/fixtures/prima-<solver>.json`: upstream PRIMA’s
   results (design D11), one JSON object per run and line, doubles as C
   `%a` strings that
@@ -172,22 +212,39 @@ These are fixed by the design before any code exists:
   and gcc on `ubuntu-latest` (Ubuntu 26.04) defaults to
   `-march=x86-64-v3`, which has it (design §13). Stage 2 compares with
   them.
+
 - `skip_heavy()` (`helper-heavy.R`, tested in `test-heavy.R`) skips
   unless `ZUPRIMA_HEAVY_TESTS=true`. The CRAN suite must stay under 15
   s; heavy problem sets go behind it. The coverage workflow’s native job
   sets it.
 
-Planned (design §13): `minqa` and `nloptr` as oracles,
-Moré–Garbow–Hillstrom problems and robustness regressions.
+- `test-bobyqa.R`: the BOBYQA fixtures bit for bit where
+  `fixtures_exact()` (`helper-fixtures.R`, its own test there) says the
+  build can, their optima to `rhoend` everywhere (`expect_optimum()`),
+  and [`minqa::bobyqa()`](https://rdrr.io/pkg/minqa/man/bobyqa.html)
+  reaching them. `test-evaluate.R`: the trampoline (a logging `fn`;
+  errors, interrupts, invalid values, non-local exits, nesting;
+  `expect_no_run_left()`). `test-validate.R`, `test-limits.R`,
+  `test-warnings.R` (one test per PRIMA warning site BOBYQA can reach,
+  with `ctest/run-test.c` showing PRIMA’s side).
+
+- `ctest/run-test.c`: the run layer without R (stop, nesting, records),
+  PRIMA’s warning sites and the inputs just inside them,
+  `zpr_bobyqa_start()` against PRIMA’s first evaluated point, the probe;
+  `--alloc` is alloc-failure’s workload and `--startup` its baseline.
+
+Planned (design §13): `nloptr` as an oracle, Moré–Garbow–Hillstrom
+problems.
 
 ## Continuous integration
 
 Calls the shared `r-cmd-check`, `coverage`, `assurance`, `cran-release`,
 `native-checks` (sanitizers, valgrind, lto, rchk, analyzers,
-cran-special), `gctorture`, `platforms`, `vendor` and `vendor-upstream`
-workflows from `pedrobtz/r-actions` (`@v1`; the write-token callers,
-`coverage` and `cran-release`, pinned to the v1 commit), plus a
-`pkgdown` workflow on `r-lib/actions`. No workflow of its own.
+cran-special), `gctorture`, `platforms`, `alloc-failure`, `mutation`,
+`vendor` and `vendor-upstream` workflows from `pedrobtz/r-actions`
+(`@v1`; the write-token callers, `coverage` and `cran-release`, pinned
+to the v1 commit), plus a `pkgdown` workflow on `r-lib/actions`. No
+workflow of its own.
 
 - `R-CMD-check.yaml`: `profile: auto`; the default runner legs plus
   Windows on R-devel (full profile only). Weekly full run Saturday 14:38
@@ -199,14 +256,22 @@ workflows from `pedrobtz/r-actions` (`@v1`; the write-token callers,
 - `coverage.yaml`: `native: true`, running `tools/ci-run-tests.R` with
   `ZUPRIMA_HEAVY_TESTS=true`.
 - `assurance.yaml`: `ungated-jobs: fail`.
-- `native-checks.yaml`: rchk leaves out `prima/*` objects (no R API
-  there); analyzers report `src/prima` without gating on it. Weekly
-  Saturday 14:47 UTC.
+- `native-checks.yaml`: rchk leaves out `prima/*` and `zpr/*` objects
+  (no R API there); analyzers report `src/prima` without gating on it.
+  Weekly Saturday 14:47 UTC.
 - `gctorture.yaml`: quick step on pull requests, step 100 daily (03:17
   UTC) and on dispatch; a scheduled failure keeps one `gctorture` issue.
 - `platforms.yaml`: Ubuntu only, `tools/ci/platform.sh ubuntu`: `ctest/`
   with gfortran (`-Wall -pedantic`) and apt.llvm.org’s `flang-new-23`
   (`-pedantic`), and `fixtures-check` on x86_64. Weekly Saturday 14:52.
+- `alloc-failure.yaml`: weekly Saturday 14:57 UTC and on dispatch; two
+  sweeps, `tools/alloc-exercise.R` (the trampoline) and
+  `ctest/run-test --alloc` (PRIMA and the run layer without R), each
+  from a baseline that stops before the first run. Both are red until
+  \#19 is settled.
+- `mutation.yaml`: weekly Saturday 15:02 UTC and on dispatch; mutants in
+  the C `ctest/` links (`zpr_run.c`, `zpr_prima_hooks.c`), killed by its
+  three programs. Reported, never gated.
 - `vendor.yaml`: `tools/vendor-verify` (on CI it also re-vendors from
   upstream); a pull request touching `src/prima/` must change
   `src/prima/VERSION`.
@@ -259,9 +324,13 @@ Known upstream issues left as they are, for Stage 2: `<solver>_c`
 deallocates `xl_loc` when `xu_loc` is allocated
 (`if (allocated(xu_loc)) deallocate (xl_loc)`), so pass both bounds or
 neither; flang puts automatic arrays on the stack (upstream builds with
-`-mmlir -fdynamic-heap-array`, which R cannot pass), a limit on large
-`n`; `safealloc()` assigns to the array before `validate()` sees a
-failed allocation (writing through an unallocated array), and
-`validate()` now returns; and the gfortran runtime’s
-`_gfortran_os_error_at` still ends the process when an automatic array
-cannot be allocated. These are alloc-failure’s to settle.
+`-mmlir -fdynamic-heap-array`, which R cannot pass), so BOBYQA overflows
+an 8 MB stack from about `n = 350` (#18); `safealloc()` assigns to the
+array before `validate()` sees a failed allocation (writing through an
+unallocated array), and `validate()` now returns; and the gfortran
+runtime’s `_gfortran_os_error_at` still ends the process when an
+automatic array cannot be allocated. Stage 2’s alloc-failure sweeps
+found both, and both sweeps stay red on them (#19). And
+`prima_init_result()` frees `result->x` without setting it to `NULL`
+when its second `malloc()` fails, so `zpr_run_minimize()` frees nothing
+after `PRIMA_MEMORY_ALLOCATION_FAILS`.

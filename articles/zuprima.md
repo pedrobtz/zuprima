@@ -19,9 +19,9 @@ x0 <- c(-1.2, 1)
 
 ## One entry point
 
-`prima_minimize()` takes the function and a starting point. Without
-`method`, it picks the solver the way PRIMA does; with no constraints
-that is NEWUOA.
+[`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+takes the function and a starting point. Without `method`, it picks the
+solver the way PRIMA does; with no constraints that is NEWUOA.
 
 ``` r
 
