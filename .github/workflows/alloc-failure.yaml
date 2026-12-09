@@ -44,4 +44,7 @@ jobs:
       # memory" from R_alloc() and R_Calloc(), TRE's "Out of memory") and
       # the pre-check's zuprima_cannot_allocate ("zuprima cannot allocate").
       expect-pattern: "cannot allocate|could not allocate|memory exhausted|Out of memory"
+      # The runs whose failed allocation was the memory check's own, so
+      # that the sweep shows it reached the refusal path.
+      target-pattern: "zuprima cannot allocate"
       max-allocations: 5000
