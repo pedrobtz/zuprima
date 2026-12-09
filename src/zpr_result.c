@@ -111,3 +111,13 @@ SEXP zpr_result_invalid(const char *why) {
   UNPROTECT(2);
   return out;
 }
+
+SEXP zpr_result_memory(double bytes) {
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, 1));
+  SEXP nms = PROTECT(Rf_mkString("memory"));
+
+  Rf_setAttrib(out, R_NamesSymbol, nms);
+  SET_VECTOR_ELT(out, 0, Rf_ScalarReal(bytes));
+  UNPROTECT(2);
+  return out;
+}

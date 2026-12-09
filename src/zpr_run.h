@@ -94,6 +94,18 @@ prima_rc_t zpr_run_minimize(zpr_run *run);
 /* The run whose callback PRIMA would call now, or NULL: for tests. */
 const zpr_run *zpr_run_current(void);
 
+/*
+ * At least the bytes PRIMA holds on the heap at once while it runs run:
+ * the solver's work arrays, the copies its drivers and C interface make,
+ * and the temporaries the Fortran compiler makes for array expressions
+ * (design section 11, D20), from the problem's sizes alone: algorithm, n,
+ * npt, the linear constraints, m_nlcon, the bounds given and maxfun. Every
+ * term is an array PRIMA declares, at the vendored commit; zpr_run.c says
+ * which. ctest/heap-test.c checks it against the peak a malloc interposer
+ * measures. A double, as it can exceed SIZE_MAX.
+ */
+double zpr_run_memory(const zpr_run *run);
+
 /* PRIMA's constants (consts.f90, double precision): a bound at least
  * ZPR_BOUNDMAX in magnitude is no bound; ZPR_EPS is its EPS. */
 #define ZPR_BOUNDMAX (0.25 * DBL_MAX)

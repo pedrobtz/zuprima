@@ -26,7 +26,7 @@
 #' and COBYLA take bounds. UOBYQA, which builds full quadratic models from
 #' \eqn{(n + 1)(n + 2) / 2} points, is only used when asked for. Its memory
 #' grows with the fourth power of the number of variables: about 0.5 GB for
-#' 100 of them.
+#' 100 of them (see "Memory").
 #'
 #' @section Constraints:
 #' Linear constraints are `A_ineq %*% x <= b_ineq` and `A_eq %*% x == b_eq`:
@@ -60,6 +60,28 @@
 #' `zuprima_x0_adjusted` warning. A coordinate of `x0` outside the bounds
 #' by rounding error alone (at most `.Machine$double.eps` times the bound,
 #' or times 1 if the bound is smaller) is moved onto the bound the same way.
+#'
+#' @section Memory:
+#' Before PRIMA starts, zuprima estimates the most memory the solver's
+#' arrays may take at once, from PRIMA's declarations of them, then
+#' allocates that much and frees it. A run that cannot have it is refused
+#' with a `zuprima_cannot_allocate` error, and PRIMA evaluates nothing
+#' (COBYLA with `nonlinear` has evaluated `x0`, to learn how many values
+#' `nonlinear` returns). The estimate is an upper bound: on problems taking
+#' a megabyte or more, it was 1.1 to 2.5 times what the solvers took, as
+#' gfortran compiles them. It grows with the square of the number of
+#' interpolation points (`npt` in [prima_control()]; UOBYQA's
+#' \eqn{(n + 1)(n + 2) / 2}) and, for LINCOA and COBYLA, with the number of
+#' constraints; COBYLA's filter keeps up to 2000 points.
+#'
+#' The check cannot promise that the run will have its memory. Linux and
+#' macOS may grant more memory than they can supply, and supply it only
+#' when it is used; other programs may take what was free. The solvers'
+#' arrays are allocated by code the Fortran compiler generates, which
+#' cannot report that an allocation failed, so R may still end when memory
+#' runs out during a run. Built with flang 23, the solvers also keep some
+#' memory after every run, more the more evaluations it made: a compiler
+#' defect the estimate does not count.
 #'
 #' @param fn The objective, a function whose first argument is the vector
 #'   of variables.
@@ -120,6 +142,9 @@
 #' * `zuprima_invalid_value`: `fn` or `nonlinear` returned something other
 #'   than the numbers it should; the condition's `result` field holds the
 #'   result so far, and `fun` says which function it was;
+#' * `zuprima_cannot_allocate`: the solver's arrays may need more memory
+#'   than could be allocated, so the run was not started (see "Memory");
+#'   fields `solver` and `bytes`, the estimate;
 #' * `zuprima_internal_error`: PRIMA failed in a way zuprima should have
 #'   prevented, or could not allocate memory;
 #' * `zuprima_x0_adjusted` (warning): BOBYQA would not start at `x0`, see
@@ -783,6 +808,21 @@ zpr_bobyqa_start <- function(x, xl, xu, rhobeg) {
 # The list zpr_minimize() returns (src/zpr_result.c) as a zuprima_result,
 # then whatever the run has to signal.
 zpr_finish <- function(out, method, call, m_given = FALSE) {
+  if (!is.null(out$memory)) {
+    zpr_abort(
+      "zuprima_cannot_allocate",
+      paste0(
+        toupper(method),
+        "'s work arrays may need ",
+        zpr_bytes(out$memory),
+        " for this problem, and zuprima cannot allocate that much; the ",
+        "run was not started."
+      ),
+      solver = method,
+      bytes = out$memory,
+      call = call
+    )
+  }
   if (!is.null(out$invalid)) {
     zpr_abort(
       "zuprima_internal_error",
@@ -871,6 +911,16 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
     )
   }
   result
+}
+
+# A number of bytes for a message, in SI units: "6.52 GB".
+zpr_bytes <- function(x) {
+  units <- c("bytes", "kB", "MB", "GB", "TB", "PB", "EB")
+  i <- if (x < 1000) 1 else min(floor(log10(x) / 3) + 1, length(units))
+  if (i == 1) {
+    return(paste(zpr_num(x), "bytes"))
+  }
+  sprintf("%.3g %s", x / 1000^(i - 1), units[[i]])
 }
 
 zpr_expected <- function(fun, m, m_given) {

@@ -74,6 +74,7 @@ SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
                   SEXP ftarget, SEXP ctol);
 SEXP zpr_build_info(SEXP a, SEXP b, SEXP c);
 SEXP zpr_run_state(void);
+SEXP zpr_memory_test_limit(SEXP bytes);
 
 /* What reaches .Call(zpr_minimize, ...), as R/prima.R passes it. */
 typedef struct zpr_args {
@@ -91,5 +92,8 @@ SEXP zpr_result(const zpr_run *run, prima_rc_t rc, const zpr_eval *ev,
                 int ran);
 /* A list saying R's validation let through what it should not have. */
 SEXP zpr_result_invalid(const char *why);
+/* A list saying the run was not started: the bytes zpr_run_memory()
+ * estimated could not be allocated. */
+SEXP zpr_result_memory(double bytes);
 
 #endif

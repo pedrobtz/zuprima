@@ -28,6 +28,8 @@
  */
 #include <limits.h>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 #include "zpr_eval.h"
@@ -239,6 +241,47 @@ int zpr_eval_stop(void *data) {
   return ev->state != ZPR_EVAL_OK;
 }
 
+/* The memory pre-check (design section 11, D20). Before PRIMA starts, the
+ * bytes zpr_run_memory() estimates are allocated and freed at once, through
+ * R's R_Calloc(), which raises an R error when calloc() fails: that error
+ * is caught, and the run refused. Nothing runs inside PRIMA yet, so an R
+ * error here unwinds through no Fortran frame. calloc(), not malloc(): the
+ * pages of an allocation this large are mapped fresh, so calloc() need not
+ * write them, and neither touches the memory. zuprima's C allocates only
+ * through R (alloc-failure.yaml relies on it). */
+static SEXP zpr_memory_try(void *data) {
+  const size_t *bytes = data;
+  char *p = R_Calloc(*bytes, char);
+
+  R_Free(p);
+  return R_NilValue;
+}
+
+static SEXP zpr_memory_refused(SEXP cond, void *data) {
+  int *ok = data;
+
+  (void) cond;
+  *ok = 0;
+  return R_NilValue;
+}
+
+/* For tests (zpr_memory_test_limit()): the most bytes the pre-check
+ * grants, as if no more could be allocated; +Inf leaves it to calloc(). */
+static double zpr_memory_limit = INFINITY;
+
+/* Can bytes be allocated now? Past PTRDIFF_MAX no allocator would. */
+static int zpr_memory_available(double bytes) {
+  size_t size;
+  int ok = 1;
+
+  if (!(bytes <= zpr_memory_limit) || !(bytes <= (double) PTRDIFF_MAX)) {
+    return 0;
+  }
+  size = (size_t) bytes;
+  R_tryCatchError(zpr_memory_try, &size, zpr_memory_refused, &ok);
+  return ok;
+}
+
 /* Values from R's vectors, as zpr_validate() left them: a double vector,
  * or NULL for NULL. */
 static const double *zpr_doubles(SEXP x) {
@@ -338,6 +381,13 @@ SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
   }
 
   if (ran) {
+    /* Every size is known now, COBYLA's m_nlcon too. */
+    double need = zpr_run_memory(&run);
+
+    if (!zpr_memory_available(need)) {
+      UNPROTECT(1);
+      return zpr_result_memory(need);
+    }
     rc = zpr_run_minimize(&run);
   } else {
     /* The run ended at x0, before PRIMA: as if PRIMA's callback had. */
@@ -356,6 +406,12 @@ SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
   result = zpr_result(&run, rc, &ev, ran);
   UNPROTECT(1);
   return result;
+}
+
+/* For tests: the pre-check's limit, in bytes; Inf removes it. */
+SEXP zpr_memory_test_limit(SEXP bytes) {
+  zpr_memory_limit = Rf_asReal(bytes);
+  return R_NilValue;
 }
 
 /* For tests: is a run's context or record still current? Both must be
