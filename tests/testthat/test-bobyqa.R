@@ -112,7 +112,17 @@ test_that("a result has the fields of design section 5", {
   expect_s3_class(result, "zuprima_result")
   expect_named(
     result,
-    c("x", "value", "status", "success", "message", "evaluations", "method")
+    c(
+      "x",
+      "value",
+      "status",
+      "success",
+      "message",
+      "evaluations",
+      "constraint_violation",
+      "nonlinear",
+      "method"
+    )
   )
   expect_named(result$x, c("a", "b"))
   expect_type(result$value, "double")

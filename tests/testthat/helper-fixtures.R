@@ -23,7 +23,16 @@ parse_fixture_run <- function(line) {
   values <- lapply(sub(field, "\\2", pairs), parse_fixture_value)
   names(values) <- keys
   run <- values
-  for (key in c("x0", "x", "rhobeg", "rhoend", "ftarget", "f", "cstrv")) {
+  for (key in c(
+    "x0",
+    "x",
+    "rhobeg",
+    "rhoend",
+    "ftarget",
+    "ctol",
+    "f",
+    "cstrv"
+  )) {
     if (!is.null(run[[key]])) {
       run[[key]] <- as.numeric(run[[key]])
     }
@@ -82,23 +91,78 @@ fixtures_exact_for <- function(sysname, platform, fortran, fma_probe) {
     identical(fma_probe, 0)
 }
 
-# One fixture run through prima_minimize(), every option as the fixture
-# gives it.
+# The constraint of the fixtures' "ball" problem (ctest/problems.h), in the
+# same order of operations: x inside the ball of radius 2, sum(x^2) <= 4.
+ball <- function(x) {
+  s <- 0
+  for (xi in x) {
+    s <- s + xi * xi
+  }
+  s - 4
+}
+
+# One fixture run through prima_minimize(), every option and constraint as
+# the fixture driver (ctest/fixtures.c) gives it: bounds [-2, 0.5] for
+# "_bounds", sum(x) <= 3 for "_ineq", sum(x) = 3 for "_eq" and ball() for
+# "_ball". PRIMA's warnings are collected, not signalled, in the result's
+# "warnings" attribute: LINCOA's "_eq" run starts infeasible and says so.
 run_fixture <- function(run, fn = chrosen) {
-  bounded <- grepl("_bounds$", run$problem)
-  prima_minimize(
-    fn,
-    run$x0,
-    method = run$solver,
-    lower = if (bounded) -2,
-    upper = if (bounded) 0.5,
-    control = prima_control(
-      rhobeg = run$rhobeg,
-      rhoend = run$rhoend,
-      maxfun = run$maxfun,
-      ftarget = run$ftarget,
-      npt = run$npt
-    )
+  n <- as.integer(run$n)
+  has <- function(suffix) endsWith(run$problem, suffix)
+  warnings <- character(0)
+  result <- withCallingHandlers(
+    prima_minimize(
+      fn,
+      run$x0,
+      method = run$solver,
+      lower = if (has("_bounds")) -2,
+      upper = if (has("_bounds")) 0.5,
+      A_ineq = if (has("_ineq")) matrix(1, 1, n),
+      b_ineq = if (has("_ineq")) 3,
+      A_eq = if (has("_eq")) matrix(1, 1, n),
+      b_eq = if (has("_eq")) 3,
+      nonlinear = if (has("_ball")) ball,
+      control = prima_control(
+        rhobeg = run$rhobeg,
+        rhoend = run$rhoend,
+        maxfun = run$maxfun,
+        ftarget = run$ftarget,
+        npt = run$npt,
+        ctol = run$ctol
+      )
+    ),
+    zuprima_solver_warning = function(w) {
+      warnings <<- c(warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  attr(result, "warnings") <- warnings
+  result
+}
+
+# The fixture runs that start outside their constraints, and the warning
+# PRIMA gives for each (lincoa.f90:768): LINCOA's "_eq" run starts at
+# sum(x) = -6, where the constraint is sum(x) = 3. COBYLA starts anywhere
+# without a word.
+fixture_warnings <- function(run) {
+  if (run$solver == "lincoa" && run$problem == "chrosen6_eq") {
+    "LINCOA: The starting point is infeasible. LINCOA modified the right-hand sides of the constraints to make it feasible"
+  } else {
+    character(0)
+  }
+}
+
+# The constraint violation of x for a fixture run, recomputed as PRIMA
+# defines it (lincob.f90, cobyla.f90): the largest of 0, each bound's
+# violation, |sum(x) - 3| for "_eq", sum(x) - 3 for "_ineq" and ball(x).
+fixture_cstrv <- function(run, x) {
+  has <- function(suffix) endsWith(run$problem, suffix)
+  max(
+    0,
+    if (has("_bounds")) c(-2 - x, x - 0.5),
+    if (has("_ineq")) sum(x) - 3,
+    if (has("_eq")) abs(sum(x) - 3),
+    if (has("_ball")) ball(x)
   )
 }
 
@@ -119,13 +183,102 @@ expect_optimum <- function(x, value, x_star, f_star, rhoend) {
   expect_lte(max(abs(x - x_star)), sqrt(rhoend))
 }
 
-# Where the fixture problems' minima are: chrosen's is (1, ..., 1) with
-# value 0; with bounds it has no closed form, and the upstream run's x and
-# f stand for it, as minqa::bobyqa() confirms in test-bobyqa.R.
+# Where a fixture run's minimum is, for the runs that converged (status 0):
+# chrosen's global one is (1, ..., 1), with value 0, and the unconstrained
+# runs that reach it stand for it. The others stop at a local minimum: the
+# bounded and constrained problems have no closed form, and chained
+# Rosenbrock has a second minimum near (-1, 1, ..., 1), where LINCOA's
+# "chrosen6" run stops. There the upstream run's x and f stand for it, as
+# minqa confirms in test-bobyqa.R.
 fixture_optimum <- function(run) {
-  if (grepl("_bounds$", run$problem)) {
-    list(x = run$x, f = run$f)
-  } else {
+  unconstrained <- !grepl("_", run$problem)
+  if (unconstrained && max(abs(run$x - 1)) <= sqrt(run$rhoend)) {
     list(x = rep(1, run$n), f = 0)
+  } else {
+    list(x = run$x, f = run$f)
+  }
+}
+
+# The minima upstream PRIMA converges to on a fixture problem, with any of
+# its solvers: x and f of every run of the problem with status 0, in all
+# five fixture files. Chained Rosenbrock in 6 variables has two minima,
+# (1, ..., 1) and one near (-1, 1, ..., 1), and its bounded and
+# constrained variants two each; which one a run reaches depends on how
+# its arithmetic rounds. Built with fused multiply-add (gfortran 14,
+# -march=haswell, 2026-12-09), LINCOA's "chrosen6", "chrosen6_ineq" and
+# "chrosen6_eq" runs reach the minimum NEWUOA's and COBYLA's fixtures
+# reach, not their own.
+fixture_minima <- function(problem) {
+  minima <- list()
+  for (solver in names(zpr_algorithm)) {
+    for (run in read_fixtures(solver)) {
+      if (identical(run$problem, problem) && run$status == 0) {
+        minima[[length(minima) + 1]] <- list(x = run$x, f = run$f)
+      }
+    }
+  }
+  minima
+}
+
+# (x, value) at one of a fixture problem's minima, "to rhoend" as
+# expect_optimum() measures it.
+expect_known_minimum <- function(x, value, problem, rhoend, label = problem) {
+  at <- function(m) {
+    abs(value - m$f) <= rhoend * max(1, abs(m$f)) &&
+      max(abs(x - m$x)) <= sqrt(rhoend)
+  }
+  minima <- fixture_minima(problem)
+  expect_gt(length(minima), 0)
+  expect_true(
+    any(vapply(minima, at, logical(1))),
+    label = paste0(label, ", with value ", format(value, digits = 10), ",")
+  )
+}
+
+# For test-solvers.R: a fixture run through prima_minimize(), bit for bit.
+expect_fixture_exact <- function(run) {
+  label <- paste(run$solver, run$problem)
+  result <- run_fixture(run)
+  expect_identical(result$x, run$x, label = label)
+  expect_identical(result$value, run$f, label = label)
+  expect_identical(result$constraint_violation, run$cstrv, label = label)
+  expect_identical(result$evaluations, as.integer(run$nf), label = label)
+  expect_identical(result$status, fixture_status(run$status), label = label)
+  expect_identical(attr(result, "warnings"), fixture_warnings(run))
+}
+
+# On any build: a run that converged upstream converges here, to a minimum
+# upstream PRIMA reaches, "to rhoend"; one that ran out of evaluations upstream
+# (COBYLA's linear models on chained Rosenbrock) does so here, and what it
+# reports is fn and the constraints at its x.
+expect_fixture_reached <- function(run) {
+  label <- paste(run$solver, run$problem)
+  result <- run_fixture(run)
+  expect_identical(result$method, run$solver, label = label)
+  expect_identical(result$status, fixture_status(run$status), label = label)
+  expect_identical(result$value, chrosen(result$x), label = label)
+  expect_equal(
+    result$constraint_violation,
+    fixture_cstrv(run, result$x),
+    tolerance = 1e-12,
+    label = label
+  )
+  expect_identical(attr(result, "warnings"), fixture_warnings(run))
+  if (run$status == 0) {
+    expect_known_minimum(
+      result$x,
+      result$value,
+      run$problem,
+      run$rhoend,
+      label
+    )
+    expect_lte(
+      result$constraint_violation,
+      if (is.null(run$ctol)) 0 else run$ctol
+    )
+    expect_true(result$success, label = label)
+  } else {
+    expect_identical(result$evaluations, as.integer(run$maxfun), label = label)
+    expect_false(result$success, label = label)
   }
 }
