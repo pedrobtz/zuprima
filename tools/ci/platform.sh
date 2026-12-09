@@ -8,7 +8,12 @@
 # (tests/testthat/fixtures/), which were made with gfortran there. The
 # runner's gcc defaults to -march=x86-64-v3, so make test runs PRIMA with
 # fused multiply-adds, as R's build there would, and fixtures-check builds
-# it again without them, as the fixtures were (ctest/Makefile).
+# it again without them, as the fixtures were (ctest/Makefile). With
+# gfortran, heap-check measures the heap PRIMA's runs take against the
+# estimate zuprima's memory pre-check makes (design D20); not with flang,
+# which leaks the temporaries of PRIMA's vector subscripts (design section
+# 11). flang builds with -mmlir -fdynamic-heap-array, as configure gives
+# R's build (D19).
 #
 # macOS and Windows build PRIMA in the R CMD check legs; ctest/ does not
 # run there (platforms.yaml asks for Ubuntu only).
@@ -50,6 +55,10 @@ echo "::group::ctest with gfortran"
 make FC=gfortran CC=gcc FFLAGS="-O2 -g -Wall -pedantic"
 echo "::endgroup::"
 
+echo "::group::ctest heap-check with gfortran"
+make FC=gfortran CC=gcc FFLAGS="-O2 -g -Wall -pedantic" heap-check
+echo "::endgroup::"
+
 if [ "$(uname -m)" = x86_64 ]; then
   echo "::group::ctest fixtures with gfortran"
   make FC=gfortran CC=gcc FFLAGS="-O2 -g -Wall -pedantic" fixtures-check
@@ -59,3 +68,4 @@ fi
 echo "::group::ctest with $FLANG"
 make FC="$FLANG" CC=gcc FFLAGS="-O2 -pedantic"
 echo "::endgroup::"
+

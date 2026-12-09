@@ -371,6 +371,16 @@ to a run without it.
   anything else.
 - The generated `Makevars` puts `all: $(SHLIB)` before the module
   dependency rules, or no shared object is built.
+- Decided 2026-12-09 (#18, D19): flang puts automatic arrays on the C
+  stack, and `configure` gives it `-mmlir -fdynamic-heap-array`, which
+  puts them on the heap, as upstream's CMake does. It compiles a probe
+  with an automatic array, using `R CMD config FC` and `FCFLAGS` and the
+  flag, and keeps the flag only if that compiles without a message
+  (gfortran refuses `-mmlir`); it goes in `PKG_FFLAGS`, which R uses for
+  `.f90` files, with `-DZPR_HEAP_FLAG` in `PKG_CPPFLAGS` for
+  `zpr_build()$heap_flag`. Rtools' gfortran needs none, so
+  `src/Makevars.win` has neither. `ctest/Makefile` passes the flag when
+  `FC` is flang.
 
 Done 2026-12-09 (Stage 1): pre-processed at vendoring time with
 `gfortran -E -cpp -P -undef -U__GFORTRAN__` and `ppf.h`'s defaults made
@@ -395,7 +405,9 @@ right-hand side per row, or with a row whose squares are all 0;
 `nonlinear` not a function, `m_nonlinear` not a count or without
 `nonlinear`),
 `zuprima_invalid_value` (what `fn` or `nonlinear` returned; field
-`fun` says which), `zuprima_internal_error`
+`fun` says which), `zuprima_cannot_allocate` (the memory the solver may
+need could not be allocated, so the run was not started, §11; fields
+`solver` and `bytes`, D20), `zuprima_internal_error`
 (an `errstop` reached anyway, a status validation should have made
 impossible, or PRIMA unable to allocate its result). An R error inside
 `fn` is re-raised as itself, with the result so far attached as the
@@ -426,7 +438,10 @@ cannot predict, signalled after the run; fields `solver` and
   with n⁴, about 0.5 GB at `n = 100` (peak resident size, macOS x86_64);
   well below 2000 variables it asks for more than a machine has, and a
   failed allocation in PRIMA ends the process (#19). The documentation
-  says so; no limit is enforced.
+  says so; no limit is enforced. Decided 2026-12-09 (#19, D20): still no
+  limit on `n`; the memory check of §11 refuses a run whose arrays,
+  about `16 q²` bytes for UOBYQA's `q = (n + 1)(n + 2) / 2` points, cannot
+  be allocated.
 - COBYLA keeps a filter of up to 2000 points with `m + n + 2` doubles
   each, in at most 3e8 bytes: past `m + n + 2 = 18750` PRIMA cuts it, with
   a warning zuprima signals (`preproc.f90:236`). `preproc.f90` computes
@@ -442,6 +457,74 @@ Fortran frames (§4), no frame is abandoned. Results are copied into R
 vectors after `prima_minimize()` returns, then `prima_free_result()`
 releases PRIMA's copies. The history, when asked, is accumulated in a
 growable C buffer owned by an external pointer.
+
+Decided 2026-12-09 (#19, D20): PRIMA cannot survive a failed allocation.
+`safealloc()` writes to the array before it looks at the status
+(#21, row 1), and gfortran's automatic arrays and array temporaries,
+which do not check `malloc()`, call `_gfortran_os_error_at`, which ends
+the process; Stage 2's alloc-failure sweeps reached both. So zuprima
+checks a run's memory before PRIMA starts:
+
+- `zpr_run_memory()` (`src/zpr_run.c`) estimates the most bytes the
+  solver may hold at once, from PRIMA's declarations at the vendored
+  commit: the arrays each solver allocates and its automatic arrays,
+  plus the array temporaries gfortran makes in its largest steps
+  (`-Warray-temporaries`: `shiftbase`'s `transpose(zmat)`, UOBYQA's
+  `update.f90:87`, `powalg.f90:1252`, `rescue.f90:397`, COBYLA's filter
+  copies in `selectx.f90`, `trstlp`'s `reshape([A, g])`), 40 doubles per
+  variable and 64 kB. With `q` interpolation points, `k = q - n - 1`,
+  NEWUOA's model takes `2qk + 3n(q + n) + 5nq + 2nk + 5n² + 60(q + n)`
+  doubles, BOBYQA `30(q + n)` more, UOBYQA (`q = (n + 1)(n + 2) / 2`)
+  `2q(q - 1) + 2nq + 4n² + 30(q + n)`; LINCOA adds its constraint matrix
+  and its filter (`2n + 5` per point), COBYLA its constraint values and
+  filter (`2m + 2n + 5` per point, `m` constraints in all), at most
+  `min(maxfun, 2000)` points, fewer past PRIMA's 3e8-byte cut
+  (`preproc.f90:225`).
+- `zpr_eval.c` allocates that much with `R_Calloc()`, under
+  `R_tryCatchError()`, and frees it. If the allocation fails, or the
+  estimate passes 2^48 bytes (more than an x86-64 or arm64 process's
+  address space) or `PTRDIFF_MAX`, the run is refused with
+  `zuprima_cannot_allocate`; past those no allocator is asked, as
+  AddressSanitizer's ends the process rather than return `NULL`. It comes after COBYLA's evaluation at `x0`
+  (D18), which tells it how many values `nonlinear` returns; nothing of
+  PRIMA's has run, so the R error unwinds no Fortran frame.
+- The oracle is `ctest/heap-test.c` (`make heap-check`, glibc): over a
+  grid of 102 runs (each solver, 1 to 30 variables, `npt` from `n + 2`
+  to `(n + 1)(n + 2) / 2` up to `n = 20`, up to 500 linear and 200,000
+  nonlinear constraints, the filter cut included), the peak heap an
+  `LD_PRELOAD` interposer measures during the run must not exceed the
+  estimate, and the heap must be where it was when the run returns.
+  `platforms.yaml` runs it on every pull request. Measured 2026-12-09
+  (gfortran 15.2, Linux x86_64): every run within its estimate and
+  nothing left; on estimates above 1 MB the estimate is 1.11 to 1.19
+  times UOBYQA's peak, 1.77 NEWUOA's, 2.43 BOBYQA's, 1.77 to 1.93
+  LINCOA's and 1.75 to 2.10 COBYLA's. `test-memory.R` straddles the
+  estimate with a test-only limit (`zpr_memory_test_limit()`).
+
+What it cannot prevent, documented under `prima_minimize()`'s "Memory":
+
+- Linux (heuristic overcommit) and macOS grant allocations they cannot
+  back, and back them only when they are used: macOS 15 granted
+  `calloc()` of 4 TB on an 8 GB machine, and refused 1.1e15 bytes. A
+  run that passes can still run out, and then gfortran's runtime ends
+  R. So can a run whose memory another program took after the check.
+- flang 23 leaks the temporaries of a vector subscript on the left of an
+  assignment built from function results, `y(trueloc(is_nan(x))) = ZERO`
+  (`evaluate.f90:42`), which PRIMA writes at 67 lines (#22; #21, row 7):
+  a flang build keeps memory after every run, in proportion to its
+  evaluations (61 MB per LINCOA run of 2808 evaluations, `n = 20`, 500
+  constraints). The estimate does not count it, and `make heap-check`
+  runs with gfortran only.
+
+The alloc-failure sweep (`alloc-failure.yaml`, `exempt-callers`) covers
+the trampoline with PRIMA's own
+allocations exempt: those called from `zuprima.so`, which holds PRIMA's
+Fortran and C, and from `libgfortran`. zuprima's own C allocates only
+through R (`nm -u`: `R_chk_calloc` and `R_chk_free` in `zpr_eval.o`, no
+`malloc`, `calloc` or `realloc` in any `zpr_*.o` or `zuprima.o`), so the
+sweep still fails every allocation of the trampoline, the check's
+included. `ctest/run-test --alloc`, the sweep of PRIMA without R, is
+removed with its job: PRIMA cannot pass it.
 
 ## 12. Build, portability and CRAN
 
@@ -481,7 +564,13 @@ growable C buffer owned by an external pointer.
   `ALLOCATE` without `STAT=` that fails) and `_gfortran_runtime_error_at`,
   which end the process. R's compiled-code check does not list them.
   Stage 2's sweeps reach both, and a segfault in PRIMA's `safealloc()`
-  (#19).
+  (#19). Settled 2026-12-09 (#19, D20): they stay, and a run's memory is
+  checked before PRIMA starts (§11).
+- Decided 2026-12-09 (#18, D19): `R CMD check --as-cran` notes
+  `-mmlir` among "non-portable flag(s)" on a flang build. The note is
+  accepted: `cran-comments.md` explains it (roadmap, Stage 10), and CI
+  lists the flag in `_R_CHECK_COMPILATION_FLAGS_KNOWN_` (r-cmd-check's
+  `env` input) so that the `clang23` leg still fails on any other note.
 
 ## 13. Testing
 
@@ -567,7 +656,19 @@ growable C buffer owned by an external pointer.
   automatic array on the stack, and overflows an 8 MB stack from about
   510 constraints (bounds, linear and nonlinear together) at `maxfun`
   2000 or more. `ctest/run-test.c` skips the `preproc.f90:236` site
-  under flang, where it would need 300 MB of stack.
+  under flang, where it would need 300 MB of stack. Settled 2026-12-09
+  (D19): with `-mmlir -fdynamic-heap-array` the site runs under flang
+  too, and `test-limits.R` runs BOBYQA at `n = 400` and COBYLA with 600
+  constraints on builds with the flag.
+- Measured 2026-12-09 (#19's pull request, its first full run):
+  valgrind 3.26 reports `realloc()` of size 0, which gfortran's code for
+  an array constructor whose pieces are all empty calls, in PRIMA's
+  `get_lincon()` (`lincoa.f90:744-756`, `cobyla.f90:846-847`) when a
+  problem has no bounds or equality constraints; glibc frees the block
+  and nothing reads it. `tools/valgrind.supp` suppresses that kind from
+  `zuprima.so` only, whose own C calls no `realloc()`; the asan legs
+  ended at the first test that asked `calloc()` for more than 1 TB, now
+  refused without asking (§11).
 - CRAN suite under 15 s; heavy problem sets behind `skip_heavy()`.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
@@ -604,6 +705,8 @@ evaluations dominate and fewer is better).
 | D16 | PRIMA's warnings | pre-empted where predictable; the rest signalled after the run (§9) |
 | D17 | Evaluation guards | `R_tryCatch()` inside `R_UnwindProtect()`, not `R_ToplevelExec()` (§4) |
 | D18 | Constraints | COBYLA's `x0` evaluated first by zuprima; LINCOA's infeasible start signalled, not refused (§7, §9) |
+| D19 | flang's automatic arrays | on the heap: `-mmlir -fdynamic-heap-array` from `configure`; the check NOTE accepted (§8.3, §12) |
+| D20 | Memory | estimated and allocated once before PRIMA starts; refused with `zuprima_cannot_allocate` (§11) |
 
 Reasons where they are not in the section cited:
 
@@ -712,6 +815,29 @@ Reasons where they are not in the section cited:
     solver's own (`preproc.f90`, `uobyqa.f90`): `n + 2` for COBYLA,
     `(n + 1)(n + 2) / 2 + 1` for UOBYQA, whose default is at least that;
     `max(10 * rhoend, 1)` for the solvers other than BOBYQA.
+- D19 (2026-12-09, #18): flang puts automatic arrays on the C stack,
+  where gfortran puts them on the heap. Built with flang 23 and no flag,
+  in R with an 8 MB stack (`clang23`), BOBYQA overflowed from `n = 255`,
+  LINCOA from 282 and NEWUOA from 339 (`npt = 2n + 1`, `maxfun` just
+  past it), and COBYLA from 513 constraints (`n = 2`, `maxfun` 2000);
+  R reported "segfault from C stack overflow" as an R error, which
+  unwinds through Fortran. UOBYQA, whose large arrays are allocatable,
+  ran at `n = 120`. With `-mmlir -fdynamic-heap-array` each ran at
+  twice its limit. Upstream's CMake passes the same flag (#21, row 6).
+  `--as-cran` notes `-mmlir` as non-portable (§12); a CRAN NOTE that
+  `cran-comments.md` explains is the price, accepted over a patch moving
+  every automatic array of every solver to the heap by hand.
+- D20 (2026-12-09, #19): PRIMA ends R when an allocation fails (§11).
+  Among the allocations that do are gfortran's own, for automatic arrays
+  and temporaries, which no change to PRIMA's source short of a rewrite
+  reaches; so the run is checked before it starts.
+  The estimate is in C (`src/zpr_run.c`), not R, because COBYLA's size
+  is known only after zuprima's evaluation at `x0` (D18) and because
+  `ctest/` checks it against measured peaks without R. It is allocated
+  through `R_Calloc()` so that zuprima's own C still allocates only
+  through R, which the alloc-failure sweep relies on to exempt
+  `zuprima.so`. The sweep of PRIMA without R (`ctest/run-test --alloc`)
+  is removed rather than kept red.
 
 ## 16. Open questions
 
@@ -736,7 +862,11 @@ The stages, their order and exit criteria are in [roadmap.md](roadmap.md).
 
 1. Builds everywhere from package sources with R's own Fortran compiler;
    `R CMD check --as-cran` clean on every CI leg, including the
-   `flang-new` flavour; `R_init_zuprima` the only export.
+   `flang-new` flavour; `R_init_zuprima` the only export. Amended
+   2026-12-09 (D19): on a flang build `--as-cran` notes the
+   non-portable flag `-mmlir`; the CI leg knows it
+   (`_R_CHECK_COMPILATION_FLAGS_KNOWN_`), and CRAN's flang flavours
+   will show the NOTE, which `cran-comments.md` explains.
 2. No `error stop`, Fortran I/O, `exit` or stdio symbol in the shared
    object.
 3. An R error or interrupt in `fn` never crashes or leaks; it returns

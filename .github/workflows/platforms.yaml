@@ -1,7 +1,9 @@
 # The package's own per-OS checks: tools/ci/platform.sh, one job per OS.
 # Ubuntu only: ctest/, PRIMA built and run without R under gfortran and
-# flang, and the bit-for-bit comparison with the upstream fixtures
-# (roadmap Stage 1). macOS and Windows build PRIMA in the R CMD check legs.
+# flang, the bit-for-bit comparison with the upstream fixtures (roadmap
+# Stage 1), and the memory estimate against the heap PRIMA's runs take
+# (heap-check, design D20). macOS and Windows build PRIMA in the R CMD
+# check legs.
 on:
   # No `push:`. A pull request already checks its merge with main, so the
   # push after merge would check the same tree again, in every package at

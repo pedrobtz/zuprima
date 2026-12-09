@@ -22,3 +22,11 @@
   `zuprima_invalid_argument`. An `x0` that BOBYQA would move away from or
   onto a bound is moved first, with a `zuprima_x0_adjusted` warning, and
   PRIMA's remaining warnings reach R as `zuprima_solver_warning`.
+* Before PRIMA starts, `prima_minimize()` checks that the memory the
+  solver may need can be allocated, and refuses a run that cannot have
+  it with a `zuprima_cannot_allocate` error (fields `solver` and
+  `bytes`), where PRIMA would have ended R (#19). The check cannot
+  promise the memory: see "Memory" in `?prima_minimize`.
+* Built with LLVM `flang-new`, PRIMA's automatic arrays are on the heap:
+  `configure` gives flang `-mmlir -fdynamic-heap-array`, without which
+  BOBYQA overflowed the C stack from about 255 variables (#18).

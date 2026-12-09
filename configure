@@ -10,6 +10,9 @@
 #   -Wl,-exported_symbol  macOS ld64 and ld-prime
 #
 # Windows runs no configure; src/Makevars.win and zuprima-win.def do it.
+#
+# It also gives flang the flag that keeps PRIMA's automatic arrays off the
+# C stack (below).
 : "${R_HOME:=$(R RHOME)}"
 R="${R_HOME}/bin/R"
 CC=$("${R}" CMD config CC)
@@ -36,6 +39,36 @@ else
   echo "zuprima: PRIMA's Fortran symbols stay exported"
 fi
 rm -f "${tmp}/t.c" "${tmp}/t.map" "${tmp}/t.so"
+
+# Automatic arrays on the heap (design D19, #18). flang puts PRIMA's
+# automatic arrays on the C stack, also under -fno-stack-arrays, and
+# BOBYQA's overflow an 8 MB stack from about n = 350; COBYLA's filter from
+# about 510 constraints. flang's -mmlir -fdynamic-heap-array, which
+# upstream's own CMake build passes, puts them on the heap. A Fortran file
+# with an automatic array is compiled with it: gfortran rejects -mmlir (and
+# already uses the heap), and a flang that does not know the option exits
+# with an error, so either gets nothing. Any message counts as a refusal.
+FC=$("${R}" CMD config FC)
+FCFLAGS=$("${R}" CMD config FCFLAGS)
+heapflags='-mmlir -fdynamic-heap-array'
+printf '%s\n' \
+  'subroutine zpr_heap_probe(n, y)' \
+  'integer, intent(in) :: n' \
+  'double precision, intent(out) :: y' \
+  'double precision :: a(n)' \
+  'a = 1' \
+  'y = sum(a)' \
+  'end subroutine zpr_heap_probe' > "${tmp}/t.f90"
+if (cd "${tmp}" && ${FC} ${FCFLAGS} ${heapflags} -c t.f90 -o t.o) > "${tmp}/t.log" 2>&1 &&
+  ! grep . "${tmp}/t.log" > /dev/null; then
+  echo "zuprima: ${FC} takes ${heapflags}: PRIMA's automatic arrays on the heap"
+  heapdefs='-DZPR_HEAP_FLAG'
+else
+  heapflags=''
+  heapdefs=''
+fi
+rm -f "${tmp}/t.f90" "${tmp}/t.o" "${tmp}/t.log"
 rmdir "${tmp}"
 
-sed "s|@ZPR_EXPORT_LDFLAGS@|${ldflags}|" src/Makevars.in > src/Makevars
+sed -e "s|@ZPR_EXPORT_LDFLAGS@|${ldflags}|" -e "s|@ZPR_HEAP_FFLAGS@|${heapflags}|" \
+  -e "s|@ZPR_HEAP_CPPFLAGS@|${heapdefs}|" src/Makevars.in > src/Makevars

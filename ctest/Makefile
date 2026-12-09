@@ -1,12 +1,15 @@
 # ctest: PRIMA as zuprima vendors and patches it (src/prima/, src/zpr_prima_hooks.c),
 # with zuprima's run layer (src/zpr_run.c) and build probe
 # (src/zpr/zpr_probe.f90), built and run without R (roadmap Stages 1 and
-# 2). tools/ci/platform.sh runs it with gfortran and with flang;
-# alloc-failure.yaml and mutation.yaml run its programs too.
+# 2). tools/ci/platform.sh runs it with gfortran and with flang, and
+# heap-check with gfortran; mutation.yaml runs its programs too.
 #
 #   make                     build with $(FC) and $(CC), run every test
 #   make FC=flang-new-18     the same with another Fortran compiler
 #   make fixtures-check      compare with tests/testthat/fixtures/
+#   make heap-check          the memory estimate against the peak heap
+#                            measured in each solver's runs, and no byte
+#                            left after them (Linux, glibc; gfortran)
 #   make programs            build the test programs, run nothing
 #   make clean
 #
@@ -31,6 +34,10 @@ FIXTURE_CFLAGS = -ffp-contract=off
 # to -march=x86-64-v3. fixtures-check turns contraction off, in its own
 # build; make test keeps the compiler's default, as R's build would.
 NO_FMA = -ffp-contract=off
+# flang puts automatic arrays on the C stack, where PRIMA's overflow it at
+# moderate sizes; R's build gives flang -mmlir -fdynamic-heap-array
+# (configure, design D19), and so does this, whatever FFLAGS says.
+HEAP_FFLAGS = $(if $(findstring flang,$(notdir $(FC))),-mmlir -fdynamic-heap-array)
 LDFLAGS =
 
 SRC = ../src
@@ -43,13 +50,13 @@ LIB = $(B)/libzprima.a
 CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
 
 .NOTPARALLEL:
-.PHONY: all test programs warnings fixtures-check compare-fixtures clean
+.PHONY: all test programs warnings fixtures-check compare-fixtures heap-check clean
 
 all: test
 
 $(B)/%.o: $(SRC)/%.f90
 	@mkdir -p $(dir $@)
-	$(FC) $(FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
+	$(FC) $(FFLAGS) $(HEAP_FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
 
 $(B)/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
@@ -74,8 +81,28 @@ $(B)/run-test: run-test.c problems.h $(LIB)
 	$(FC) $(LDFLAGS) -o $@ $(B)/run-test.o $(LIB)
 
 $(B)/hooks-test: hooks-test.f90 $(LIB)
-	$(FC) $(FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
+	$(FC) $(FFLAGS) $(HEAP_FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
 	$(FC) $(LDFLAGS) -o $@ $(B)/hooks-test.o $(LIB)
+
+# The heap interposer and the memory estimate's oracle (design D20): glibc
+# only, as the interposer calls glibc's own allocator. It fails under flang
+# 23, which leaks the temporaries of PRIMA's vector subscripts (design
+# section 11), so CI runs it with gfortran.
+$(B)/heap-peak.so: heap-peak.c
+	@mkdir -p $(B)
+	$(CC) -O2 -g -Wall -Wextra -shared -fPIC -o $@ heap-peak.c
+
+$(B)/heap-test: heap-test.c problems.h $(LIB)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c heap-test.c -o $(B)/heap-test.o
+	$(FC) $(LDFLAGS) -o $@ $(B)/heap-test.o $(LIB) -ldl
+
+heap-check:
+	@if [ "$$(uname -s)" != Linux ]; then \
+	  echo "heap-check: the interposer needs glibc; skipped on $$(uname -s)"; \
+	else \
+	  $(MAKE) $(B)/heap-test $(B)/heap-peak.so && \
+	  LD_PRELOAD=$(abspath $(B)/heap-peak.so) $(B)/heap-test; \
+	fi
 
 $(B)/fixtures: fixtures.c problems.h $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FIXTURE_CFLAGS) -c fixtures.c -o $(B)/fixtures.o

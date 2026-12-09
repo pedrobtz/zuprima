@@ -78,4 +78,5 @@ One row per limit the package enforces. "Straddled by" is the test of
 | bound width   | `2 * .Machine$double.eps`                  | `test-validate.R`; `ctest/run-test.c` (sites) |
 | large `n`     | variables, 2000 (`zuprima_large_problem`)  | `test-limits.R` |
 | largest `n`   | variables, 46339 (PRIMA's 32-bit `(n + 1)(n + 2)`) | `test-limits.R` |
+| memory        | bytes, `zpr_run_memory()`'s estimate, allocated once before PRIMA starts; refused unasked past 2^48 or `PTRDIFF_MAX` | `test-memory.R` (a test-only limit at the estimate - 1, the estimate and + 1, each solver; problems past 2^48 and `PTRDIFF_MAX`); `ctest/heap-test.c` `make heap-check` (estimate at or above the measured peak heap, nothing left; gfortran, platforms.yaml) |
 <!-- markdownlint-enable MD013 -->

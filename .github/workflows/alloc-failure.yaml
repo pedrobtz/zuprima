@@ -20,34 +20,31 @@ jobs:
   # The evaluation trampoline: R calling PRIMA calling R, every path of
   # src/zpr_eval.c, in tools/alloc-exercise.R. The baseline is the same
   # script stopped before its first run, so the floor covers R's start-up
-  # and library(zuprima), about 22,200 allocations. With the default
-  # baseline, R's start-up alone, the first 300 positions all fell in
-  # library() and failed in R's own code. The first run reaches PRIMA
-  # about 300 allocations after this floor, and the sweep goes 700 into it.
+  # and library(zuprima), about 22,000 allocations.
+  #
+  # PRIMA's own allocations are exempt: those called from zuprima.so, where
+  # gfortran's code for PRIMA allocates its arrays and temporaries without
+  # checking malloc, and PRIMA's C interface its result; and libgfortran's,
+  # which ends the process when one fails (design section 11). zuprima's own
+  # C allocates only through R (R_alloc(), R_Calloc(), R's vectors), from
+  # libR, so every allocation of the trampoline is still counted and failed:
+  # R's in fn and nonlinear, the trampoline's, and the memory pre-check's,
+  # which refuses the run with zuprima_cannot_allocate. The workload counts
+  # about 4,600 allocations past the floor, and the sweep takes them all.
+  #
+  # ctest/run-test is not swept: PRIMA cannot survive a failed allocation of
+  # its own, and the pre-check stands before it (design section 11, #19).
   trampoline:
     uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
     with:
       baseline-run: Rscript tools/alloc-exercise.R startup
       run: Rscript tools/alloc-exercise.R
+      exempt-callers: "zuprima.so|libgfortran"
       # R's own failures ("cannot allocate vector", "could not allocate
       # memory" from R_alloc() and R_Calloc(), TRE's "Out of memory") and
-      # zuprima_internal_error for PRIMA's result.
+      # the pre-check's zuprima_cannot_allocate ("zuprima cannot allocate").
       expect-pattern: "cannot allocate|could not allocate|memory exhausted|Out of memory"
-      max-allocations: 1000
-
-  # PRIMA and zuprima's run layer without R: ctest/run-test --alloc. The
-  # baseline builds it with the interposer unset, so the build's
-  # allocations are not counted, then runs it with --startup, which does
-  # nothing: the floor is what the C and Fortran runtimes allocate before
-  # main(), and the sweep starts at the workload's first allocation. The
-  # shell's own allocations (about 15, before it execs the program) stay
-  # under that floor.
-  ctest:
-    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
-    with:
-      baseline-run: >-
-        env -u LD_PRELOAD make -C ctest programs FC=gfortran CC=gcc > /dev/null
-        && ctest/build/gfortran/run-test --startup
-      run: ctest/build/gfortran/run-test --alloc
-      expect-pattern: "cannot allocate"
-      max-allocations: 300
+      # The runs whose failed allocation was the memory check's own, so
+      # that the sweep shows it reached the refusal path.
+      target-pattern: "zuprima cannot allocate"
+      max-allocations: 5000

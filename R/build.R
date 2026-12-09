@@ -4,7 +4,9 @@
 # b = 1 - 2^-30 and c = -1, which is 0 when the product is rounded before
 # the sum and -2^-60 when the compiler fuses them into one multiply-add.
 # The tests use it to decide whether the upstream fixtures can match bit
-# for bit (design section 13).
+# for bit (design section 13). `heap_flag`: whether configure gave the
+# Fortran compiler flang's -mmlir -fdynamic-heap-array, which keeps PRIMA's
+# automatic arrays off the C stack (design D19).
 zpr_build <- function() {
   .Call(zpr_build_info, 1 + 2^-30, 1 - 2^-30, -1)
 }
