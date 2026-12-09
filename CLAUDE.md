@@ -43,9 +43,10 @@ vendored PRIMA under `src/prima/`, patched, and builds it CRAN-clean
 with gfortran and `flang-new` 23; `ctest/` drives it from C, and
 upstream’s own build gave the fixtures. Stage 2 added the evaluation
 trampoline and `prima_minimize(method = "bobyqa")` with
-[`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md);
-the other solvers, `method = NULL` and constraints are Stage 3’s. The
-roadmap in `.agents/roadmap.md` takes it to v0.1.0.
+[`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md).
+Stage 3 added the other four solvers, `method = NULL` and every
+constraint kind; `callback` and `history` are Stage 4’s. The roadmap in
+`.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -109,9 +110,12 @@ To be written as stages land; see `.agents/design.md` §4.
   `x0`, and the constants R’s validation shares with PRIMA.
 - `src/zpr_eval.c`: the trampoline and the `.Call` entries
   (`zpr_minimize`, `zpr_build_info`, `zpr_run_state` for tests). Each
-  evaluation calls `fn` under `R_tryCatch()` (errors, interrupts) inside
-  `R_UnwindProtect()`, whose clean-up `longjmp`s back past its own frame
-  only (D17). `src/zpr_validate.c` repeats R’s checks (a failure is
+  evaluation calls `fn`, then `nonlinear` if there is one, under
+  `R_tryCatch()` (errors, interrupts) inside `R_UnwindProtect()`, whose
+  clean-up `longjmp`s back past its own frame only (D17). For COBYLA
+  with `nonlinear`, the first evaluation, at `x0`, runs before PRIMA,
+  learns `m`, and reaches PRIMA as `f0` and `nlconstr0` (D18).
+  `src/zpr_validate.c` repeats R’s checks (a failure is
   `zuprima_internal_error`); `src/zpr_result.c` returns the run as a
   list that `R/prima.R`’s `zpr_finish()` turns into the result and the
   conditions.
@@ -122,11 +126,13 @@ To be written as stages land; see `.agents/design.md` §4.
 - `R/prima.R`:
   [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
   [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md),
-  validation (every default made explicit; `x0` moved where BOBYQA would
-  start, with `zuprima_x0_adjusted`), and `zpr_finish()`: status names,
-  PRIMA’s warnings as `zuprima_solver_warning`, then the condition from
-  `fn` raised again with `result`. `R/conditions.R`: the condition
-  helpers.
+  the solver choice (`zpr_method()`, PRIMA’s Python rule), validation
+  (every default made explicit, per solver; linear constraints passed as
+  `t(A)`, row-major; `x0` moved where BOBYQA would start, with
+  `zuprima_x0_adjusted`), and `zpr_finish()`: status names, PRIMA’s
+  warnings as `zuprima_solver_warning`, then the condition from `fn` or
+  `nonlinear` raised again with `result`. `R/conditions.R`: the
+  condition helpers.
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
   `-Wl,-exported_symbol,_R_init_zuprima`; `PKG_CFLAGS = $(C_VISIBILITY)`
@@ -225,16 +231,29 @@ These are fixed by the design before any code exists:
   reaching them. `test-evaluate.R`: the trampoline (a logging `fn`;
   errors, interrupts, invalid values, non-local exits, nesting;
   `expect_no_run_left()`). `test-validate.R`, `test-limits.R`,
-  `test-warnings.R` (one test per PRIMA warning site BOBYQA can reach,
-  with `ctest/run-test.c` showing PRIMA’s side).
+  `test-warnings.R` (one test per PRIMA warning site the solvers can
+  reach, with `ctest/run-test.c` showing PRIMA’s side).
+
+- `test-solvers.R`: NEWUOA, UOBYQA, LINCOA and COBYLA fixtures bit for
+  bit where `fixtures_exact()` says so; elsewhere a converged run
+  reaches one of the minima upstream’s runs of the problem reach
+  (`fixture_minima()`, `expect_known_minimum()`; chained Rosenbrock has
+  two). `minqa` and `nloptr` as second oracles; Hock and Schittkowski
+  problems with published optima (`helper-problems.R`).
+  `test-constraints.R`: `constraint_violation` and `nonlinear`
+  recomputed in R, `nonlinear` through the trampoline, refused rows.
+  `test-method.R`: `method = NULL` against PRIMA’s Python rule
+  (`helper-method.R`).
 
 - `ctest/run-test.c`: the run layer without R (stop, nesting, records),
-  PRIMA’s warning sites and the inputs just inside them,
-  `zpr_bobyqa_start()` against PRIMA’s first evaluated point, the probe;
-  `--alloc` is alloc-failure’s workload and `--startup` its baseline.
+  PRIMA’s warning sites and the inputs just inside them (each solver’s
+  `MAXFUN`, LINCOA’s zero rows and infeasible start, COBYLA’s filter),
+  COBYLA given `f0` and `nlconstr0` against COBYLA evaluating `x0`
+  itself, `zpr_bobyqa_start()` against PRIMA’s first evaluated point,
+  the probe; `--alloc` is alloc-failure’s workload and `--startup` its
+  baseline.
 
-Planned (design §13): `nloptr` as an oracle, Moré–Garbow–Hillstrom
-problems.
+Planned (design §13): Moré–Garbow–Hillstrom problems (Stage 6).
 
 ## Continuous integration
 
@@ -325,12 +344,18 @@ deallocates `xl_loc` when `xu_loc` is allocated
 (`if (allocated(xu_loc)) deallocate (xl_loc)`), so pass both bounds or
 neither; flang puts automatic arrays on the stack (upstream builds with
 `-mmlir -fdynamic-heap-array`, which R cannot pass), so BOBYQA overflows
-an 8 MB stack from about `n = 350` (#18); `safealloc()` assigns to the
-array before `validate()` sees a failed allocation (writing through an
+an 8 MB stack from about `n = 350`, and COBYLA, whose filter is `m` by
+`min(2000, maxfun)` doubles, from about 510 constraints (#18; `ctest`
+skips the filter site under flang); `safealloc()` assigns to the array
+before `validate()` sees a failed allocation (writing through an
 unallocated array), and `validate()` now returns; and the gfortran
 runtime’s `_gfortran_os_error_at` still ends the process when an
 automatic array cannot be allocated. Stage 2’s alloc-failure sweeps
 found both, and both sweeps stay red on them (#19). And
 `prima_init_result()` frees `result->x` without setting it to `NULL`
 when its second `malloc()` fails, so `zpr_run_minimize()` frees nothing
-after `PRIMA_MEMORY_ALLOCATION_FAILS`.
+after `PRIMA_MEMORY_ALLOCATION_FAILS`. That second `malloc()` is of
+`m_nlcon` doubles, 0 for every run without nonlinear constraints: where
+`malloc(0)` returns `NULL` (not glibc, macOS or Windows), every such run
+would be an internal error. Found in Stage 3; and LINCOA never sets
+`ZERO_LINEAR_CONSTRAINT` at this commit.

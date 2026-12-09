@@ -80,8 +80,11 @@ does; with no constraints that is NEWUOA.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">res</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span><span class="op">)</span></span>
 <span><span class="va">res</span><span class="op">$</span><span class="va">x</span></span>
+<span><span class="co">#&gt; [1] 1.000001 1.000001</span></span>
 <span><span class="va">res</span><span class="op">$</span><span class="va">value</span></span>
-<span><span class="va">res</span><span class="op">$</span><span class="va">status</span></span></code></pre></div>
+<span><span class="co">#&gt; [1] 2.665025e-13</span></span>
+<span><span class="va">res</span><span class="op">$</span><span class="va">status</span></span>
+<span><span class="co">#&gt; [1] "small_trust_region"</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="constraints-choose-the-solver">Constraints choose the solver<a class="anchor" aria-label="anchor" href="#constraints-choose-the-solver"></a>
@@ -90,9 +93,24 @@ does; with no constraints that is NEWUOA.</p>
 <code>nonlinear(x) &lt;= 0</code> COBYLA. The result has the same shape
 whichever runs, and <code>res$method</code> says which one did.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span>, upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, A_ineq <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span>, <span class="fl">1</span><span class="op">)</span>, b_ineq <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, nonlinear <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">x</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">box</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span>, upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">line</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, A_ineq <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">1</span><span class="op">)</span>, <span class="fl">1</span><span class="op">)</span>, b_ineq <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">disc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, nonlinear <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/sum.html" class="external-link">sum</a></span><span class="op">(</span><span class="va">x</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">box</span>, <span class="va">line</span>, <span class="va">disc</span><span class="op">)</span>, <span class="va">`[[`</span>, <span class="st">"method"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1] "bobyqa" "lincoa" "cobyla"</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span>box <span class="op">=</span> <span class="va">box</span><span class="op">$</span><span class="va">x</span>, line <span class="op">=</span> <span class="va">line</span><span class="op">$</span><span class="va">x</span>, disc <span class="op">=</span> <span class="va">disc</span><span class="op">$</span><span class="va">x</span><span class="op">)</span></span>
+<span><span class="co">#&gt;           [,1]      [,2]</span></span>
+<span><span class="co">#&gt; box  0.5000000 0.2500000</span></span>
+<span><span class="co">#&gt; line 0.6187956 0.3812044</span></span>
+<span><span class="co">#&gt; disc 0.7864155 0.6176979</span></span></code></pre></div>
+<p><code>constraint_violation</code> says how far the answer is outside
+the constraints, and <code>success</code> whether that is within
+<code>ctol</code>.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">disc</span><span class="op">$</span><span class="va">constraint_violation</span></span>
+<span><span class="co">#&gt; [1] 2.000107e-10</span></span>
+<span><span class="va">disc</span><span class="op">$</span><span class="va">success</span></span>
+<span><span class="co">#&gt; [1] TRUE</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="stopping-a-run-by-choice-or-by-error">Stopping a run, by choice or by error<a class="anchor" aria-label="anchor" href="#stopping-a-run-by-choice-or-by-error"></a>
@@ -101,7 +119,7 @@ whichever runs, and <code>res$method</code> says which one did.</p>
 cleanly. An error inside the objective never takes R down: the run
 stops, and the error is raised again with the best result so far
 attached, so a long run that fails late is not lost.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/prima_minimize.html">prima_minimize</a></span><span class="op">(</span><span class="va">rosen</span>, <span class="va">x0</span>, callback <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">x</span>, <span class="va">value</span>, <span class="va">...</span><span class="op">)</span> <span class="va">value</span> <span class="op">&lt;</span> <span class="fl">1e-4</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">calls</span> <span class="op">&lt;-</span> <span class="fl">0</span></span>
@@ -119,7 +137,7 @@ attached, so a long run that fails late is not lost.</p>
 <p><code>bobyqa()</code>, <code>newuoa()</code> and
 <code>uobyqa()</code> take <code>minqa</code>’s arguments and return its
 shape, so existing code changes only the package it loads.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">bobyqa</span><span class="op">(</span><span class="va">x0</span>, <span class="va">rosen</span>, lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span>, upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">

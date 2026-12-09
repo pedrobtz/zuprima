@@ -21,9 +21,10 @@ prima_control(
 - rhobeg:
 
   The initial trust-region radius: roughly the size of the first steps.
-  `NULL` takes PRIMA's default: 1, or a quarter of the smallest distance
-  between a lower and an upper bound if that is smaller. BOBYQA requires
-  it to be at most half that distance.
+  `NULL` takes PRIMA's default: 1, or `10 * rhoend` if that is larger;
+  for BOBYQA, 1 or a quarter of the smallest distance between a lower
+  and an upper bound, whichever is smaller. BOBYQA requires it to be at
+  most half that distance.
 
 - rhoend:
 
@@ -34,22 +35,28 @@ prima_control(
 - maxfun:
 
   The most evaluations of `fn`: `NULL` for PRIMA's default, 500 per
-  variable. At least the number of variables plus 3.
+  variable (UOBYQA: at least \\(n + 1)(n + 2) / 2 + 1\\). At least the
+  number of variables plus 3 (COBYLA: plus 2; UOBYQA: \\(n + 1)(n + 2) /
+  2 + 1\\).
 
 - ftarget:
 
-  The run ends as soon as `fn` is at most `ftarget`.
+  The run ends as soon as `fn` is at most `ftarget` (for LINCOA and
+  COBYLA, at a point within `ctol` of the constraints).
 
 - npt:
 
-  The number of points in BOBYQA's quadratic models: `NULL` for PRIMA's
-  default, twice the number of variables plus 1. Between the number of
-  variables plus 2 and \\(n + 1)(n + 2) / 2\\, and less than `maxfun`.
+  The number of points in the quadratic models of NEWUOA, BOBYQA and
+  LINCOA: `NULL` for PRIMA's default, twice the number of variables
+  plus 1. Between the number of variables plus 2 and \\(n + 1)(n + 2) /
+  2\\, and less than `maxfun`. UOBYQA and COBYLA do not use it.
 
 - ctol:
 
   The largest constraint violation a solution may have, for LINCOA and
-  COBYLA; `NULL` for PRIMA's default. BOBYQA does not use it.
+  COBYLA: `NULL` for PRIMA's default, `sqrt(.Machine$double.eps)`. It
+  decides which point the run returns and whether it is a `success`, not
+  the steps it takes. NEWUOA, UOBYQA and BOBYQA do not use it.
 
 - history:
 

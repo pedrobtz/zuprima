@@ -27,8 +27,11 @@ solver the way PRIMA does; with no constraints that is NEWUOA.
 
 res <- prima_minimize(rosen, x0)
 res$x
+#> [1] 1.000001 1.000001
 res$value
+#> [1] 2.665025e-13
 res$status
+#> [1] "small_trust_region"
 ```
 
 ## Constraints choose the solver
@@ -39,9 +42,27 @@ runs, and `res$method` says which one did.
 
 ``` r
 
-prima_minimize(rosen, x0, lower = c(-2, -2), upper = c(0.5, 2))
-prima_minimize(rosen, x0, A_ineq = matrix(c(1, 1), 1), b_ineq = 1)
-prima_minimize(rosen, x0, nonlinear = function(x) sum(x^2) - 1)
+box <- prima_minimize(rosen, x0, lower = c(-2, -2), upper = c(0.5, 2))
+line <- prima_minimize(rosen, x0, A_ineq = matrix(c(1, 1), 1), b_ineq = 1)
+disc <- prima_minimize(rosen, x0, nonlinear = function(x) sum(x^2) - 1)
+sapply(list(box, line, disc), `[[`, "method")
+#> [1] "bobyqa" "lincoa" "cobyla"
+rbind(box = box$x, line = line$x, disc = disc$x)
+#>           [,1]      [,2]
+#> box  0.5000000 0.2500000
+#> line 0.6187956 0.3812044
+#> disc 0.7864155 0.6176979
+```
+
+`constraint_violation` says how far the answer is outside the
+constraints, and `success` whether that is within `ctol`.
+
+``` r
+
+disc$constraint_violation
+#> [1] 2.000107e-10
+disc$success
+#> [1] TRUE
 ```
 
 ## Stopping a run, by choice or by error

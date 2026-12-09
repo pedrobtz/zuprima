@@ -57,9 +57,10 @@
 
 <dl><dt id="arg-rhobeg">rhobeg<a class="anchor" aria-label="anchor" href="#arg-rhobeg"></a></dt>
 <dd><p>The initial trust-region radius: roughly the size of the
-first steps. <code>NULL</code> takes PRIMA's default: 1, or a quarter of the
-smallest distance between a lower and an upper bound if that is
-smaller. BOBYQA requires it to be at most half that distance.</p></dd>
+first steps. <code>NULL</code> takes PRIMA's default: 1, or <code>10 * rhoend</code> if
+that is larger; for BOBYQA, 1 or a quarter of the smallest distance
+between a lower and an upper bound, whichever is smaller. BOBYQA
+requires it to be at most half that distance.</p></dd>
 
 
 <dt id="arg-rhoend">rhoend<a class="anchor" aria-label="anchor" href="#arg-rhoend"></a></dt>
@@ -70,23 +71,30 @@ At least 0 and at most <code>rhobeg</code>.</p></dd>
 
 <dt id="arg-maxfun">maxfun<a class="anchor" aria-label="anchor" href="#arg-maxfun"></a></dt>
 <dd><p>The most evaluations of <code>fn</code>: <code>NULL</code> for PRIMA's default,
-500 per variable. At least the number of variables plus 3.</p></dd>
+500 per variable (UOBYQA: at least \((n + 1)(n + 2) / 2 + 1\)). At
+least the number of variables plus 3 (COBYLA: plus 2; UOBYQA:
+\((n + 1)(n + 2) / 2 + 1\)).</p></dd>
 
 
 <dt id="arg-ftarget">ftarget<a class="anchor" aria-label="anchor" href="#arg-ftarget"></a></dt>
-<dd><p>The run ends as soon as <code>fn</code> is at most <code>ftarget</code>.</p></dd>
+<dd><p>The run ends as soon as <code>fn</code> is at most <code>ftarget</code> (for
+LINCOA and COBYLA, at a point within <code>ctol</code> of the constraints).</p></dd>
 
 
 <dt id="arg-npt">npt<a class="anchor" aria-label="anchor" href="#arg-npt"></a></dt>
-<dd><p>The number of points in BOBYQA's quadratic models: <code>NULL</code> for
-PRIMA's default, twice the number of variables plus 1. Between the
-number of variables plus 2 and \((n + 1)(n + 2) / 2\), and less than
-<code>maxfun</code>.</p></dd>
+<dd><p>The number of points in the quadratic models of NEWUOA,
+BOBYQA and LINCOA: <code>NULL</code> for PRIMA's default, twice the number of
+variables plus 1. Between the number of variables plus 2 and
+\((n + 1)(n + 2) / 2\), and less than <code>maxfun</code>. UOBYQA and COBYLA do
+not use it.</p></dd>
 
 
 <dt id="arg-ctol">ctol<a class="anchor" aria-label="anchor" href="#arg-ctol"></a></dt>
 <dd><p>The largest constraint violation a solution may have, for
-LINCOA and COBYLA; <code>NULL</code> for PRIMA's default. BOBYQA does not use it.</p></dd>
+LINCOA and COBYLA: <code>NULL</code> for PRIMA's default,
+<code>sqrt(.Machine$double.eps)</code>. It decides which point the run returns
+and whether it is a <code>success</code>, not the steps it takes. NEWUOA, UOBYQA
+and BOBYQA do not use it.</p></dd>
 
 
 <dt id="arg-history">history<a class="anchor" aria-label="anchor" href="#arg-history"></a></dt>
