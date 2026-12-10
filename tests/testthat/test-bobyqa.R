@@ -24,7 +24,7 @@ test_that("BOBYQA reproduces the upstream fixtures bit for bit", {
 })
 
 test_that("BOBYQA reaches the fixtures' optima to rhoend on any build", {
-  for (run in read_fixtures("bobyqa")) {
+  for (run in fixture_runs("bobyqa")) {
     result <- run_fixture(run)
     optimum <- fixture_optimum(run)
     expect_identical(result$status, "small_trust_region", label = run$problem)
@@ -36,7 +36,7 @@ test_that("BOBYQA reaches the fixtures' optima to rhoend on any build", {
 
 test_that("minqa's BOBYQA reaches the same optima", {
   skip_if_not_installed("minqa")
-  for (run in read_fixtures("bobyqa")) {
+  for (run in fixture_runs("bobyqa")) {
     bounded <- grepl("_bounds$", run$problem)
     theirs <- minqa::bobyqa(
       run$x0,

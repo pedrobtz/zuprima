@@ -18,7 +18,7 @@ for (solver in c("newuoa", "uobyqa", "lincoa", "cobyla")) {
   test_that(paste(solver, "reaches the fixtures' minima on any build"), {
     # Where the runs are the fixtures' bit for bit, they reach them.
     skip_if(fixtures_exact(), "this build reproduces the fixtures exactly")
-    for (run in read_fixtures(solver)) {
+    for (run in fixture_runs(solver)) {
       expect_fixture_reached(run)
     }
   })
@@ -55,7 +55,7 @@ test_that("the fixtures cover every constraint kind for LINCOA and COBYLA", {
 
 test_that("minqa's NEWUOA reaches the minima upstream PRIMA reaches", {
   skip_if_not_installed("minqa")
-  for (run in read_fixtures("newuoa")) {
+  for (run in fixture_runs("newuoa")) {
     theirs <- minqa::newuoa(
       run$x0,
       chrosen,
@@ -73,7 +73,7 @@ test_that("minqa's NEWUOA reaches the minima upstream PRIMA reaches", {
 
 test_that("minqa's UOBYQA reaches the minima upstream PRIMA reaches", {
   skip_if_not_installed("minqa")
-  for (run in read_fixtures("uobyqa")) {
+  for (run in fixture_runs("uobyqa")) {
     theirs <- minqa::uobyqa(
       run$x0,
       chrosen,
@@ -90,7 +90,7 @@ test_that("minqa's UOBYQA reaches the minima upstream PRIMA reaches", {
 
 test_that("nloptr's COBYLA reaches the minima upstream PRIMA reaches on the constrained fixtures", {
   skip_if_not_installed("nloptr")
-  for (run in read_fixtures("cobyla")) {
+  for (run in fixture_runs("cobyla")) {
     if (run$status != 0) {
       next
     }

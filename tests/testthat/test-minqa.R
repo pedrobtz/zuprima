@@ -533,10 +533,7 @@ test_that("arguments minqa would refuse are refused, naming them", {
       control = list(),
       pattern = NULL
     ) {
-      err <- expect_error(
-        front_end(method, par, fn, control = control),
-        class = "zuprima_invalid_argument"
-      )
+      err <- invalid_refusal(front_end(method, par, fn, control = control))
       if (!is.null(pattern)) {
         expect_match(conditionMessage(err), pattern, fixed = TRUE)
       }

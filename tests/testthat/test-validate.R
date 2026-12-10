@@ -437,7 +437,8 @@ test_that("BOBYQA starts where R says, on random problems", {
   eps <- .Machine$double.eps
   ran <- 0
   adjusted <- 0
-  for (i in seq_len(300)) {
+  draws <- cases(40, 300)
+  for (i in seq_len(draws)) {
     n <- sample(1:4, 1)
     scale <- 10^sample(-3:6, 1)
     lower <- stats::runif(n, -2, 1) * scale
@@ -493,8 +494,8 @@ test_that("BOBYQA starts where R says, on random problems", {
     }
   }
   # Not vacuous: most problems ran, and many started away from x0.
-  expect_gt(ran, 150)
-  expect_gt(adjusted, 50)
+  expect_gt(ran, draws / 2)
+  expect_gt(adjusted, draws / 6)
 })
 
 test_that("random invalid arguments are all refused before PRIMA runs", {
@@ -519,7 +520,7 @@ test_that("random invalid arguments are all refused before PRIMA runs", {
     npt = list(4, 11, 100, 0),
     ftarget = list(NA, "x")
   )
-  for (i in seq_len(300)) {
+  for (i in seq_len(cases(100, 300))) {
     args <- valid
     broken <- sample(names(invalid), sample(1:3, 1))
     for (name in broken) {
@@ -570,7 +571,7 @@ test_that("random invalid constraints are all refused before PRIMA runs", {
     maxfun = list(3, 0, 2^31),
     ctol = list(-1, NaN)
   )
-  for (i in seq_len(100)) {
+  for (i in seq_len(cases(50, 100))) {
     method <- sample(list(NULL, "lincoa", "cobyla"), 1)[[1]]
     args <- valid
     if (!identical(method, "cobyla")) {
@@ -740,16 +741,20 @@ test_that("the C check refuses what R's would, as an internal error", {
       )
     )
   )
+  # One expectation for all of them (a label made for each of some 200
+  # cost half a second): the changes the C check let through are listed,
+  # and none is the pass.
+  accepted <- character(0)
   for (method in names(ok)) {
     for (change in c(common, broken[[method]])) {
       args <- ok[[method]]
       args[names(change)] <- change
-      expect_true(
-        is.character(call_minimize(args)$invalid),
-        label = paste(method, deparse(change))
-      )
+      if (!is.character(call_minimize(args)$invalid)) {
+        accepted <- c(accepted, paste(method, deparse(change)))
+      }
     }
   }
+  expect_identical(accepted, character(0))
   # zpr_finish() turns such an answer into zuprima_internal_error.
   args <- ok$bobyqa
   args$x0 <- c(0.1, 0.5)
