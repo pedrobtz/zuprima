@@ -60,8 +60,11 @@ test_that("refit() and summary() work on a fit made with the adapter", {
 test_that("glmer() on cbpp reaches the default optimizer's fixed effects", {
   # The second stage takes the fixed effects too, without bounds. The
   # default optimizer (bobyqa, then Nelder_Mead) and minqa's BOBYQA stop at
-  # fixed effects 1e-5 apart, deviances 1.1e-4 apart (measured 2026-12-10);
-  # the adapter's deviance is within 5e-7 (7e-9 of itself) of minqa's.
+  # fixed effects 1e-5 apart, deviances about 73.47 1.1e-4 apart, 1.5e-6 of
+  # themselves (measured 2026-12-10, macOS x86_64). The adapter's deviance
+  # was 5e-7 from minqa's there and 8.4e-6 (1.1e-7 of itself) on Ubuntu
+  # x86_64: closer than lme4's own optimizers are to each other, so 1e-6
+  # of itself is the bound.
   ours <- fit_cbpp("prima_lme4_bobyqa")
   default <- fit_cbpp()
   expect_identical(ours@optinfo$optimizer, "prima_lme4_bobyqa")
@@ -78,7 +81,7 @@ test_that("glmer() on cbpp reaches the default optimizer's fixed effects", {
   expect_equal(
     stats::deviance(ours),
     stats::deviance(theirs),
-    tolerance = 1e-7
+    tolerance = 1e-6
   )
 })
 

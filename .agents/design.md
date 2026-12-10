@@ -1006,8 +1006,9 @@ Reasons where they are not in the section cited:
   (`zuprima_unused_control`) reach `lme4`'s list of optimizer warnings.
   On `sleepstudy` it reaches `minqa`'s REML criterion to 2e-13 in 82
   evaluations to `minqa`'s 98; on `cbpp` the deviance of `minqa`'s BOBYQA
-  to 5e-7, and the default optimizer's fixed effects to 1.2e-5
-  (measured 2026-12-10, macOS x86_64).
+  to 5e-7 (8.4e-6 on Ubuntu x86_64, where both are about 73.4717), and
+  the default optimizer's fixed effects to 1.2e-5 (measured 2026-12-10,
+  macOS x86_64).
 
 ## 16. Open questions
 
