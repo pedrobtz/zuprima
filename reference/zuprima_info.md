@@ -43,11 +43,6 @@ A named list with, in this order:
   `TRUE` if the Fortran compiler fused multiplications and additions
   into one operation, which changes the last digits of a run.
 
-- `heap_flag`:
-
-  `TRUE` if `flang`'s `-mmlir -fdynamic-heap-array` was given, which
-  keeps PRIMA's automatic arrays off the C stack.
-
 ## Examples
 
 ``` r

@@ -100,13 +100,14 @@ First release.
   [`summary()`](https://rdrr.io/r/base/summary.html) work on the fit.
 - [`zuprima_info()`](https://pedrobtz.github.io/zuprima/reference/zuprima_info.md)
   reports the zuprima version, the PRIMA commit, release and local
-  patches inside it, and the Fortran compiler, fused multiply-add and
-  heap-flag facts of the build.
-- The package builds with gfortran and with LLVM `flang-new`. For
-  `flang`, `configure` adds `-mmlir -fdynamic-heap-array`, which puts
-  PRIMA’s automatic arrays on the heap; without it BOBYQA overflowed the
-  C stack from about 255 variables
-  ([\#18](https://github.com/pedrobtz/zuprima/issues/18)).
+  patches inside it, and the Fortran compiler and fused multiply-add
+  facts of the build.
+- The package builds with gfortran and with LLVM `flang-new`, with no
+  compiler-specific flag. flang puts automatic arrays on the C stack,
+  where BOBYQA overflowed from about 255 variables
+  ([\#18](https://github.com/pedrobtz/zuprima/issues/18)), so a local
+  patch makes PRIMA’s work arrays allocatable, on the heap with every
+  compiler ([\#74](https://github.com/pedrobtz/zuprima/issues/74)).
 - Every export is documented, with examples.
   [`?prima_minimize`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
   has a table of the `status` names, says which solvers may evaluate
