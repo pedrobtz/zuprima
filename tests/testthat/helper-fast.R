@@ -22,3 +22,59 @@ expect_identical <- function(
   call[[1]] <- quote(testthat::expect_identical)
   eval(call, parent.frame())
 }
+
+# expect_true(), expect_false() and expect_null() the same way: testthat 3
+# compares with waldo for each, about 3 ms a call in a test.
+expect_true <- function(object, info = NULL, label = NULL) {
+  if (isTRUE(object)) {
+    succeed()
+    return(invisible(object))
+  }
+  call <- match.call()
+  call[[1]] <- quote(testthat::expect_true)
+  eval(call, parent.frame())
+}
+
+expect_false <- function(object, info = NULL, label = NULL) {
+  if (isFALSE(object)) {
+    succeed()
+    return(invisible(object))
+  }
+  call <- match.call()
+  call[[1]] <- quote(testthat::expect_false)
+  eval(call, parent.frame())
+}
+
+expect_null <- function(object, info = NULL, label = NULL) {
+  if (is.null(object)) {
+    succeed()
+    return(invisible(object))
+  }
+  call <- match.call()
+  call[[1]] <- quote(testthat::expect_null)
+  eval(call, parent.frame())
+}
+
+# The expectations of a test that pass are registered once, not one by one:
+# testthat finds each one's source line when it is registered, about 1 ms
+# on Linux and more on Windows, and a test of random cases or of every
+# solver makes hundreds. Any expectation that does not pass, a skip, an
+# error or a warning goes to the reporter as it is. A test of hundreds of
+# expectations is wrapped as
+#   test_that("...", quick_expectations({ ... }))
+# (the braces are the test's body; its local_*() calls and defers attach to
+# the test's own environment as before).
+quick_expectations <- function(code) {
+  passed <- 0L
+  value <- withCallingHandlers(
+    code,
+    expectation_success = function(e) {
+      passed <<- passed + 1L
+      invokeRestart("continue_test")
+    }
+  )
+  if (passed > 0L) {
+    succeed(paste(passed, "expectations passed"))
+  }
+  invisible(value)
+}

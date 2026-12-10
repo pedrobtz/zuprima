@@ -1,8 +1,9 @@
-# The two helpers that keep the CRAN suite under its 15 s budget (design
-# section 13): expect_identical() with a fast path (helper-fast.R) and
-# invalid_refusal() (helper-runs.R). A fast path that passed what testthat's fails
-# would hide every failure of the 376 calls; one that failed what it passes
-# would be found at once.
+# The helpers that keep the CRAN suite under its 15 s budget (design section
+# 13): expect_identical(), expect_true(), expect_false() and expect_null()
+# with fast paths and quick_expectations() (helper-fast.R), and
+# invalid_refusal() (helper-runs.R). A fast path that passed what testthat's
+# fails would hide every failure of the hundreds of calls; one that failed
+# what it passes would be found at once.
 
 test_that("expect_identical() passes what is identical", {
   expect_success(expect_identical(c(a = 1), c(a = 1)))
@@ -36,4 +37,69 @@ test_that("invalid_refusal() returns a refusal and fails on anything else", {
   expect_failure(invalid_refusal(NULL), "S3 object")
   # Another error is not a refusal: it ends the test, as under expect_error().
   expect_error(invalid_refusal(stop("another")), "another")
+})
+
+test_that("expect_true(), expect_false() and expect_null() pass what testthat passes and fail the rest", {
+  expect_success(expect_true(TRUE))
+  expect_success(expect_false(FALSE))
+  expect_success(expect_null(NULL))
+  # What each refuses is a failure, as testthat's (one expectation each, so
+  # the table is cheap: expect_failure() costs about 10 ms a call).
+  fails <- function(code) identical(expectation_outcomes(code), "failure")
+  expect_true(fails(expect_true(FALSE)))
+  expect_true(fails(expect_true(NA)))
+  expect_true(fails(expect_true(1)))
+  expect_true(fails(expect_true("TRUE")))
+  expect_true(fails(expect_true(c(TRUE, TRUE))))
+  expect_true(fails(expect_true(NULL)))
+  expect_true(fails(expect_false(TRUE)))
+  expect_true(fails(expect_false(NA)))
+  expect_true(fails(expect_false(0)))
+  expect_true(fails(expect_null(1)))
+  expect_true(fails(expect_null(list())))
+  # With testthat's own message, label and expressions.
+  expect_failure(expect_true(FALSE), "to be TRUE")
+  expect_failure(expect_false(TRUE), "to be FALSE")
+  expect_failure(expect_null(1), "to be NULL")
+  expect_failure(expect_true(FALSE, label = "my label"), "my label")
+  one <- FALSE
+  expect_failure(expect_true(one), "`one`")
+})
+
+test_that("quick_expectations() registers the passes once and reports every failure", {
+  # What passes is one expectation, however many; nothing passing, none.
+  expect_identical(
+    expectation_outcomes(quick_expectations(
+      for (i in 1:50) {
+        expect_true(TRUE)
+      }
+    )),
+    "success"
+  )
+  expect_identical(expectation_outcomes(quick_expectations(NULL)), character())
+  # What fails is reported as it is, each one, with its own message.
+  outcomes <- expectation_outcomes(
+    quick_expectations({
+      expect_true(TRUE)
+      expect_true(FALSE, label = "first")
+      expect_identical(1, 2, label = "second")
+      expect_true(TRUE)
+    })
+  )
+  expect_identical(sort(outcomes), c("failure", "failure", "success"))
+  expect_failure(quick_expectations(expect_true(FALSE)), "to be TRUE")
+  expect_failure(quick_expectations(expect_gt(1, 2)), "Expected 1 > 2")
+  # A skip, an error and a warning go through.
+  expect_condition(
+    quick_expectations({
+      expect_true(TRUE)
+      skip("on purpose")
+    }),
+    class = "skip"
+  )
+  expect_error(quick_expectations(stop("boom")), "boom")
+  expect_warning(quick_expectations(warning("careful")), "careful")
+  # Its value is the code's, and the code runs in the caller's frame.
+  here <- 3
+  expect_identical(quick_expectations(here + 1), 4)
 })

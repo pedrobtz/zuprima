@@ -337,8 +337,13 @@ These are fixed by the design before any code exists:
   the total of `Rscript tools/test-times.R` without `test-symbols.R`, which
   was 10.7 s). Keep that total near or under 11 s: measure before and after
   adding tests, and use `Rscript tools/test-times.R tests` to find the cost.
-  A loop of hundreds of expectations, or labels built for each, is the
-  usual culprit: make one expectation of a list of misses. `expect_identical()`
+  testthat charges about 1 ms for every expectation that passes (3 ms for
+  `expect_true()`, `expect_false()`, `expect_null()` and `expect_identical()`
+  without `helper-fast.R`, 10 ms for `expect_equal()`) and 4 to 11 ms for
+  every `test_that()`, so a test of many cases is written
+  `test_that("...", quick_expectations({ ... }))` (`helper-fast.R`: the
+  passes registered once, every failure and skip as they are), or makes one
+  expectation of a list of misses. `expect_identical()`
   and `expect_error(class =)` cost 5 ms a call under testthat 3, so
   `helper-fast.R` gives `expect_identical()` a fast path for what is
   identical (tested in `test-helpers.R`) and `invalid_refusal()`/`expect_refused()`

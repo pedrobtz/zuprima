@@ -1146,24 +1146,37 @@ Reasons where they are not in the section cited:
   so it is a second table and not the target's. `nloptr` is in for
   context, on the problems it can be run on.
 - D27 (2026-12-10, Stage 6): `R CMD check` reported 13 to 14 s on the quick
-  profile's Linux legs after Stage 5 and the Windows legs, run only by the
-  full profile, were 19 to 21 s a stage before, so the budget needed
-  room. A test's cost was found per file and per test
-  (`tools/test-times.R`): much of it was testthat, not PRIMA
-  (an `expect_identical()` costs 5 ms, an `expect_equal()` 10 ms, a
-  label built for each of hundreds of expectations 3 ms each) and
-  each evaluation's guard (§14). So the helpers got a fast path and
-  loops of hundreds of expectations became one, and the rest moved behind
-  `skip_heavy()` where a cheaper case has the same oracle: random
-  property tests draw fewer cases (`cases()`), and `fixture_runs()` leaves out
-  the n = 10 and the cut-off runs from the tests that are not bit for bit,
+  profile's Linux legs after Stage 5, and the Windows legs, which only the
+  full profile runs, 19 to 21 s a stage before, so the budget needed room.
+  A test's cost was found per file and per test (`tools/test-times.R`) and
+  a profile of the suite: much of it was testthat's bookkeeping, not PRIMA.
+  Inside a test, every expectation that passes costs about 1 ms (testthat
+  finds its source line when it is registered), `expect_true()`,
+  `expect_false()`, `expect_null()` and `expect_identical()` 2 to 3 ms (a
+  waldo comparison, with a temporary directory made for the language each
+  time) and `expect_equal()` 10 ms, each `test_that()` about 4 ms; on a
+  Windows run, a fit over the files gave 11 ms a test and 1 ms an
+  expectation, 5.7 of 8.6 s, and the suite makes 3000 expectations in 230
+  tests; the 42,000 evaluations it makes (§14) are about 2.5 s on this
+  machine. So `helper-fast.R` gives `expect_true()`, `expect_false()`,
+  `expect_null()` and `expect_identical()` a fast path (what passes is
+  what testthat passes, tested in `test-helpers.R`) and
+  `quick_expectations()` registers the passes of a test once, every
+  failure, skip and error as it is; loops of hundreds of expectations
+  became one where one says what failed; and the rest moved behind
+  `skip_heavy()` where a cheaper case has the same oracle: random property
+  tests draw fewer cases (`cases()`), and `fixture_runs()` leaves out the
+  n = 10 and the cut-off runs from the tests that are not bit for bit,
   whose oracle the n = 6 runs, COBYLA's `rosen2` cut-off run and HS43's
   nonlinear constraint keep. Per file, before and after (seconds, one core
   of an i5-8500B, without `test-symbols.R`, which `R CMD check` reads from
-  `libs/symbols.rds`): `test-validate.R` 5.4 to 0.7, `test-solvers.R` 2.4
-  to 1.1, `test-minqa.R` 2.6 to 1.6, `test-bobyqa.R` 1.0 to 0.6,
-  `test-callback.R` 1.2 to 0.8, `test-history.R` 1.3 to 1.1, the others
-  within 0.3; total 19.2 to 10.7.
+  `libs/symbols.rds`): `test-validate.R` 5.4 to 0.3, `test-minqa.R` 2.6 to
+  1.2, `test-solvers.R` 2.4 to 0.9, `test-callback.R` 1.2 to 0.7,
+  `test-history.R` 1.3 to 1.0, `test-bobyqa.R` 1.0 to 0.6,
+  `test-constraints.R` 0.8 to 0.6, `test-evaluate.R` 0.7 to 0.6,
+  `test-result.R` 0.6 to 0.4, `test-limits.R` 0.6 to 0.3, `test-method.R`
+  0.5 to 0.2, `test-lme4.R` 1.5 to 1.5; total 19.2 to 9.4 (the two new
+  files, `test-problems.R` and `test-helpers.R`, are 0.8 of that).
 
 ## 16. Open questions
 

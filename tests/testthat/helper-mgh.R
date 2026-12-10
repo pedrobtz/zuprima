@@ -14,99 +14,271 @@
 
 # The residual vector's constants, by problem.
 mgh_bard_y <- c(
-  0.14, 0.18, 0.22, 0.25, 0.29, 0.32, 0.35, 0.39, 0.37, 0.58, 0.73, 0.96,
-  1.34, 2.10, 4.39
+  0.14,
+  0.18,
+  0.22,
+  0.25,
+  0.29,
+  0.32,
+  0.35,
+  0.39,
+  0.37,
+  0.58,
+  0.73,
+  0.96,
+  1.34,
+  2.10,
+  4.39
 )
 mgh_gauss_y <- c(
-  0.0009, 0.0044, 0.0175, 0.0540, 0.1295, 0.2420, 0.3521, 0.3989, 0.3521,
-  0.2420, 0.1295, 0.0540, 0.0175, 0.0044, 0.0009
+  0.0009,
+  0.0044,
+  0.0175,
+  0.0540,
+  0.1295,
+  0.2420,
+  0.3521,
+  0.3989,
+  0.3521,
+  0.2420,
+  0.1295,
+  0.0540,
+  0.0175,
+  0.0044,
+  0.0009
 )
 mgh_meyer_y <- c(
-  34780, 28610, 23650, 19630, 16370, 13720, 11540, 9744, 8261, 7030, 6005,
-  5147, 4427, 3820, 3307, 2872
+  34780,
+  28610,
+  23650,
+  19630,
+  16370,
+  13720,
+  11540,
+  9744,
+  8261,
+  7030,
+  6005,
+  5147,
+  4427,
+  3820,
+  3307,
+  2872
 )
 mgh_kow_osb_y <- c(
-  0.1957, 0.1947, 0.1735, 0.1600, 0.0844, 0.0627, 0.0456, 0.0342, 0.0323,
-  0.0235, 0.0246
+  0.1957,
+  0.1947,
+  0.1735,
+  0.1600,
+  0.0844,
+  0.0627,
+  0.0456,
+  0.0342,
+  0.0323,
+  0.0235,
+  0.0246
 )
 mgh_kow_osb_u <- c(
-  4, 2, 1, 0.5, 0.25, 0.167, 0.125, 0.1, 0.0833, 0.0714, 0.0625
+  4,
+  2,
+  1,
+  0.5,
+  0.25,
+  0.167,
+  0.125,
+  0.1,
+  0.0833,
+  0.0714,
+  0.0625
 )
 mgh_osborne1_y <- c(
-  0.844, 0.908, 0.932, 0.936, 0.925, 0.908, 0.881, 0.850, 0.818, 0.784,
-  0.751, 0.718, 0.685, 0.658, 0.628, 0.603, 0.580, 0.558, 0.538, 0.522,
-  0.506, 0.490, 0.478, 0.467, 0.457, 0.448, 0.438, 0.431, 0.424, 0.420,
-  0.414, 0.411, 0.406
+  0.844,
+  0.908,
+  0.932,
+  0.936,
+  0.925,
+  0.908,
+  0.881,
+  0.850,
+  0.818,
+  0.784,
+  0.751,
+  0.718,
+  0.685,
+  0.658,
+  0.628,
+  0.603,
+  0.580,
+  0.558,
+  0.538,
+  0.522,
+  0.506,
+  0.490,
+  0.478,
+  0.467,
+  0.457,
+  0.448,
+  0.438,
+  0.431,
+  0.424,
+  0.420,
+  0.414,
+  0.411,
+  0.406
 )
 mgh_osborne2_y <- c(
-  1.366, 1.191, 1.112, 1.013, 0.991, 0.885, 0.831, 0.847, 0.786, 0.725,
-  0.746, 0.679, 0.608, 0.655, 0.616, 0.606, 0.602, 0.626, 0.651, 0.724,
-  0.649, 0.649, 0.694, 0.644, 0.624, 0.661, 0.612, 0.558, 0.533, 0.495,
-  0.500, 0.423, 0.395, 0.375, 0.372, 0.391, 0.396, 0.405, 0.428, 0.429,
-  0.523, 0.562, 0.607, 0.653, 0.672, 0.708, 0.633, 0.668, 0.645, 0.632,
-  0.591, 0.559, 0.597, 0.625, 0.739, 0.710, 0.729, 0.720, 0.636, 0.581,
-  0.428, 0.292, 0.162, 0.098, 0.054
+  1.366,
+  1.191,
+  1.112,
+  1.013,
+  0.991,
+  0.885,
+  0.831,
+  0.847,
+  0.786,
+  0.725,
+  0.746,
+  0.679,
+  0.608,
+  0.655,
+  0.616,
+  0.606,
+  0.602,
+  0.626,
+  0.651,
+  0.724,
+  0.649,
+  0.649,
+  0.694,
+  0.644,
+  0.624,
+  0.661,
+  0.612,
+  0.558,
+  0.533,
+  0.495,
+  0.500,
+  0.423,
+  0.395,
+  0.375,
+  0.372,
+  0.391,
+  0.396,
+  0.405,
+  0.428,
+  0.429,
+  0.523,
+  0.562,
+  0.607,
+  0.653,
+  0.672,
+  0.708,
+  0.633,
+  0.668,
+  0.645,
+  0.632,
+  0.591,
+  0.559,
+  0.597,
+  0.625,
+  0.739,
+  0.710,
+  0.729,
+  0.720,
+  0.636,
+  0.581,
+  0.428,
+  0.292,
+  0.162,
+  0.098,
+  0.054
 )
 
 # The residual function of a problem with n variables and m residuals:
 # x -> c(f_1(x), ..., f_m(x)).
-mgh_residuals <- function(name, n, m) {
-  switch(
-    name,
-    rosen = function(x) c(10 * (x[2] - x[1]^2), 1 - x[1]),
-    freud_roth = function(x) {
+# One constructor per function, taking the instance's n and m and returning
+# x -> the residuals: each is compiled when first called twice, not all
+# of them with the one that is wanted.
+mgh_functions <- list(
+  rosen = function(n, m) function(x) c(10 * (x[2] - x[1]^2), 1 - x[1]),
+  freud_roth = function(n, m) {
+    function(x) {
       c(
         -13 + x[1] + ((5 - x[2]) * x[2] - 2) * x[2],
         -29 + x[1] + ((x[2] + 1) * x[2] - 14) * x[2]
       )
-    },
-    powell_bs = function(x) {
+    }
+  },
+  powell_bs = function(n, m) {
+    function(x) {
       c(1e4 * x[1] * x[2] - 1, exp(-x[1]) + exp(-x[2]) - 1.0001)
-    },
-    brown_bs = function(x) c(x[1] - 1e6, x[2] - 2e-6, x[1] * x[2] - 2),
-    beale = function(x) {
+    }
+  },
+  brown_bs = function(n, m) {
+    function(x) c(x[1] - 1e6, x[2] - 2e-6, x[1] * x[2] - 2)
+  },
+  beale = function(n, m) {
+    function(x) {
       c(1.5, 2.25, 2.625) - x[1] * (1 - x[2]^(1:3))
-    },
-    jenn_samp = function(x) {
+    }
+  },
+  jenn_samp = function(n, m) {
+    function(x) {
       i <- seq_len(m)
       2 + 2 * i - (exp(i * x[1]) + exp(i * x[2]))
-    },
-    helical = function(x) {
+    }
+  },
+  helical = function(n, m) {
+    function(x) {
       theta <- atan(x[2] / x[1]) / (2 * pi) + if (x[1] < 0) 0.5 else 0
       c(10 * (x[3] - 10 * theta), 10 * (sqrt(x[1]^2 + x[2]^2) - 1), x[3])
-    },
-    bard = function(x) {
+    }
+  },
+  bard = function(n, m) {
+    function(x) {
       u <- 1:15
       v <- 16 - u
       w <- pmin(u, v)
       mgh_bard_y - (x[1] + u / (v * x[2] + w * x[3]))
-    },
-    gauss = function(x) {
+    }
+  },
+  gauss = function(n, m) {
+    function(x) {
       t <- (8 - 1:15) / 2
       x[1] * exp(-x[2] * (t - x[3])^2 / 2) - mgh_gauss_y
-    },
-    meyer = function(x) {
+    }
+  },
+  meyer = function(n, m) {
+    function(x) {
       t <- 45 + 5 * (1:16)
       x[1] * exp(x[2] / (t + x[3])) - mgh_meyer_y
-    },
-    gulf = function(x) {
+    }
+  },
+  gulf = function(n, m) {
+    function(x) {
       t <- (1:m) / 100
       y <- 25 + (-50 * log(t))^(2 / 3)
       exp(-abs(y - x[2])^x[3] / x[1]) - t
-    },
-    box_3d = function(x) {
+    }
+  },
+  box_3d = function(n, m) {
+    function(x) {
       t <- 0.1 * (1:m)
       exp(-t * x[1]) - exp(-t * x[2]) - x[3] * (exp(-t) - exp(-10 * t))
-    },
-    powell_s = function(x) {
+    }
+  },
+  powell_s = function(n, m) {
+    function(x) {
       c(
         x[1] + 10 * x[2],
         sqrt(5) * (x[3] - x[4]),
         (x[2] - 2 * x[3])^2,
         sqrt(10) * (x[1] - x[4])^2
       )
-    },
-    wood = function(x) {
+    }
+  },
+  wood = function(n, m) {
+    function(x) {
       c(
         10 * (x[2] - x[1]^2),
         1 - x[1],
@@ -115,33 +287,46 @@ mgh_residuals <- function(name, n, m) {
         sqrt(10) * (x[2] + x[4] - 2),
         (x[2] - x[4]) / sqrt(10)
       )
-    },
-    kow_osb = function(x) {
+    }
+  },
+  kow_osb = function(n, m) {
+    function(x) {
       u <- mgh_kow_osb_u
       mgh_kow_osb_y - x[1] * (u^2 + u * x[2]) / (u^2 + u * x[3] + x[4])
-    },
-    brown_den = function(x) {
+    }
+  },
+  brown_den = function(n, m) {
+    function(x) {
       t <- (1:m) / 5
       (x[1] + t * x[2] - exp(t))^2 + (x[3] + x[4] * sin(t) - cos(t))^2
-    },
-    osborne_1 = function(x) {
+    }
+  },
+  osborne_1 = function(n, m) {
+    function(x) {
       t <- 10 * (0:32)
       mgh_osborne1_y - (x[1] + x[2] * exp(-t * x[4]) + x[3] * exp(-t * x[5]))
-    },
-    biggs_exp6 = function(x) {
+    }
+  },
+  biggs_exp6 = function(n, m) {
+    function(x) {
       t <- 0.1 * (1:m)
       y <- exp(-t) - 5 * exp(-10 * t) + 3 * exp(-4 * t)
       x[3] * exp(-t * x[1]) - x[4] * exp(-t * x[2]) + x[6] * exp(-t * x[5]) - y
-    },
-    osborne_2 = function(x) {
+    }
+  },
+  osborne_2 = function(n, m) {
+    function(x) {
       t <- (0:64) / 10
       mgh_osborne2_y -
-        (x[1] * exp(-t * x[5]) +
+        (x[1] *
+          exp(-t * x[5]) +
           x[2] * exp(-(t - x[9])^2 * x[6]) +
           x[3] * exp(-(t - x[10])^2 * x[7]) +
           x[4] * exp(-(t - x[11])^2 * x[8]))
-    },
-    watson = function(x) {
+    }
+  },
+  watson = function(n, m) {
+    function(x) {
       t <- (1:29) / 29
       j <- seq_len(n)
       r <- vapply(
@@ -154,15 +339,19 @@ mgh_residuals <- function(name, n, m) {
         0
       )
       c(r, x[1], x[2] - x[1]^2 - 1)
-    },
-    ex_rosen = function(x) {
+    }
+  },
+  ex_rosen = function(n, m) {
+    function(x) {
       odd <- seq(1, n, by = 2)
       r <- numeric(n)
       r[odd] <- 10 * (x[odd + 1] - x[odd]^2)
       r[odd + 1] <- 1 - x[odd]
       r
-    },
-    ex_powell = function(x) {
+    }
+  },
+  ex_powell = function(n, m) {
+    function(x) {
       a <- seq(1, n, by = 4)
       r <- numeric(n)
       r[a] <- x[a] + 10 * x[a + 1]
@@ -170,9 +359,13 @@ mgh_residuals <- function(name, n, m) {
       r[a + 2] <- (x[a + 1] - 2 * x[a + 2])^2
       r[a + 3] <- sqrt(10) * (x[a] - x[a + 3])^2
       r
-    },
-    penalty_1 = function(x) c(sqrt(1e-5) * (x - 1), sum(x^2) - 0.25),
-    penalty_2 = function(x) {
+    }
+  },
+  penalty_1 = function(n, m) {
+    function(x) c(sqrt(1e-5) * (x - 1), sum(x^2) - 0.25)
+  },
+  penalty_2 = function(n, m) {
+    function(x) {
       i <- 2:n
       y <- exp(i / 10) + exp((i - 1) / 10)
       c(
@@ -181,26 +374,36 @@ mgh_residuals <- function(name, n, m) {
         sqrt(1e-5) * (exp(x[2:n] / 10) - exp(-1 / 10)),
         sum((n:1) * x^2) - 1
       )
-    },
-    var_dim = function(x) {
+    }
+  },
+  var_dim = function(n, m) {
+    function(x) {
       s <- sum((1:n) * (x - 1))
       c(x - 1, s, s^2)
-    },
-    trigon = function(x) {
+    }
+  },
+  trigon = function(n, m) {
+    function(x) {
       i <- seq_len(n)
       n - sum(cos(x)) + i * (1 - cos(x)) - sin(x)
-    },
-    brown_al = function(x) {
+    }
+  },
+  brown_al = function(n, m) {
+    function(x) {
       c(x[-n] + sum(x) - (n + 1), prod(x) - 1)
-    },
-    disc_bv = function(x) {
+    }
+  },
+  disc_bv = function(n, m) {
+    function(x) {
       h <- 1 / (n + 1)
       t <- h * (1:n)
       left <- c(0, x[-n])
       right <- c(x[-1], 0)
       2 * x - left - right + h^2 * (x + t + 1)^3 / 2
-    },
-    disc_ie = function(x) {
+    }
+  },
+  disc_ie = function(n, m) {
+    function(x) {
       h <- 1 / (n + 1)
       t <- h * (1:n)
       w <- (x + t + 1)^3
@@ -210,19 +413,24 @@ mgh_residuals <- function(name, n, m) {
           j <- seq_len(n)
           x[i] +
             h *
-              ((1 - t[i]) * sum((t * w)[j <= i]) +
+              ((1 - t[i]) *
+                sum((t * w)[j <= i]) +
                 t[i] * sum(((1 - t) * w)[j > i])) /
               2
         },
         0
       )
-    },
-    broyden_tri = function(x) {
+    }
+  },
+  broyden_tri = function(n, m) {
+    function(x) {
       left <- c(0, x[-n])
       right <- c(x[-1], 0)
       (3 - 2 * x) * x - left - 2 * right + 1
-    },
-    broyden_band = function(x) {
+    }
+  },
+  broyden_band = function(n, m) {
+    function(x) {
       vapply(
         seq_len(n),
         function(i) {
@@ -231,21 +439,27 @@ mgh_residuals <- function(name, n, m) {
         },
         0
       )
-    },
-    linfun_fr = function(x) {
+    }
+  },
+  linfun_fr = function(n, m) {
+    function(x) {
       s <- 2 * sum(x) / m
       c(x - s - 1, rep(-s - 1, m - n))
-    },
-    linfun_r1 = function(x) (1:m) * sum((1:n) * x) - 1,
-    linfun_r1z = function(x) {
+    }
+  },
+  linfun_r1 = function(n, m) function(x) (1:m) * sum((1:n) * x) - 1,
+  linfun_r1z = function(n, m) {
+    function(x) {
       j <- 2:(n - 1)
       s <- sum(j * x[j])
       i <- seq_len(m)
       r <- (i - 1) * s - 1
       r[c(1, m)] <- -1
       r
-    },
-    chebyquad = function(x) {
+    }
+  },
+  chebyquad = function(n, m) {
+    function(x) {
       vapply(
         seq_len(m),
         function(i) {
@@ -257,9 +471,16 @@ mgh_residuals <- function(name, n, m) {
         },
         0
       )
-    },
+    }
+  }
+)
+
+mgh_residuals <- function(name, n, m) {
+  constructor <- mgh_functions[[name]]
+  if (is.null(constructor)) {
     stop("no MGH problem called ", name)
-  )
+  }
+  constructor(n, m)
 }
 
 # The fixture files' reader: '#' lines are the provenance header, the first
@@ -348,7 +569,9 @@ expect_published <- function(x, value, problem, rhoend, label = problem$id) {
     )
     return(invisible())
   }
-  if (identical(problem$check_x, "yes") && length(problem$x_star) == length(x)) {
+  if (
+    identical(problem$check_x, "yes") && length(problem$x_star) == length(x)
+  ) {
     resolution <- if (length(problem$x_text) == length(x)) {
       vapply(problem$x_text, published_resolution, 0)
     } else {
@@ -579,7 +802,10 @@ record_counts <- function(title, counts) {
     "\n",
     title,
     "\n",
-    paste(utils::capture.output(print(counts, row.names = FALSE)), collapse = "\n")
+    paste(
+      utils::capture.output(print(counts, row.names = FALSE)),
+      collapse = "\n"
+    )
   )
 }
 

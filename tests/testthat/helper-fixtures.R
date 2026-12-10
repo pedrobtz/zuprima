@@ -264,7 +264,10 @@ fixture_runs <- function(solver) {
   if (heavy_tests()) {
     return(runs)
   }
-  Filter(function(run) as.integer(run$n) <= 6L && as.numeric(run$nf) < 1500, runs)
+  Filter(
+    function(run) as.integer(run$n) <= 6L && as.numeric(run$nf) < 1500,
+    runs
+  )
 }
 
 # For test-solvers.R: a fixture run through prima_minimize(), bit for bit.
