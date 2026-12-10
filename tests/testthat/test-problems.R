@@ -151,36 +151,8 @@ test_that("a random instance is made again from its seed, and differs from anoth
   expect_identical(stats::runif(1), before)
 })
 
-# The runs. Each solver on each instance that lists it, to the instance's own
-# rhoend: the published optimum within what expect_published() allows, the run
-# converged, the value and x consistent (fn at x is value, exactly).
-expect_reaches_published <- function(file, solver) {
-  counts <- data.frame()
-  for (p in problems(file)) {
-    if (!solver %in% p$solvers) {
-      next
-    }
-    label <- paste(p$id, solver)
-    result <- run_problem(p, solver)
-    expect_identical(result$status, "small_trust_region", label = label)
-    expect_true(result$success, label = label)
-    expect_identical(result$method, solver, label = label)
-    expect_identical(result$value, p$fn(result$x), label = label)
-    expect_published(result$x, result$value, p, p$rhoend, label = label)
-    counts <- rbind(
-      counts,
-      data.frame(
-        problem = p$id,
-        value = signif(result$value, 6),
-        zuprima = result$evaluations,
-        published = p$published_nf
-      )
-    )
-  }
-  expect_gt(nrow(counts), 0)
-  record_counts(paste(solver, "on", file, "(evaluations)"), counts)
-}
-
+# The runs: each solver on each instance that lists it, to the instance's
+# own rhoend (expect_reaches_published(), helper-mgh.R).
 for (solver in c("newuoa", "uobyqa", "bobyqa")) {
   local({
     solver <- solver
