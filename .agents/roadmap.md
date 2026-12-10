@@ -18,7 +18,7 @@ one sub-issue per stage.
 | 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | [#27](https://github.com/pedrobtz/zuprima/pull/27) | 2026-12-10 |
 | 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | [#30](https://github.com/pedrobtz/zuprima/pull/30) | 2026-12-10 |
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | [#32](https://github.com/pedrobtz/zuprima/pull/32) | 2026-12-10 |
-| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | | 2026-12-10 |
+| 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | [#36](https://github.com/pedrobtz/zuprima/pull/36) | 2026-12-10 |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuprima/issues/11) | | |
 | 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuprima/issues/12) | | |
 | 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuprima/issues/13) | | |
