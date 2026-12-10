@@ -1,9 +1,8 @@
 # Where the CRAN-visible suite's time goes (design section 13: under 15 s on
-# every leg, Windows's R CMD check being the slowest: its `Running testthat.R`
-# was 14 to 18 s with this script's total, without test-symbols.R, at 10.7 s on
-# an i5-8500B, 5 s of it before the first test and the runner's speed varying by
-# half; Linux's was 11 s). From the package root
-# after `R CMD INSTALL .`:
+# every leg, Windows's R CMD check being the slowest: its test step took 8.3 s
+# when this script's total, without test-symbols.R, was 9.4 s on an i5-8500B,
+# 5 s of it before the first test and the runner's speed varying by half).
+# From the package root after `R CMD INSTALL .`:
 #
 #   Rscript tools/test-times.R            # per file, and the total
 #   Rscript tools/test-times.R tests      # the 25 costliest tests too

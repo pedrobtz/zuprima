@@ -333,21 +333,20 @@ These are fixed by the design before any code exists:
   fixtures' `minqa` column leaves them out); `nloptr`'s Powell-derived
   solvers are in `tools/run-benchmarks` only (D25).
 - The CRAN suite's budget is 15 s of R CMD check's time on the slowest leg
-  (Windows, run by the full profile only; 14 s at Stage 6, about 1.3 times
-  the total of `Rscript tools/test-times.R` without `test-symbols.R`, which
-  was 10.7 s). Keep that total near or under 11 s: measure before and after
-  adding tests, and use `Rscript tools/test-times.R tests` to find the cost.
-  testthat charges about 1 ms for every expectation that passes (3 ms for
-  `expect_true()`, `expect_false()`, `expect_null()` and `expect_identical()`
-  without `helper-fast.R`, 10 ms for `expect_equal()`) and 4 to 11 ms for
-  every `test_that()`, so a test of many cases is written
+  (Windows, run by the full profile only: 8.3 s at Stage 6, with 9.4 s as
+  `Rscript tools/test-times.R` totals here without `test-symbols.R`; a
+  runner's speed varies by half and 5 s are before the first test, so keep
+  that total under about 10 s). Measure before and after adding tests, and
+  use `Rscript tools/test-times.R tests` to find the cost. testthat charges
+  about 1 ms for every expectation that passes (3 ms for `expect_true()`,
+  `expect_false()`, `expect_null()` and `expect_identical()` without
+  `helper-fast.R`, 10 ms for `expect_equal()`, `expect_error(class =)` 6 ms)
+  and 4 to 11 ms for every `test_that()`. So a test of many cases is written
   `test_that("...", quick_expectations({ ... }))` (`helper-fast.R`: the
-  passes registered once, every failure and skip as they are), or makes one
-  expectation of a list of misses. `expect_identical()`
-  and `expect_error(class =)` cost 5 ms a call under testthat 3, so
-  `helper-fast.R` gives `expect_identical()` a fast path for what is
-  identical (tested in `test-helpers.R`) and `invalid_refusal()`/`expect_refused()`
-  (`helper-runs.R`) catch the class with `tryCatch()`; use them in loops.
+  passes registered once, every failure, skip and error as they are; tested
+  in `test-helpers.R`), `invalid_refusal()`/`expect_refused()`
+  (`helper-runs.R`) catch a refusal's class with `tryCatch()`, and a loop of
+  hundreds of checks makes one expectation of a list of misses.
   A property test over random cases draws `cases(cran, heavy)` of them, and
   the tests that are not bit for bit take `fixture_runs()`, not
   `read_fixtures()`: the n = 10 and the cut-off runs wait for the heavy set.

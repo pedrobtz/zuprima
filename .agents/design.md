@@ -752,13 +752,15 @@ its job: PRIMA cannot pass it.
   core of an i5-8500B (`Rscript tools/test-times.R`) and `R CMD check`
   reported 13 to 14 s on the quick profile's Linux legs (Windows, which
   only the full profile runs, 19 to 21 s a stage before). After the stage
-  it is 10.7 s there, and `R CMD check`'s `Running testthat.R` is 14 s on
-  Windows (R release), 13 s (R-devel), 11 s on Ubuntu and 11 to 12 s on
-  macOS (full profile, run dispatched on the stage's branch). Windows runs
-  about 1.3 times this machine's `tools/test-times.R` total, without
-  `test-symbols.R`. `tools/test-times.R` lists the cost per file and per
-  test; the section "Testing" of `CLAUDE.md` keeps the budget and the
-  command.
+  it is 9.4 s there, and the test step of `R CMD check` takes 8.3 s on
+  Windows (R release and R-devel), 7.3 s on Ubuntu and 6.6 s on macOS arm64
+  (the log's time stamps: `R CMD check` prints a time only above 10 s; the
+  full profile, run 48459761865 on the stage's branch). Two runs a change
+  earlier, with 10.7 s here, gave 14 and 16 s on Windows R release and 13
+  and 18 s on R-devel: a Windows runner's speed varies by half, and 5 s
+  of its time is before the first test. `tools/test-times.R` lists the
+  cost per file and per test; the section "Testing" of `CLAUDE.md` keeps
+  the budget and the command.
 
 ## 14. Performance targets
 

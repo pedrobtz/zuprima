@@ -476,13 +476,18 @@ LINCOA problems (1994, 2013) were not available, so the Hock and
 Schittkowski problems of `test-solvers.R` stay their oracle; and the
 PENALTY2, PENALTY3, SPHRPTS and "points in square" problems, Chebyquad at
 10 and Watson at 12 have no agreed published minimum and are left out. The
-CRAN-visible suite went from 19.2 s to 10.7 s (`test-symbols.R`, whose
+CRAN-visible suite went from 19.2 s to 9.4 s (`test-symbols.R`, whose
 `nm` runs are not in `R CMD check`, not counted): `test-validate.R` 5.4 to
-0.7, `test-solvers.R` 2.4 to 1.1, `test-minqa.R` 2.6 to 1.6,
-`test-bobyqa.R` 1.0 to 0.6, `test-callback.R` 1.2 to 0.8,
-`test-history.R` 1.3 to 1.1, `test-constraints.R` 0.8 to 0.6,
-`test-evaluate.R` 0.7 to 0.6, `test-limits.R` 0.6 to 0.4, `test-method.R`
-0.5 to 0.2, the others unchanged. `R CMD check` on the branch's full profile (dispatched, run 48452060807): `Running testthat.R` 14 s on Windows R release and 13 s on R-devel (19 to 21 s, a stage before this one's additions), 11 s on Ubuntu, 11 to 12 s on macOS arm64; the margin on Windows is about a second, so `tools/test-times.R` stays the guard.
+0.3, `test-minqa.R` 2.6 to 1.2, `test-solvers.R` 2.4 to 0.9,
+`test-callback.R` 1.2 to 0.7, `test-history.R` 1.3 to 1.0,
+`test-bobyqa.R` 1.0 to 0.6, `test-constraints.R` 0.8 to 0.6,
+`test-evaluate.R` 0.7 to 0.6, `test-result.R` 0.6 to 0.4, `test-limits.R`
+0.6 to 0.3, `test-method.R` 0.5 to 0.2, `test-lme4.R` 1.5 to 1.5, the new
+`test-problems.R` and `test-helpers.R` 0.8. `R CMD check`'s test step, on
+the branch's full profile (run 48459761865): 8.3 s on Windows R release and
+R-devel, 7.3 s on Ubuntu, 6.6 s on macOS arm64 (14 and 16 s on Windows R
+release, 13 and 18 s on R-devel, before the last change: a Windows runner's
+speed varies by half). `tools/test-times.R` stays the guard.
 
 ## Stage 7 — Documentation
 
