@@ -106,7 +106,7 @@ ball <- function(x) {
 # "_bounds", sum(x) <= 3 for "_ineq", sum(x) = 3 for "_eq" and ball() for
 # "_ball". PRIMA's warnings are collected, not signalled, in the result's
 # "warnings" attribute: LINCOA's "_eq" run starts infeasible and says so.
-run_fixture <- function(run, fn = chrosen) {
+run_fixture <- function(run, fn = chrosen, history = FALSE) {
   n <- as.integer(run$n)
   has <- function(suffix) endsWith(run$problem, suffix)
   warnings <- character(0)
@@ -128,7 +128,8 @@ run_fixture <- function(run, fn = chrosen) {
         maxfun = run$maxfun,
         ftarget = run$ftarget,
         npt = run$npt,
-        ctol = run$ctol
+        ctol = run$ctol,
+        history = history
       )
     ),
     zuprima_solver_warning = function(w) {
@@ -169,6 +170,35 @@ fixture_cstrv <- function(run, x) {
 # The status name of a fixture's PRIMA code (design section 6).
 fixture_status <- function(code) {
   unname(zpr_status_names[as.character(code)])
+}
+
+# The evaluation a run's value came from (#11, design D28): the row of
+# history = TRUE whose f is the value, nearest x. NEWUOA, UOBYQA and BOBYQA
+# return x rebuilt as xbase + xopt, which after a base shift can differ from
+# that row's x in the last bits; value is always the f of an evaluation.
+expect_value_evaluated <- function(result, label = "") {
+  rows <- which(result$history$f == result$value)
+  gap <- Inf
+  for (row in rows) {
+    gap <- min(gap, max(abs(result$history$x[row, ] - result$x)))
+  }
+  expect_lte(
+    gap,
+    16 * .Machine$double.eps * max(1, abs(result$x)),
+    label = paste(label, "distance from x to an evaluation returning value")
+  )
+}
+
+# What a run reports is fn at its best evaluation: bit for bit at x for
+# LINCOA and COBYLA, which return the filter's copy of an evaluated point;
+# for the others, the f of an evaluation within rounding of x (D28). The
+# run needs history = TRUE.
+expect_reported_value <- function(result, fn, label = "") {
+  if (result$method %in% c("lincoa", "cobyla")) {
+    expect_identical(result$value, fn(result$x), label = label)
+  } else {
+    expect_value_evaluated(result, label = label)
+  }
 }
 
 # A result at a known optimum (x_star, f_star) "to rhoend": its value
@@ -294,10 +324,10 @@ expect_fixture_exact <- function(run) {
 # reports is fn and the constraints at its x.
 expect_fixture_reached <- function(run) {
   label <- paste(run$solver, run$problem)
-  result <- run_fixture(run)
+  result <- run_fixture(run, history = TRUE)
   ctol <- if (is.null(run$ctol)) 0 else run$ctol
   expect_identical(result$method, run$solver, label = label)
-  expect_identical(result$value, chrosen(result$x), label = label)
+  expect_reported_value(result, chrosen, label = label)
   expect_equal(
     result$constraint_violation,
     fixture_cstrv(run, result$x),

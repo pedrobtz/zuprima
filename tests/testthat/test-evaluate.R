@@ -100,7 +100,7 @@ test_that(
         method = "bobyqa",
         lower = -2,
         upper = 2,
-        control = prima_control(rhoend = 1e-4)
+        control = prima_control(rhoend = 1e-4, history = TRUE)
       )
       label <- deparse(bad)
       expect_true(
@@ -113,7 +113,7 @@ test_that(
         label = label
       )
       expect_lte(result$x[[1]], 0.5, label = label)
-      expect_identical(result$value, chrosen(result$x), label = label)
+      expect_value_evaluated(result, label = label)
     }
   })
 )

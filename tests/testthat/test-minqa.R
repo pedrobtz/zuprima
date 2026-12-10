@@ -36,7 +36,21 @@ test_that(
       expect_minqa_shape(ours, 2)
       expect_identical(ours$feval, 50L, label = method)
       expect_identical(ours$ierr, 1L, label = method)
-      expect_identical(fr(ours$par), ours$fval, label = method)
+      # fval is fn at an evaluated point, which par equals to rounding, not
+      # always bit for bit (#11, D28): on builds that fuse multiply-adds
+      # BOBYQA's par here is an ulp from the point it evaluated.
+      traced <- explicit_run(
+        method,
+        c(1, 2),
+        fr,
+        list(rhobeg = 0.4, rhoend = 4e-7, maxfun = 50, npt = 4),
+        lower = if (method == "bobyqa") c(0, 0),
+        upper = if (method == "bobyqa") c(4, 4),
+        history = TRUE
+      )
+      expect_identical(ours$par, unname(traced$x), label = method)
+      expect_identical(ours$fval, traced$value, label = method)
+      expect_value_evaluated(traced, label = method)
       skip_if_not_installed("minqa")
       theirs <- switch(
         method,
@@ -124,6 +138,17 @@ test_that(
         )
       }
     )
+    # The constrained minimum, found without either solver (#11): with
+    # x1^2 < x2 near it, f grows with x2, so x2 is at its lower bound, and
+    # x1 is the root of df/dx1 = -400 x1 (x2 - x1^2) - 2 (1 - x1) near 2.
+    edge <- 3.9999999
+    x1 <- stats::uniroot(
+      function(x1) -400 * x1 * (edge - x1^2) - 2 * (1 - x1),
+      c(1.9, 2.1),
+      tol = 1e-15
+    )$root
+    expect_identical(ours$ierr, 0L)
+    expect_optimum(ours$par, ours$fval, c(x1, edge), fr(c(x1, edge)), 1e-12)
     skip_if_not_installed("minqa")
     expect_warning(
       theirs <- minqa::bobyqa(
@@ -133,11 +158,33 @@ test_that(
         upper = c(4, 4)
       )
     )
-    expect_identical(ours$ierr, theirs$ierr)
-    expect_lte(abs(ours$fval - theirs$fval), 1e-6)
-    expect_lte(max(abs(ours$par - theirs$par)), 1e-3)
+    # minqa is no oracle here: where its Fortran fuses multiply-adds (macOS
+    # arm64) it stops at f = 1.43 with ierr 3, "a trust region step failed
+    # to reduce q"; elsewhere it reaches the minimum. zuprima reaches it on
+    # both, so it is never worse than minqa.
+    expect_lte(ours$fval, theirs$fval + 1e-12)
   })
 )
+
+test_that("expect_value_evaluated() finds the evaluation a value came from", {
+  # #11: the oracle of the maxfun = 50 test, which must fail a value no
+  # evaluation returned and a point further than rounding from it.
+  result <- list(
+    x = c(1, 2),
+    value = 5,
+    history = list(f = c(7, 5), x = rbind(c(0, 0), c(1, 2)))
+  )
+  expect_success(expect_value_evaluated(result))
+  ulp <- result
+  ulp$x[2] <- 2 + 2 * .Machine$double.eps
+  expect_success(expect_value_evaluated(ulp))
+  unevaluated <- result
+  unevaluated$value <- 6
+  expect_failure(expect_value_evaluated(unevaluated), "Inf >")
+  moved <- result
+  moved$x[2] <- 2 + 1e-12
+  expect_failure(expect_value_evaluated(moved), "returning value")
+})
 
 test_that(
   "the default settings are minqa's",

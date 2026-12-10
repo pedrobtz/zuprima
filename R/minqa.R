@@ -70,7 +70,7 @@
 #'
 #' @returns A list, as `minqa` returns (but without its class):
 #'   * `par`: the best point found, without names;
-#'   * `fval`: `fn` at `par`;
+#'   * `fval`: `fn` at `par`, to rounding (see `x` in [prima_minimize()]);
 #'   * `feval`: the number of calls of `fn`, an integer;
 #'   * `ierr`: why the run ended, an integer (see "The error code");
 #'   * `msg`: PRIMA's description of why the run ended.
