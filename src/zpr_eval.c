@@ -745,20 +745,12 @@ SEXP zpr_build_info(SEXP a, SEXP b, SEXP c) {
   zpr_probe_fma(&av, &bv, &cv, &r);
   zpr_probe_compiler(version, (int) sizeof version - 1, &nchar);
   version[nchar] = '\0';
-  out = PROTECT(Rf_allocVector(VECSXP, 3));
+  out = PROTECT(Rf_allocVector(VECSXP, 2));
   SET_VECTOR_ELT(out, 0, Rf_mkString(version));
   SET_VECTOR_ELT(out, 1, Rf_ScalarReal(r));
-  /* configure defines ZPR_HEAP_FLAG when it gave the Fortran compiler
-   * -mmlir -fdynamic-heap-array (design D19). */
-#ifdef ZPR_HEAP_FLAG
-  SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(TRUE));
-#else
-  SET_VECTOR_ELT(out, 2, Rf_ScalarLogical(FALSE));
-#endif
-  nms = PROTECT(Rf_allocVector(STRSXP, 3));
+  nms = PROTECT(Rf_allocVector(STRSXP, 2));
   SET_STRING_ELT(nms, 0, Rf_mkChar("fortran"));
   SET_STRING_ELT(nms, 1, Rf_mkChar("fma_probe"));
-  SET_STRING_ELT(nms, 2, Rf_mkChar("heap_flag"));
   Rf_setAttrib(out, R_NamesSymbol, nms);
   UNPROTECT(2);
   return out;

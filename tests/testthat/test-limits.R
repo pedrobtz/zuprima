@@ -294,41 +294,33 @@ test_that(
   })
 )
 
-# flang puts automatic arrays on the C stack unless given -mmlir
-# -fdynamic-heap-array, which configure adds when the compiler takes it
-# (design D19, #18). Without it, BOBYQA overflowed an 8 MB stack from about
-# n = 350, and COBYLA's filter from about 510 constraints with maxfun 2000.
+# flang puts automatic arrays on the C stack. Before tools/patches/0004 made
+# PRIMA's allocatable, a flang build without -mmlir -fdynamic-heap-array
+# overflowed an 8 MB stack with BOBYQA from n = 255, LINCOA from 282, NEWUOA
+# from 339 and COBYLA from 513 constraints (design D19, D31; #18, #74). Every
+# build runs these. NEWUOA, whose arrays are BOBYQA's, would add 0.2 s to the
+# CRAN suite; ctest's stack-check shows that no solver keeps an automatic
+# array.
 test_that(
-  "a flang build keeps PRIMA's automatic arrays off the stack",
+  "BOBYQA and LINCOA run at n = 400 and COBYLA with 600 constraints",
   quick_expectations({
-    build <- zpr_build()
-    expect_type(build$heap_flag, "logical")
-    if (!grepl("flang", build$fortran, ignore.case = TRUE)) {
-      expect_false(build$heap_flag)
-      skip(paste("not built with flang:", build$fortran))
-    }
-    expect_true(build$heap_flag)
-  })
-)
-
-test_that(
-  "BOBYQA runs at n = 400 and COBYLA with 600 constraints (#18)",
-  quick_expectations({
-    skip_if_not(
-      zpr_build()$heap_flag,
-      "built without -mmlir -fdynamic-heap-array"
-    )
     n <- 400L
-    r <- prima_minimize(
-      sphere,
-      rep(1, n),
-      method = "bobyqa",
-      lower = -2,
-      upper = 2,
-      control = prima_control(maxfun = 2 * n + 2)
+    runs <- list(
+      bobyqa = list(lower = -2, upper = 2),
+      lincoa = list(A_ineq = matrix(1, 1, n), b_ineq = 10 * n)
     )
-    expect_identical(r$evaluations, 2L * n + 2L)
-    expect_lt(r$value, sphere(rep(1, n)))
+    for (method in names(runs)) {
+      r <- do.call(
+        prima_minimize,
+        c(
+          list(sphere, rep(1, n), method = method),
+          runs[[method]],
+          list(control = prima_control(maxfun = 2 * n + 2))
+        )
+      )
+      expect_identical(r$evaluations, 2L * n + 2L, label = method)
+      expect_lt(r$value, sphere(rep(1, n)), label = method)
+    }
     # The filter, 600 by min(2000, maxfun) doubles, is allocated when COBYLA
     # starts; ftarget = Inf ends the run at x0.
     r <- prima_minimize(

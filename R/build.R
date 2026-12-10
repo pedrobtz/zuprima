@@ -4,9 +4,7 @@
 # b = 1 - 2^-30 and c = -1, which is 0 when the product is rounded before
 # the sum and -2^-60 when the compiler fuses them into one multiply-add.
 # The tests use it to decide whether the upstream fixtures can match bit
-# for bit (design section 13). `heap_flag`: whether configure gave the
-# Fortran compiler flang's -mmlir -fdynamic-heap-array, which keeps PRIMA's
-# automatic arrays off the C stack (design D19).
+# for bit (design section 13).
 zpr_build <- function() {
   .Call(zpr_build_info, 1 + 2^-30, 1 - 2^-30, -1)
 }
@@ -28,8 +26,6 @@ zpr_build <- function() {
 #'   \item{`fortran`}{the Fortran compiler's own version string.}
 #'   \item{`fma`}{`TRUE` if the Fortran compiler fused multiplications and
 #'     additions into one operation, which changes the last digits of a run.}
-#'   \item{`heap_flag`}{`TRUE` if `flang`'s `-mmlir -fdynamic-heap-array`
-#'     was given, which keeps PRIMA's automatic arrays off the C stack.}
 #' }
 #'
 #' @examples
@@ -44,7 +40,6 @@ zuprima_info <- function() {
     prima_release = zpr_prima_version$release,
     patches = zpr_prima_version$patches,
     fortran = build$fortran,
-    fma = build$fma_probe != 0,
-    heap_flag = build$heap_flag
+    fma = build$fma_probe != 0
   )
 }

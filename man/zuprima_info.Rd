@@ -19,8 +19,6 @@ order.}
 \item{\code{fortran}}{the Fortran compiler's own version string.}
 \item{\code{fma}}{\code{TRUE} if the Fortran compiler fused multiplications and
 additions into one operation, which changes the last digits of a run.}
-\item{\code{heap_flag}}{\code{TRUE} if \code{flang}'s \code{-mmlir -fdynamic-heap-array}
-was given, which keeps PRIMA's automatic arrays off the C stack.}
 }
 }
 \description{

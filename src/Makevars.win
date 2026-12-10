@@ -18,17 +18,12 @@
 # holds Fortran sources, and PRIMA's are in subdirectories (Writing R
 # Extensions, section 1.2.1).
 #
-# Automatic arrays on the heap (design D19): flang puts PRIMA's automatic
-# arrays on the C stack, where BOBYQA's overflow an 8 MB stack from about
-# n = 350. When the Fortran compiler takes it, configure puts flang's
-# -mmlir -fdynamic-heap-array, which moves them to the heap as upstream's
-# own build does, in PKG_FFLAGS, and -DZPR_HEAP_FLAG in PKG_CPPFLAGS for
-# zuprima's build information. gfortran does not take it, and already uses
-# the heap; on Windows both are empty. PKG_FFLAGS, not PKG_FCFLAGS: R
-# compiles .f90 files with P_FCFLAGS = $(PKG_FFLAGS) (etc/Makeconf).
+# No Fortran flag (design D31): flang puts automatic arrays on the C stack,
+# and tools/patches/0004 makes PRIMA's allocatable, so every compiler puts
+# them on the heap. flang's -mmlir -fdynamic-heap-array would do it too,
+# but R CMD check reports -mmlir as non-portable (#74).
 PKG_CPPFLAGS = -Iprima/c/include -DPRIMAC_STATIC
 PKG_CFLAGS = $(C_VISIBILITY)
-PKG_FFLAGS = 
 PKG_LIBS =  $(FLIBS)
 
 # PRIMA's Fortran in build order (fortran/common/ffiles.txt, then each
