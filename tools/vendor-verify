@@ -8,7 +8,8 @@
 #      Build products (objects, coverage notes) are ignored.
 #   2. With --upstream, and always on CI ($CI set): tools/vendor-prima, re-run
 #      from upstream into a temporary directory, reproduces src/prima/,
-#      src/Makevars.in, src/Makevars.win and inst/COPYRIGHTS byte for byte,
+#      src/Makevars.in, src/Makevars.win, inst/COPYRIGHTS and
+#      R/prima-version.R byte for byte,
 #      but for the pre-processor's version line in VERSION. So the tree is
 #      upstream at the pinned commit with exactly tools/patches/ applied.
 #
@@ -62,10 +63,24 @@ if [ "$bad" -gt 0 ]; then
 fi
 echo "src/prima/: $(wc -l < "$work/recorded" | tr -d ' ') files recorded in VERSION, $bad with another hash"
 
+# R/prima-version.R, which zuprima_info() reports, against VERSION.
+for key in commit commit-date release patches; do
+  want=$(sed -n "s/^$key: *//p" VERSION | head -n 1)
+  [ "$key" = patches ] && want=$(printf '%s' "$want" | sed 's/ /", "/g')
+  field=${key//-/_}
+  [ "$key" = patches ] && have=$(sed -n 's/^  patches = c(\(.*\))$/\1/p' "$root/R/prima-version.R") \
+    || have=$(sed -n "s/^  $field = \"\(.*\)\",\{0,1\}$/\1/p" "$root/R/prima-version.R")
+  [ "$key" = patches ] && want="\"$want\""
+  if [ "$have" != "$want" ]; then
+    echo "R/prima-version.R: $key is '$have', VERSION records '$want'"
+    status=1
+  fi
+done
+
 # 2. The tree against upstream plus the patches.
 if [ "$upstream" = 1 ]; then
   "$root/tools/vendor-prima" --out "$work/out"
-  for f in src/Makevars.in src/Makevars.win inst/COPYRIGHTS; do
+  for f in src/Makevars.in src/Makevars.win inst/COPYRIGHTS R/prima-version.R; do
     if ! cmp -s "$root/$f" "$work/out/$f"; then
       echo "$f differs from a fresh tools/vendor-prima:"
       diff "$root/$f" "$work/out/$f" || true

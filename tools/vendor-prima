@@ -9,6 +9,8 @@
 #                    into src/Makevars
 #   src/Makevars.win the same, for Windows, which runs no configure
 #   inst/COPYRIGHTS  PRIMA's LICENCE.txt under zuprima's own header
+#   R/prima-version.R  the commit, date, release and patches, as the R
+#                    constant zuprima_info() reports
 #
 # Steps: fetch the pinned commit with git; apply tools/patches/*.patch in
 # order; copy the files fortran/common/ffiles.txt and each solver's
@@ -217,6 +219,24 @@ EOF
     sha256 "$f"
   done)
 } > "$stage/VERSION"
+
+# 8. R/prima-version.R: what VERSION records, for zuprima_info().
+mkdir -p "$out/R"
+{
+  printf '# PRIMA'"'"'s revision as src/prima/VERSION records it, for zuprima_info().\n'
+  printf '# Written by tools/vendor-prima. Do not edit: re-run that script.\n'
+  printf 'zpr_prima_version <- list(\n'
+  printf '  commit = "%s",\n' "$PRIMA_COMMIT"
+  printf '  commit_date = "%s",\n' "$PRIMA_COMMIT_DATE"
+  printf '  release = "%s",\n' "$PRIMA_RELEASE"
+  printf '  patches = c('
+  sep=""
+  for p in $patches; do
+    printf '%s"%s"' "$sep" "$p"
+    sep=", "
+  done
+  printf ')\n)\n'
+} > "$out/R/prima-version.R"
 
 rm -rf "$out/src/prima"
 cp -R "$stage" "$out/src/prima"

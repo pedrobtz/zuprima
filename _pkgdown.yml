@@ -8,6 +8,9 @@ reference:
       - prima_minimize
       - prima_control
       - format.zuprima_result
+  - title: This build
+    contents:
+      - zuprima_info
   - title: Interfaces for other packages
     contents:
       - bobyqa
