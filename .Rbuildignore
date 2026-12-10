@@ -32,3 +32,4 @@
 ^tools/valgrind\.supp$
 ^tools/run-benchmarks$
 ^tools/test-times\.R$
+^README\.Rmd$
