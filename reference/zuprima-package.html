@@ -40,6 +40,41 @@
 
 
     <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p><code><a href="prima_minimize.html">prima_minimize()</a></code> is the entry point: it takes a function and a starting
+point, chooses the solver from the constraints given, and returns a
+<code>zuprima_result</code>. <code><a href="prima_control.html">prima_control()</a></code> sets its options. <code><a href="bobyqa.html">bobyqa()</a></code>,
+<code><a href="bobyqa.html">newuoa()</a></code> and <code><a href="bobyqa.html">uobyqa()</a></code> take <code>minqa</code>'s arguments and return its
+shape, and <code><a href="prima_lme4_bobyqa.html">prima_lme4_bobyqa()</a></code> is an optimiser for <code>lme4</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="which-objectives-these-solvers-are-for">Which objectives these solvers are for<a class="anchor" aria-label="anchor" href="#which-objectives-these-solvers-are-for"></a></h2>
+
+
+<p>They suit smooth functions of up to a few hundred variables whose
+evaluations are costly (a simulation, a likelihood with an inner
+loop), where the number of evaluations is what matters. On the
+More-Garbow-Hillstrom problems zuprima needs about the same evaluations
+as <code>minqa</code> (a median 0.89 to 0.94 of <code>minqa</code>'s, for BOBYQA, NEWUOA and
+UOBYQA). Its time for each evaluation is higher: on an objective that
+takes 20 microseconds a call a run takes 3.6 to 5 times as long as
+<code>minqa</code>'s, and from about 250 microseconds a call the two are within a
+factor of 1.5. For a cheap objective with a gradient available, use a
+gradient-based method. These solvers never use gradients and find no
+global minimum.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="differences-from-minqa">Differences from minqa<a class="anchor" aria-label="anchor" href="#differences-from-minqa"></a></h2>
+
+
+<p><code><a href="bobyqa.html">bobyqa()</a></code>, <code><a href="bobyqa.html">newuoa()</a></code> and <code><a href="bobyqa.html">uobyqa()</a></code> use <code>minqa</code>'s defaults, so that
+code written for <code>minqa</code> runs unchanged: <code>npt = n + 2</code> and
+<code>rhobeg = min(0.95, 0.2 * max(abs(par)))</code>. <code><a href="prima_minimize.html">prima_minimize()</a></code> uses
+PRIMA's: <code>npt = 2 * n + 1</code> and <code>rhobeg = 1</code>. The two differ in
+the number of evaluations, and may differ in the minimum they reach on a
+hard problem; to compare them, give both the same <code>npt</code> and <code>rhobeg</code>.</p>
+    </div>
+    <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Useful links:</p><ul><li><p><a href="https://pedrobtz.github.io/zuprima/">https://pedrobtz.github.io/zuprima/</a></p></li>
 <li><p><a href="https://github.com/pedrobtz/zuprima" class="external-link">https://github.com/pedrobtz/zuprima</a></p></li>

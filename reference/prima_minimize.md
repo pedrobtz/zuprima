@@ -98,12 +98,7 @@ A `zuprima_result`, a list with
 - `value`: `fn` at `x`, as PRIMA kept it (see Details), or `NA` if no
   evaluation completed;
 
-- `status`: why the run ended, one of `"small_trust_region"` (the normal
-  end: the trust region shrank to `rhoend`), `"ftarget_reached"`,
-  `"maxfun_reached"`, `"maxtr_reached"`,
-  `"trust_region_subproblem_failed"`, `"nan_inf_x"`, `"nan_inf_f"`,
-  `"nan_inf_model"`, `"damaging_rounding"` or `"terminated"` (an error
-  or interrupt in `fn` or `nonlinear`);
+- `status`: why the run ended, a name from the table in "Status";
 
 - `success`: `TRUE` when the status is `"small_trust_region"` and `x`
   violates the constraints by at most `ctol`, or `"ftarget_reached"`;
@@ -259,6 +254,36 @@ cannot report that an allocation failed, so R may still end when memory
 runs out during a run. Built with flang 23, the solvers also keep some
 memory after every run, more the more evaluations it made: a compiler
 defect the estimate does not count.
+
+## Status
+
+`status` names PRIMA's return code:
+
+|  |  |
+|----|----|
+| `status` | Meaning |
+| `"small_trust_region"` | The trust region shrank to `rhoend`: the normal end. |
+| `"ftarget_reached"` | `fn` reached `ftarget`. |
+| `"maxfun_reached"` | `maxfun` evaluations were made. |
+| `"maxtr_reached"` | The most trust-region iterations were made. |
+| `"trust_region_subproblem_failed"` | A trust-region step failed to reduce the model. |
+| `"nan_inf_x"` | `x` became `NaN` or infinite. |
+| `"nan_inf_f"` | `fn` became `NaN` or `+Inf`. |
+| `"nan_inf_model"` | The quadratic model became `NaN` or infinite. |
+| `"damaging_rounding"` | Cancellation in a denominator damaged the run. |
+| `"terminated"` | A callback returned `TRUE`, or `fn`, `nonlinear` or the callback failed or was interrupted. |
+
+PRIMA has three more codes that a run does not end with.
+`"no_space_between_bounds"` and `"zero_linear_constraint"` are refused
+before the run, with a `zuprima_invalid_argument` error (a row of zeros
+in a linear constraint, bounds of one variable closer than
+`2 * .Machine$double.eps`), and `"invalid_input"` is never returned:
+zuprima makes PRIMA's checks first, and reaching it would be a
+`zuprima_internal_error`. `success` is `TRUE` for `"small_trust_region"`
+when `x` is within `ctol` of the constraints, and for
+`"ftarget_reached"`.
+[`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+maps `status` to `minqa`'s `ierr` (see "The error code" there).
 
 ## Conditions
 

@@ -69,3 +69,13 @@
   `configure` gives flang `-mmlir -fdynamic-heap-array`, without which
   BOBYQA overflowed the C stack from about 255 variables
   ([\#18](https://github.com/pedrobtz/zuprima/issues/18)).
+- Every export is documented, with examples.
+  [`?prima_minimize`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+  has a table of the `status` names,
+  [`?zuprima`](https://pedrobtz.github.io/zuprima/reference/zuprima-package.md)
+  says which objectives the solvers are for (evaluations decide where
+  each costs more than about 250 microseconds) and how the `minqa` front
+  ends’ defaults differ from
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)’s.
+  The README and the Get started vignette are written, the vignette
+  runs, and the pkgdown site has a reference index.

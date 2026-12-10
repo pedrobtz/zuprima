@@ -141,12 +141,7 @@ the run's progress, which returns <code>TRUE</code> to stop the run (see
 the best of those within <code>ctol</code> of the constraints, if there are any;</p></li>
 <li><p><code>value</code>: <code>fn</code> at <code>x</code>, as PRIMA kept it (see Details), or <code>NA</code> if no
 evaluation completed;</p></li>
-<li><p><code>status</code>: why the run ended, one of <code>"small_trust_region"</code> (the
-normal end: the trust region shrank to <code>rhoend</code>), <code>"ftarget_reached"</code>,
-<code>"maxfun_reached"</code>, <code>"maxtr_reached"</code>,
-<code>"trust_region_subproblem_failed"</code>, <code>"nan_inf_x"</code>, <code>"nan_inf_f"</code>,
-<code>"nan_inf_model"</code>, <code>"damaging_rounding"</code> or <code>"terminated"</code> (an error
-or interrupt in <code>fn</code> or <code>nonlinear</code>);</p></li>
+<li><p><code>status</code>: why the run ended, a name from the table in "Status";</p></li>
 <li><p><code>success</code>: <code>TRUE</code> when the status is <code>"small_trust_region"</code> and <code>x</code>
 violates the constraints by at most <code>ctol</code>, or <code>"ftarget_reached"</code>;</p></li>
 <li><p><code>message</code>: PRIMA's description of the status;</p></li>
@@ -290,6 +285,21 @@ cannot report that an allocation failed, so R may still end when memory
 runs out during a run. Built with flang 23, the solvers also keep some
 memory after every run, more the more evaluations it made: a compiler
 defect the estimate does not count.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="status">Status<a class="anchor" aria-label="anchor" href="#status"></a></h2>
+
+
+<p><code>status</code> names PRIMA's return code:</p><table class="table table"><tr><td><code>status</code></td><td>Meaning</td></tr><tr><td><code>"small_trust_region"</code></td><td>The trust region shrank to <code>rhoend</code>: the normal end.</td></tr><tr><td><code>"ftarget_reached"</code></td><td><code>fn</code> reached <code>ftarget</code>.</td></tr><tr><td><code>"maxfun_reached"</code></td><td><code>maxfun</code> evaluations were made.</td></tr><tr><td><code>"maxtr_reached"</code></td><td>The most trust-region iterations were made.</td></tr><tr><td><code>"trust_region_subproblem_failed"</code></td><td>A trust-region step failed to reduce the model.</td></tr><tr><td><code>"nan_inf_x"</code></td><td><code>x</code> became <code>NaN</code> or infinite.</td></tr><tr><td><code>"nan_inf_f"</code></td><td><code>fn</code> became <code>NaN</code> or <code>+Inf</code>.</td></tr><tr><td><code>"nan_inf_model"</code></td><td>The quadratic model became <code>NaN</code> or infinite.</td></tr><tr><td><code>"damaging_rounding"</code></td><td>Cancellation in a denominator damaged the run.</td></tr><tr><td><code>"terminated"</code></td><td>A callback returned <code>TRUE</code>, or <code>fn</code>, <code>nonlinear</code> or the callback failed or was interrupted.</td></tr></table><p>PRIMA has three more codes that a run does not end with.
+<code>"no_space_between_bounds"</code> and <code>"zero_linear_constraint"</code> are refused
+before the run, with a <code>zuprima_invalid_argument</code> error (a row of zeros
+in a linear constraint, bounds of one variable closer than
+<code>2 * .Machine$double.eps</code>), and <code>"invalid_input"</code> is never returned: zuprima
+makes PRIMA's checks first, and reaching it would be a
+<code>zuprima_internal_error</code>. <code>success</code> is <code>TRUE</code> for <code>"small_trust_region"</code>
+when <code>x</code> is within <code>ctol</code> of the constraints, and for
+<code>"ftarget_reached"</code>. <code><a href="bobyqa.html">bobyqa()</a></code> maps <code>status</code> to <code>minqa</code>'s <code>ierr</code> (see
+"The error code" there).</p>
     </div>
     <div class="section level2">
     <h2 id="conditions">Conditions<a class="anchor" aria-label="anchor" href="#conditions"></a></h2>

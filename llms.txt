@@ -1,11 +1,24 @@
 # zuprima
 
-The goal of zuprima is to …
+zuprima minimises a function of several variables from its values alone,
+with Powell’s five derivative-free solvers as
+[PRIMA](https://github.com/libprima/prima) implements them.
+
+- One entry point,
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
+  handles bounds, linear constraints and nonlinear constraints, and
+  picks the solver from the constraints.
+- An error or interrupt in your function stops the run and comes back
+  with the best result so far.
+- [`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+  [`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+  and
+  [`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+  take `minqa`’s arguments, and an optimiser for `lme4` is included.
 
 ## Installation
 
-You can install the development version of zuprima from
-[GitHub](https://github.com/) with:
+zuprima is not on CRAN yet. Install the development version with:
 
 ``` r
 
@@ -13,33 +26,57 @@ You can install the development version of zuprima from
 pak::pak("pedrobtz/zuprima")
 ```
 
-## Example
+## Usage
 
-This is a basic example which shows you how to solve a common problem:
+Minimise Rosenbrock’s function from a starting point, with bounds on
+both variables:
 
 ``` r
 
 library(zuprima)
-## basic example code
+rosenbrock <- function(x) 100 * (x[2] - x[1]^2)^2 + (1 - x[1])^2
+prima_minimize(rosenbrock, c(-1.2, 1), lower = c(-2, -2), upper = c(0.5, 2))
+#> <zuprima_result> BOBYQA: small_trust_region (success)
+#>   x            0.5 0.25
+#>   value        0.25
+#>   evaluations  93
+#>   message      Trust region radius reaches its lower bound
 ```
+
+zuprima does more than this; the Get started article shows it.
+
+## Learn more
+
+- [Get
+  started](https://pedrobtz.github.io/zuprima/articles/zuprima.html):
+  constraints, callbacks, errors and the `minqa` front ends in one
+  example.
+- [Reference](https://pedrobtz.github.io/zuprima/reference/index.html):
+  every function, the status codes and the `ierr` table.
+
+zuprima does not use gradients or look for global minima; for a smooth
+function whose gradient you can compute, use a gradient-based method.
 
 # Package index
 
-## All functions
+## Minimise a function
+
+- [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+  : Minimise a function without derivatives
+- [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md)
+  : Options for prima_minimize()
+- [`format(`*`<zuprima_result>`*`)`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md)
+  [`print(`*`<zuprima_result>`*`)`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md)
+  : Print a result of prima_minimize()
+
+## Interfaces for other packages
 
 - [`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
   [`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
   [`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md) :
   minqa's interface to BOBYQA, NEWUOA and UOBYQA
-- [`format(`*`<zuprima_result>`*`)`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md)
-  [`print(`*`<zuprima_result>`*`)`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md)
-  : Print a result of prima_minimize()
-- [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md)
-  : Options for prima_minimize()
 - [`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
   : BOBYQA as an optimizer for lme4
-- [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
-  : Minimise a function without derivatives
 
 # Articles
 
