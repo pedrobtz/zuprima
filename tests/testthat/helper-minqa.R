@@ -58,7 +58,8 @@ explicit_run <- function(
   fn,
   settings,
   lower = NULL,
-  upper = NULL
+  upper = NULL,
+  history = FALSE
 ) {
   prima_minimize(
     fn,
@@ -70,7 +71,8 @@ explicit_run <- function(
       rhobeg = settings$rhobeg,
       rhoend = settings$rhoend,
       maxfun = settings$maxfun,
-      npt = settings$npt
+      npt = settings$npt,
+      history = history
     )
   )
 }

@@ -30,12 +30,12 @@ test_that(
   "BOBYQA reaches the fixtures' optima to rhoend on any build",
   quick_expectations({
     for (run in fixture_runs("bobyqa")) {
-      result <- run_fixture(run)
+      result <- run_fixture(run, history = TRUE)
       optimum <- fixture_optimum(run)
       expect_identical(result$status, "small_trust_region", label = run$problem)
       expect_true(result$success, label = run$problem)
       expect_optimum(result$x, result$value, optimum$x, optimum$f, run$rhoend)
-      expect_identical(result$value, chrosen(result$x), label = run$problem)
+      expect_value_evaluated(result, label = run$problem)
     }
   })
 )

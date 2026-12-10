@@ -226,8 +226,8 @@ the call is `zuprima_invalid_argument`. UOBYQA runs only when named.
 
 | Field | Meaning |
 | --- | --- |
-| `x` | best point found |
-| `value` | objective at `x` |
+| `x` | best point found, as PRIMA returns it: NEWUOA, UOBYQA and BOBYQA rebuild it as `xbase + xopt` (clipped to the bounds for BOBYQA), so it can differ in its last bits from the point evaluated, which `history` keeps (D28) |
+| `value` | objective at the best point evaluated (PRIMA's `f`); `fn(x)` can differ from it by rounding (D28) |
 | `status` | a name for PRIMA's return code (§6) |
 | `success` | PRIMA's `success` flag |
 | `message` | PRIMA's message string |
@@ -889,6 +889,7 @@ only, see D25):
 | D25 | Problem sets | data in CSV with the source's printed digits, the functions in code; zuprima is held to the printed digits, not to ours (§13) |
 | D26 | Benchmark interface | the `minqa` front ends with explicit, shared settings against `minqa`; `prima_minimize()`'s defaults as a second table (§14) |
 | D27 | The CRAN suite's time | measured per file; costly cases move behind `skip_heavy()` only where another keeps the oracle; wall time is not the budget's only measure (§13) |
+| D28 | The returned point | PRIMA's `x` and `f` unchanged; `value` is the objective at the point PRIMA evaluated, and `x` may differ from it by rounding (NEWUOA, UOBYQA, BOBYQA: `xbase + xopt`, clipped to the bounds for BOBYQA); exact for LINCOA and COBYLA (§5, §13) |
 
 Reasons where they are not in the section cited:
 
@@ -1193,6 +1194,27 @@ Reasons where they are not in the section cited:
   `test-result.R` 0.6 to 0.4, `test-limits.R` 0.6 to 0.3, `test-method.R`
   0.5 to 0.2, `test-lme4.R` 1.5 to 1.5; total 19.2 to 9.4 (the two new
   files, `test-problems.R` and `test-helpers.R`, are 0.8 of that).
+
+- D28 (2026-12-10, Stage 9, #11): zuprima returns PRIMA's `x` and `f`
+  unchanged: bit for bit with upstream (D11) and with `minqa`'s
+  convention; NEWUOA, UOBYQA and BOBYQA rebuild `x` as `xbase + xopt`,
+  which after a base shift can differ from the evaluated point in its
+  last bits. Found on macOS arm64, whose gfortran fuses multiply-adds:
+  `bobyqa()` on `minqa`'s `maxfun = 50` example returned a `par` one ulp
+  from the point evaluated, so `fn(par)` was not `fval`; the plain x86_64
+  build happens to return the evaluated point there. Returning the
+  evaluated point instead would leave the upstream fixtures, `minqa` and
+  the callback's `x` (also `xbase + xopt`). LINCOA and COBYLA return the
+  filter's copy of an evaluated point, so `fn(x)` is `value` for them.
+  The tests take `value` as the `f` of a `history` row within a few ulps
+  of `x` (`expect_value_evaluated()`). Same stage: on `minqa`'s
+  tight-bounds example (`lower = c(0, 3.9999999)`, `rhobeg` 2e-8),
+  `minqa`'s own Fortran built with FMA stops at f = 1.43 with `ierr` 3,
+  "a trust region step failed to reduce q", while zuprima reaches the
+  constrained minimum (0.99937514532811, at `x2` on its lower bound) on
+  every build; the test's oracle is that minimum, found by `uniroot()` on
+  the derivative along the bound, and `minqa` only bounds zuprima's value
+  from above.
 
 ## 16. Open questions
 

@@ -48,7 +48,9 @@ memory check before PRIMA starts (D20). Stage 4 added `callback` (D21),
 `newuoa()`, `uobyqa()`, D23) and `prima_lme4_bobyqa()` for `lme4` (D24).
 Stage 6 added the standard problem sets (More-Garbow-Hillstrom, Powell's
 own; D25), `tools/run-benchmarks` (D26) and the CRAN suite's time budget
-(D27).
+(D27). Stage 9 (full CI) turned on the `nosuggests` and `nold` legs and
+took the result's `value` as the `f` of an evaluation within rounding of
+`x` (D28).
 The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
@@ -308,7 +310,12 @@ These are fixed by the design before any code exists:
   (`minqa_settings()`) through runs identical to `prima_minimize()`'s
   (`explicit_run()`, `helper-minqa.R`); the `ierr` table one row per
   status (`ierr_table`, transcribed; rows no run reaches through a mocked
-  `zpr_solve()`); refusals, `...`, names. `test-lme4.R`: `lmer()` on
+  `zpr_solve()`); refusals, `...`, names. A run's `value` is the `f` of
+  a `history` row within a few ulps of `x` (`expect_value_evaluated()`,
+  `expect_reported_value()` in `helper-fixtures.R`; `fn(x)` bit for bit
+  only for LINCOA and COBYLA, D28), and `minqa` is no oracle where its
+  own run fails: on the tight-bounds example its FMA build stops with
+  `ierr` 3. `test-lme4.R`: `lmer()` on
   `sleepstudy` and `glmer()` on `cbpp` (`helper-lme4.R`) against
   `minqa::bobyqa` and lme4's default optimizer, `refit()`, `summary()`,
   lme4's convergence warning. It relies on zuprima being attached, as
@@ -368,7 +375,9 @@ cran-special), `gctorture`, `platforms`, `alloc-failure`, `mutation`,
 workflow on `r-lib/actions`. No workflow of its own.
 
 - `R-CMD-check.yaml`: `profile: auto`; the default runner legs plus Windows
-  on R-devel (full profile only). Weekly full run Saturday 14:38 UTC.
+  on R-devel, and `nosuggests` and `nold` (full profile only);
+  `tests/testthat.R` runs nothing without testthat, which `nosuggests`
+  lacks. Weekly full run Saturday 14:38 UTC.
   `pre-install: Rscript tools/ci-binaries.R` takes the Suggests and
   rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, and
   pandoc from GitHub, then skips pak's apt step if they all load; that

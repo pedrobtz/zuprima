@@ -774,6 +774,13 @@ test_that(
       list(A_eq = c(1, 1), b_eq = NA_real_),
       list(A_eq = NULL, b_eq = 0)
     )
+    # R_CHECK_CONSTANTS at 4 or more (cran-special's rcnst job runs 5)
+    # copies a .Call's arguments to see whether the C code changes them,
+    # which expands the sequence to 16 GB: on a runner the job ran out of
+    # memory and was shut down (#11). Every other leg passes it.
+    if (isTRUE(as.integer(Sys.getenv("R_CHECK_CONSTANTS")) >= 4)) {
+      linear <- Filter(function(change) length(change$b_ineq) <= 2, linear)
+    }
     unbounded <- list(
       list(lower = c(0, 0), upper = c(1, 1)),
       list(upper = c(1, 1))

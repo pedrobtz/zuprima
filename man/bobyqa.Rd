@@ -30,7 +30,7 @@ for every variable, or one per variable; \code{-Inf} and \code{Inf} are no bound
 A list, as \code{minqa} returns (but without its class):
 \itemize{
 \item \code{par}: the best point found, without names;
-\item \code{fval}: \code{fn} at \code{par};
+\item \code{fval}: \code{fn} at \code{par}, to rounding (see \code{x} in \code{\link[=prima_minimize]{prima_minimize()}});
 \item \code{feval}: the number of calls of \code{fn}, an integer;
 \item \code{ierr}: why the run ended, an integer (see "The error code");
 \item \code{msg}: PRIMA's description of why the run ended.

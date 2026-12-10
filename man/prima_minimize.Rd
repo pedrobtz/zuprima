@@ -65,9 +65,13 @@ the run's progress, which returns \code{TRUE} to stop the run (see
 A \code{zuprima_result}, a list with
 \itemize{
 \item \code{x}: the best point found, named as \code{x0} is; for LINCOA and COBYLA,
-the best of those within \code{ctol} of the constraints, if there are any;
-\item \code{value}: \code{fn} at \code{x}, as PRIMA kept it (see Details), or \code{NA} if no
-evaluation completed;
+the best of those within \code{ctol} of the constraints, if there are any.
+NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
+can differ in its last bits from the point \code{fn} was called at, which
+\code{history} keeps;
+\item \code{value}: \code{fn} at that best point, as PRIMA kept it (see Details), or
+\code{NA} if no evaluation completed; \code{fn(x)} can differ from it by
+rounding, for the reason above;
 \item \code{status}: why the run ended, a name from the table in "Status";
 \item \code{success}: \code{TRUE} when the status is \code{"small_trust_region"} and \code{x}
 violates the constraints by at most \code{ctol}, or \code{"ftarget_reached"};
@@ -112,8 +116,10 @@ A \code{callback} is called once the solver has made its first evaluations,
 then at the end of every trust-region iteration, with these arguments,
 by name:
 \itemize{
-\item \code{x}: the best point so far, named as \code{x0} is;
-\item \code{value}: \code{fn} at \code{x}, as PRIMA keeps it (\code{NaN} replaced, see above);
+\item \code{x}: the best point so far, named as \code{x0} is (rebuilt, as the result's
+is: see "Value");
+\item \code{value}: \code{fn} at that point, as PRIMA keeps it (\code{NaN} replaced, see
+above);
 \item \code{evaluations}: the calls of \code{fn} so far;
 \item \code{iteration}: the trust-region iterations so far, 0 at the first call;
 \item \code{constraint_violation}: the constraint violation at \code{x}, 0 for NEWUOA,

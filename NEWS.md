@@ -14,6 +14,10 @@
   `method = NULL`, the default, it chooses as PRIMA does. The result
   reports `constraint_violation` and the `nonlinear` constraint values
   at `x`.
+* `value` is `fn` at the best point PRIMA evaluated. NEWUOA, UOBYQA and
+  BOBYQA rebuild `x` from their own base point, so `fn(x)` can differ
+  from `value` in the last bits on some builds; `history` keeps the
+  point evaluated (`?prima_minimize`).
 * `zuprima_info()` reports the zuprima version, the PRIMA commit, release
   and local patches inside it, and the Fortran compiler, fused
   multiply-add and heap-flag facts of the build.
