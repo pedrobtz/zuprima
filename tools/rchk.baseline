@@ -1,0 +1,8 @@
+# Accepted rchk findings (r-actions rchk.yml `baseline`): tag, function,
+# file, tab-separated. An entry that stops reproducing fails the job, so
+# delete it when the code changes.
+#
+# False positive (#56): zpr_eval_arg() SETCARs v into args, which is
+# PROTECTed, before its Rf_install() can allocate, and v is used only
+# after that, through args.
+UP	zpr_eval_callback_body	src/zpr_eval.c

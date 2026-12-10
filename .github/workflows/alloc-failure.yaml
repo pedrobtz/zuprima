@@ -56,4 +56,7 @@ jobs:
       # The runs whose failed allocation was the memory check's own, so
       # that the sweep shows it reached the refusal path.
       target-pattern: "zuprima cannot allocate"
+      # 13 of the sweep's runs reached it at a8542cc: fewer than 10 means
+      # the sweep stopped reaching zuprima's own refusal, and fails (#56).
+      min-target-hits: 10
       max-allocations: 5000

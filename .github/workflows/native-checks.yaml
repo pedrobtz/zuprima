@@ -59,6 +59,10 @@ jobs:
       exclude-objects: |
         prima/*
         zpr/*
+      # A finding not in the baseline fails the job (#56). The baseline
+      # holds one false positive, with its reason.
+      fail-on-findings: true
+      baseline: tools/rchk.baseline
 
   analyzers:
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
@@ -66,6 +70,8 @@ jobs:
       # PRIMA's C interface: reported, not gated on (upstream's code).
       exclude: |
         src/prima
+      # zuprima's own C has no finding, so any new one fails (#56).
+      fail-on-findings: true
 
   cran-special:
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
