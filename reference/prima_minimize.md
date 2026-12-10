@@ -293,7 +293,13 @@ Every error inherits `zuprima_error` and every warning
 ## See also
 
 [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md)
-for the options.
+for the options;
+[`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md) and
+[`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md) for
+`minqa`'s interface;
+[`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
+for `lme4`.
 
 ## Examples
 

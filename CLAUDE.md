@@ -22,12 +22,15 @@ modern-Fortran rewrite of Powell’s five solvers (UOBYQA, NEWUOA, BOBYQA,
 LINCOA, COBYLA), called through PRIMA’s own C interface. It offers one
 entry point,
 [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
-`minqa`-compatible front ends (`bobyqa()`, `newuoa()`, `uobyqa()`) and
-an `lme4` optimizer adapter. It is a solver package, sibling of `zuqp`,
-and shares that package’s result shape and condition conventions. No
-runtime dependencies beyond R (`Depends: R (>= 4.1)`); `minqa`, `nloptr`
-and `lme4` are only in `Suggests`, as test oracles. It never offers
-gradient-based or global methods.
+`minqa`-compatible front ends
+([`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md))
+and an `lme4` optimizer adapter. It is a solver package, sibling of
+`zuqp`, and shares that package’s result shape and condition
+conventions. No runtime dependencies beyond R (`Depends: R (>= 4.1)`);
+`minqa`, `nloptr` and `lme4` are only in `Suggests`, as test oracles. It
+never offers gradient-based or global methods.
 
 The specification is
 [`.agents/design.md`](https://pedrobtz.github.io/zuprima/.agents/design.md),
@@ -49,9 +52,15 @@ constraint kind. \#18 and \#19 (2026-12-09) gave flang its heap flag
 (D19) and every run a memory check before PRIMA starts (D20). Stage 4
 added `callback` (D21), `prima_control(history = TRUE)` (D22) and the
 result’s [`format()`](https://rdrr.io/r/base/format.html) and
-[`print()`](https://rdrr.io/r/base/print.html) methods; the minqa front
-ends and the lme4 adapter are Stage 5’s. The roadmap in
-`.agents/roadmap.md` takes it to v0.1.0.
+[`print()`](https://rdrr.io/r/base/print.html) methods. Stage 5 added
+the `minqa` front ends
+([`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+D23) and
+[`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
+for `lme4` (D24). The roadmap in `.agents/roadmap.md` takes it to
+v0.1.0.
 
 ## Versions and dependents
 
@@ -157,8 +166,20 @@ To be written as stages land; see `.agents/design.md` §4.
   the solver and status, then one labelled line per field (numbers
   through [`format()`](https://rdrr.io/r/base/format.html), one at a
   time, at most 8 of them).
+- `R/minqa.R`: the `minqa` front ends and the `lme4` adapter, all
+  through `zpr_minqa()`: `minqa`’s control names and defaults
+  (`zpr_minqa_control()`, `zpr_minqa_settings()`, run once `par` and the
+  bounds are valid), `...` bound to `fn` there (never passed through
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)’s
+  arguments), then `zpr_solve()` with `x0_name = "par"` and
+  `zuprima_x0_adjusted` unsignalled, and `ierr` from `zpr_minqa_ierr`,
+  the table in
+  [`?bobyqa`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md). A
+  plain list, no class.
 - `R/prima.R`:
-  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md),
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)
+  checks `fn` and `nonlinear`, binds `...` and calls `zpr_solve()`,
+  which does the run for it and the front ends;
   [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md),
   the solver choice (`zpr_method()`, PRIMA’s Python rule), validation
   (every default made explicit, per solver; linear constraints passed as
@@ -313,6 +334,20 @@ These are fixed by the design before any code exists:
   section 5’s (`helper-result.R`), and print snapshots
   (`_snaps/result.md`) of results made by hand.
 
+- `test-minqa.R`: `minqa`’s own examples against `minqa` and the known
+  minimum; the settings against `minqa`’s own `commonArgs()`
+  (`minqa_settings()`) through runs identical to
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)’s
+  (`explicit_run()`, `helper-minqa.R`); the `ierr` table one row per
+  status (`ierr_table`, transcribed; rows no run reaches through a
+  mocked `zpr_solve()`); refusals, `...`, names. `test-lme4.R`: `lmer()`
+  on `sleepstudy` and `glmer()` on `cbpp` (`helper-lme4.R`) against
+  [`minqa::bobyqa`](https://rdrr.io/pkg/minqa/man/bobyqa.html) and
+  lme4’s default optimizer, `refit()`,
+  [`summary()`](https://rdrr.io/r/base/summary.html), lme4’s convergence
+  warning. It relies on zuprima being attached, as every test runner
+  attaches it.
+
 - `ctest/run-test.c`: the run layer without R (stop, progress, nesting,
   records), PRIMA’s warning sites and the inputs just inside them (each
   solver’s `MAXFUN`, LINCOA’s zero rows and infeasible start, COBYLA’s
@@ -351,8 +386,10 @@ workflow of its own.
   valgrind reads `tools/valgrind.supp` (gfortran’s `realloc(p, 0)` for
   PRIMA’s empty array constructors, from `zuprima.so` only). Weekly
   Saturday 14:47 UTC.
-- `gctorture.yaml`: quick step on pull requests, step 100 daily (03:17
-  UTC) and on dispatch; a scheduled failure keeps one `gctorture` issue.
+- `gctorture.yaml`: quick step on pull requests (`quick-step: 1000`,
+  widened in Stage 5 when loading lme4 took the run past its 10-minute
+  budget), step 100 daily (03:17 UTC) and on dispatch; a scheduled
+  failure keeps one `gctorture` issue.
 - `platforms.yaml`: Ubuntu only, `tools/ci/platform.sh ubuntu`: `ctest/`
   with gfortran (`-Wall -pedantic`) and apt.llvm.org’s `flang-new-23`
   (`-pedantic`), `heap-check` with gfortran, and `fixtures-check` on

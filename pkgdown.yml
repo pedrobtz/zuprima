@@ -3,7 +3,7 @@ pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   zuprima: zuprima.html
-last_built: 2026-12-09T23:38Z
+last_built: 2026-12-10T00:43Z
 urls:
   reference: https://pedrobtz.github.io/zuprima/reference
   article: https://pedrobtz.github.io/zuprima/articles

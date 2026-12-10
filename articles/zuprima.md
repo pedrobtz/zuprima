@@ -94,13 +94,33 @@ err$result$x
 
 ## Coming from minqa
 
-`bobyqa()`, `newuoa()` and `uobyqa()` take `minqa`’s arguments and
-return its shape, so existing code changes only the package it loads.
+[`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+[`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md) and
+[`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+take `minqa`’s arguments and return its shape, so existing code changes
+only the package it loads. `ierr` is 0 for a normal exit, as in `minqa`.
 
 ``` r
 
 bobyqa(x0, rosen, lower = c(-2, -2), upper = c(0.5, 2))
+#> $par
+#> [1] 0.50 0.25
+#> 
+#> $fval
+#> [1] 0.25
+#> 
+#> $feval
+#> [1] 122
+#> 
+#> $ierr
+#> [1] 0
+#> 
+#> $msg
+#> [1] "Trust region radius reaches its lower bound"
 ```
+
+For `lme4`, name `"prima_lme4_bobyqa"` as the optimizer, with zuprima
+attached: `lmerControl(optimizer = "prima_lme4_bobyqa")`.
 
 ## Where next
 

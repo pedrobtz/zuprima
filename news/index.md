@@ -32,6 +32,23 @@
   `history` is a data frame of the points (`x`, a matrix), what `fn`
   returned (`f`) and the constraint violation there (`cstrv`), also in
   the result attached to an error.
+- [`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
+  [`newuoa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+  and
+  [`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+  take `minqa`’s arguments, control names and defaults and return its
+  result (`par`, `fval`, `feval`, `ierr`, `msg`), so code written for
+  `minqa` runs PRIMA’s solvers unchanged;
+  [`?bobyqa`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
+  maps each status to an `ierr`. A `control` name `minqa` does not know
+  is ignored with a `zuprima_unused_control` warning, and a `rhobeg` too
+  wide for the bounds is cut as `minqa` cuts it, with a
+  `zuprima_control_adjusted` warning.
+- [`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
+  is an optimizer for `lme4`:
+  `lmerControl(optimizer = "prima_lme4_bobyqa")`, with zuprima attached,
+  fits with PRIMA’s BOBYQA, and `refit()` and
+  [`summary()`](https://rdrr.io/r/base/summary.html) work on the fit.
 - The result always has a `history` field (`NULL` unless asked for), and
   prints as a short summary
   ([`format()`](https://rdrr.io/r/base/format.html) and

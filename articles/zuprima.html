@@ -140,11 +140,29 @@ attached, so a long run that fails late is not lost.</p>
 <div class="section level2">
 <h2 id="coming-from-minqa">Coming from minqa<a class="anchor" aria-label="anchor" href="#coming-from-minqa"></a>
 </h2>
-<p><code>bobyqa()</code>, <code>newuoa()</code> and
-<code>uobyqa()</code> take <code>minqa</code>’s arguments and return its
-shape, so existing code changes only the package it loads.</p>
+<p><code><a href="../reference/bobyqa.html">bobyqa()</a></code>, <code><a href="../reference/bobyqa.html">newuoa()</a></code> and
+<code><a href="../reference/bobyqa.html">uobyqa()</a></code> take <code>minqa</code>’s arguments and return its
+shape, so existing code changes only the package it loads.
+<code>ierr</code> is 0 for a normal exit, as in <code>minqa</code>.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">bobyqa</span><span class="op">(</span><span class="va">x0</span>, <span class="va">rosen</span>, lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span>, upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/bobyqa.html">bobyqa</a></span><span class="op">(</span><span class="va">x0</span>, <span class="va">rosen</span>, lower <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">2</span>, <span class="op">-</span><span class="fl">2</span><span class="op">)</span>, upper <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.5</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; $par</span></span>
+<span><span class="co">#&gt; [1] 0.50 0.25</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $fval</span></span>
+<span><span class="co">#&gt; [1] 0.25</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $feval</span></span>
+<span><span class="co">#&gt; [1] 122</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $ierr</span></span>
+<span><span class="co">#&gt; [1] 0</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; $msg</span></span>
+<span><span class="co">#&gt; [1] "Trust region radius reaches its lower bound"</span></span></code></pre></div>
+<p>For <code>lme4</code>, name <code>"prima_lme4_bobyqa"</code> as the
+optimizer, with zuprima attached:
+<code>lmerControl(optimizer = "prima_lme4_bobyqa")</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
