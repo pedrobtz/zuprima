@@ -48,7 +48,8 @@ A list, as `minqa` returns (but without its class):
 
 - `par`: the best point found, without names;
 
-- `fval`: `fn` at `par`;
+- `fval`: `fn` at `par`, to rounding (see `x` in
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md));
 
 - `feval`: the number of calls of `fn`, an integer;
 

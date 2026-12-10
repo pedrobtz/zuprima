@@ -61,7 +61,9 @@ D23) and
 [`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
 for `lme4` (D24). Stage 6 added the standard problem sets
 (More-Garbow-Hillstrom, Powell’s own; D25), `tools/run-benchmarks` (D26)
-and the CRAN suite’s time budget (D27). The roadmap in
+and the CRAN suite’s time budget (D27). Stage 9 (full CI) turned on the
+`nosuggests` and `nold` legs and took the result’s `value` as the `f` of
+an evaluation within rounding of `x` (D28). The roadmap in
 `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
@@ -355,10 +357,15 @@ These are fixed by the design before any code exists:
   [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)’s
   (`explicit_run()`, `helper-minqa.R`); the `ierr` table one row per
   status (`ierr_table`, transcribed; rows no run reaches through a
-  mocked `zpr_solve()`); refusals, `...`, names. `test-lme4.R`: `lmer()`
-  on `sleepstudy` and `glmer()` on `cbpp` (`helper-lme4.R`) against
-  [`minqa::bobyqa`](https://rdrr.io/pkg/minqa/man/bobyqa.html) and
-  lme4’s default optimizer, `refit()`,
+  mocked `zpr_solve()`); refusals, `...`, names. A run’s `value` is the
+  `f` of a `history` row within a few ulps of `x`
+  (`expect_value_evaluated()`, `expect_reported_value()` in
+  `helper-fixtures.R`; `fn(x)` bit for bit only for LINCOA and COBYLA,
+  D28), and `minqa` is no oracle where its own run fails: on the
+  tight-bounds example its FMA build stops with `ierr` 3. `test-lme4.R`:
+  `lmer()` on `sleepstudy` and `glmer()` on `cbpp` (`helper-lme4.R`)
+  against [`minqa::bobyqa`](https://rdrr.io/pkg/minqa/man/bobyqa.html)
+  and lme4’s default optimizer, `refit()`,
   [`summary()`](https://rdrr.io/r/base/summary.html), lme4’s convergence
   warning. It relies on zuprima being attached, as every test runner
   attaches it.
@@ -424,8 +431,10 @@ to the v1 commit), plus a `pkgdown` workflow on `r-lib/actions`. No
 workflow of its own.
 
 - `R-CMD-check.yaml`: `profile: auto`; the default runner legs plus
-  Windows on R-devel (full profile only). Weekly full run Saturday 14:38
-  UTC. `pre-install: Rscript tools/ci-binaries.R` takes the Suggests and
+  Windows on R-devel, and `nosuggests` and `nold` (full profile only);
+  `tests/testthat.R` runs nothing without testthat, which `nosuggests`
+  lacks. Weekly full run Saturday 14:38 UTC.
+  `pre-install: Rscript tools/ci-binaries.R` takes the Suggests and
   rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs,
   and pandoc from GitHub, then skips pak’s apt step if they all load;
   that keeps the quick `clang23` leg under five minutes (roadmap, Stage

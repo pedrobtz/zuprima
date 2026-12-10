@@ -40,6 +40,8 @@
 <li>
 <code>prima_minimize(fn, x0)</code> minimises a function through one of PRIMA’s five solvers, with options from <code><a href="../reference/prima_control.html">prima_control()</a></code>: NEWUOA and UOBYQA without constraints, BOBYQA with bounds (<code>lower</code>, <code>upper</code>), LINCOA with linear constraints (<code>A_ineq</code>, <code>b_ineq</code>, <code>A_eq</code>, <code>b_eq</code>) and COBYLA with nonlinear ones (<code>nonlinear</code>, <code>m_nonlinear</code>). With <code>method = NULL</code>, the default, it chooses as PRIMA does. The result reports <code>constraint_violation</code> and the <code>nonlinear</code> constraint values at <code>x</code>.</li>
 <li>
+<code>value</code> is <code>fn</code> at the best point PRIMA evaluated. NEWUOA, UOBYQA and BOBYQA rebuild <code>x</code> from their own base point, so <code>fn(x)</code> can differ from <code>value</code> in the last bits on some builds; <code>history</code> keeps the point evaluated (<code><a href="../reference/prima_minimize.html">?prima_minimize</a></code>).</li>
+<li>
 <code><a href="../reference/zuprima_info.html">zuprima_info()</a></code> reports the zuprima version, the PRIMA commit, release and local patches inside it, and the Fortran compiler, fused multiply-add and heap-flag facts of the build.</li>
 <li>An error in <code>fn</code> or <code>nonlinear</code> stops the run and is raised again with the result so far in its <code>result</code> field; so is an interrupt. No R error, interrupt or other exit from them unwinds through PRIMA’s Fortran.</li>
 <li>

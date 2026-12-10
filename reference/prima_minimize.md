@@ -93,10 +93,14 @@ prima_minimize(
 A `zuprima_result`, a list with
 
 - `x`: the best point found, named as `x0` is; for LINCOA and COBYLA,
-  the best of those within `ctol` of the constraints, if there are any;
+  the best of those within `ctol` of the constraints, if there are any.
+  NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
+  can differ in its last bits from the point `fn` was called at, which
+  `history` keeps;
 
-- `value`: `fn` at `x`, as PRIMA kept it (see Details), or `NA` if no
-  evaluation completed;
+- `value`: `fn` at that best point, as PRIMA kept it (see Details), or
+  `NA` if no evaluation completed; `fn(x)` can differ from it by
+  rounding, for the reason above;
 
 - `status`: why the run ended, a name from the table in "Status";
 
@@ -143,9 +147,11 @@ A `callback` is called once the solver has made its first evaluations,
 then at the end of every trust-region iteration, with these arguments,
 by name:
 
-- `x`: the best point so far, named as `x0` is;
+- `x`: the best point so far, named as `x0` is (rebuilt, as the result's
+  is: see "Value");
 
-- `value`: `fn` at `x`, as PRIMA keeps it (`NaN` replaced, see above);
+- `value`: `fn` at that point, as PRIMA keeps it (`NaN` replaced, see
+  above);
 
 - `evaluations`: the calls of `fn` so far;
 

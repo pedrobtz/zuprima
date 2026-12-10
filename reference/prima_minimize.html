@@ -138,9 +138,13 @@ the run's progress, which returns <code>TRUE</code> to stop the run (see
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>zuprima_result</code>, a list with</p><ul><li><p><code>x</code>: the best point found, named as <code>x0</code> is; for LINCOA and COBYLA,
-the best of those within <code>ctol</code> of the constraints, if there are any;</p></li>
-<li><p><code>value</code>: <code>fn</code> at <code>x</code>, as PRIMA kept it (see Details), or <code>NA</code> if no
-evaluation completed;</p></li>
+the best of those within <code>ctol</code> of the constraints, if there are any.
+NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
+can differ in its last bits from the point <code>fn</code> was called at, which
+<code>history</code> keeps;</p></li>
+<li><p><code>value</code>: <code>fn</code> at that best point, as PRIMA kept it (see Details), or
+<code>NA</code> if no evaluation completed; <code>fn(x)</code> can differ from it by
+rounding, for the reason above;</p></li>
 <li><p><code>status</code>: why the run ended, a name from the table in "Status";</p></li>
 <li><p><code>success</code>: <code>TRUE</code> when the status is <code>"small_trust_region"</code> and <code>x</code>
 violates the constraints by at most <code>ctol</code>, or <code>"ftarget_reached"</code>;</p></li>
@@ -176,8 +180,10 @@ the interrupt is signalled with the result in its <code>result</code> field.</p>
 
 <p>A <code>callback</code> is called once the solver has made its first evaluations,
 then at the end of every trust-region iteration, with these arguments,
-by name:</p><ul><li><p><code>x</code>: the best point so far, named as <code>x0</code> is;</p></li>
-<li><p><code>value</code>: <code>fn</code> at <code>x</code>, as PRIMA keeps it (<code>NaN</code> replaced, see above);</p></li>
+by name:</p><ul><li><p><code>x</code>: the best point so far, named as <code>x0</code> is (rebuilt, as the result's
+is: see "Value");</p></li>
+<li><p><code>value</code>: <code>fn</code> at that point, as PRIMA keeps it (<code>NaN</code> replaced, see
+above);</p></li>
 <li><p><code>evaluations</code>: the calls of <code>fn</code> so far;</p></li>
 <li><p><code>iteration</code>: the trust-region iterations so far, 0 at the first call;</p></li>
 <li><p><code>constraint_violation</code>: the constraint violation at <code>x</code>, 0 for NEWUOA,
