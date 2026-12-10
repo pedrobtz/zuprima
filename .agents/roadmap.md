@@ -15,7 +15,7 @@ one sub-issue per stage.
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | [#17](https://github.com/pedrobtz/zuprima/pull/17) | 2026-12-09 |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | [#20](https://github.com/pedrobtz/zuprima/pull/20) | 2026-12-09 |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | [#26](https://github.com/pedrobtz/zuprima/pull/26) | 2026-12-09 |
-| 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | 2026-12-10 |
+| 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | [#27](https://github.com/pedrobtz/zuprima/pull/27) | 2026-12-10 |
 | 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | | |
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | | |
