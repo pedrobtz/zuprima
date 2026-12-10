@@ -55,3 +55,9 @@
 * Built with LLVM `flang-new`, PRIMA's automatic arrays are on the heap:
   `configure` gives flang `-mmlir -fdynamic-heap-array`, without which
   BOBYQA overflowed the C stack from about 255 variables (#18).
+* Every export is documented, with examples. `?prima_minimize` has a table
+  of the `status` names, `?zuprima` says which objectives the solvers are
+  for (evaluations decide where each costs more than about 250
+  microseconds) and how the `minqa` front ends' defaults differ from
+  `prima_minimize()`'s. The README and the Get started vignette are
+  written, the vignette runs, and the pkgdown site has a reference index.

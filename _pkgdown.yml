@@ -2,3 +2,13 @@ url: https://pedrobtz.github.io/zuprima/
 template:
   bootstrap: 5
 
+reference:
+  - title: Minimise a function
+    contents:
+      - prima_minimize
+      - prima_control
+      - format.zuprima_result
+  - title: Interfaces for other packages
+    contents:
+      - bobyqa
+      - prima_lme4_bobyqa

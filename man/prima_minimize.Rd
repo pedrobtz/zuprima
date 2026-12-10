@@ -68,12 +68,7 @@ A \code{zuprima_result}, a list with
 the best of those within \code{ctol} of the constraints, if there are any;
 \item \code{value}: \code{fn} at \code{x}, as PRIMA kept it (see Details), or \code{NA} if no
 evaluation completed;
-\item \code{status}: why the run ended, one of \code{"small_trust_region"} (the
-normal end: the trust region shrank to \code{rhoend}), \code{"ftarget_reached"},
-\code{"maxfun_reached"}, \code{"maxtr_reached"},
-\code{"trust_region_subproblem_failed"}, \code{"nan_inf_x"}, \code{"nan_inf_f"},
-\code{"nan_inf_model"}, \code{"damaging_rounding"} or \code{"terminated"} (an error
-or interrupt in \code{fn} or \code{nonlinear});
+\item \code{status}: why the run ended, a name from the table in "Status";
 \item \code{success}: \code{TRUE} when the status is \code{"small_trust_region"} and \code{x}
 violates the constraints by at most \code{ctol}, or \code{"ftarget_reached"};
 \item \code{message}: PRIMA's description of the status;
@@ -226,6 +221,35 @@ cannot report that an allocation failed, so R may still end when memory
 runs out during a run. Built with flang 23, the solvers also keep some
 memory after every run, more the more evaluations it made: a compiler
 defect the estimate does not count.
+}
+
+\section{Status}{
+
+\code{status} names PRIMA's return code:\tabular{ll}{
+   \code{status} \tab Meaning \cr
+   \code{"small_trust_region"} \tab The trust region shrank to \code{rhoend}: the normal end. \cr
+   \code{"ftarget_reached"} \tab \code{fn} reached \code{ftarget}. \cr
+   \code{"maxfun_reached"} \tab \code{maxfun} evaluations were made. \cr
+   \code{"maxtr_reached"} \tab The most trust-region iterations were made. \cr
+   \code{"trust_region_subproblem_failed"} \tab A trust-region step failed to reduce the model. \cr
+   \code{"nan_inf_x"} \tab \code{x} became \code{NaN} or infinite. \cr
+   \code{"nan_inf_f"} \tab \code{fn} became \code{NaN} or \code{+Inf}. \cr
+   \code{"nan_inf_model"} \tab The quadratic model became \code{NaN} or infinite. \cr
+   \code{"damaging_rounding"} \tab Cancellation in a denominator damaged the run. \cr
+   \code{"terminated"} \tab A callback returned \code{TRUE}, or \code{fn}, \code{nonlinear} or the callback failed or was interrupted. \cr
+}
+
+
+PRIMA has three more codes that a run does not end with.
+\code{"no_space_between_bounds"} and \code{"zero_linear_constraint"} are refused
+before the run, with a \code{zuprima_invalid_argument} error (a row of zeros
+in a linear constraint, bounds of one variable closer than
+\code{2 * .Machine$double.eps}), and \code{"invalid_input"} is never returned: zuprima
+makes PRIMA's checks first, and reaching it would be a
+\code{zuprima_internal_error}. \code{success} is \code{TRUE} for \code{"small_trust_region"}
+when \code{x} is within \code{ctol} of the constraints, and for
+\code{"ftarget_reached"}. \code{\link[=bobyqa]{bobyqa()}} maps \code{status} to \code{minqa}'s \code{ierr} (see
+"The error code" there).
 }
 
 \section{Conditions}{
