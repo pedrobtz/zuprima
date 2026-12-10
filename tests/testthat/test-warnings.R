@@ -348,18 +348,22 @@ test_that(
 )
 
 test_that(
-  "PRIMA's warnings past the 32 zuprima keeps are counted in one more",
+  "PRIMA's warnings past the 32 zuprima keeps are counted in one more (#38)",
   quick_expectations({
-    # No run reaches 32 (each site fires at most once, design D16): the
-    # record's cap is straddled in ctest/run-test.c ("record"), and here
-    # what zpr_finish() makes of the count it reports.
-    out <- call_minimize(c_args(algorithm = 1L, npt = 5L))
-    seen <- function(kept, count) {
-      out$warnings <- sprintf("NEWUOA: warning %d", seq_len(kept))
-      out$warning_count <- as.integer(count)
+    # No input makes PRIMA warn 32 times (each site fires at most once,
+    # design D16): fn sends the warnings through the hook PRIMA's warning()
+    # calls, into the run's own record, whose cap ctest/run-test.c
+    # straddles ("record"). The count is pluralised.
+    seen <- function(count) {
+      fn <- function(x) {
+        if (identical(x, c(1, 1))) {
+          prima_report("warning", "NEWUOA", "warned", count)
+        }
+        sphere(x)
+      }
       messages <- character(0)
       withCallingHandlers(
-        zpr_finish(out, "newuoa", NULL),
+        prima_minimize(fn, c(1, 1), control = list(maxfun = 10)),
         zuprima_solver_warning = function(w) {
           messages <<- c(messages, conditionMessage(w))
           invokeRestart("muffleWarning")
@@ -367,15 +371,17 @@ test_that(
       )
       messages
     }
-    expect_identical(seen(0, 0), character(0))
-    expect_identical(seen(31, 31), sprintf("NEWUOA: warning %d", 1:31))
-    expect_identical(seen(32, 32), sprintf("NEWUOA: warning %d", 1:32))
+    kept <- function(n) rep("NEWUOA: warned", n)
+    expect_identical(seen(0), character(0))
+    expect_identical(seen(31), kept(31))
+    expect_identical(seen(32), kept(32))
     expect_identical(
-      seen(32, 33),
-      c(
-        sprintf("NEWUOA: warning %d", 1:32),
-        "PRIMA gave 1 more warnings than zuprima keeps."
-      )
+      seen(33),
+      c(kept(32), "PRIMA gave 1 more warning than zuprima keeps.")
+    )
+    expect_identical(
+      seen(34),
+      c(kept(32), "PRIMA gave 2 more warnings than zuprima keeps.")
     )
   })
 )

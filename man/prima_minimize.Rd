@@ -53,7 +53,7 @@ learn it from the first evaluation, at \code{x0}, or a whole number from 0
 to \code{.Machine$integer.max}.}
 
 \item{control}{Options, from \code{\link[=prima_control]{prima_control()}} or a list of its
-arguments.}
+arguments, checked again however they were made.}
 
 \item{callback}{\code{NULL}, or a function called at every iteration with
 the run's progress, which returns \code{TRUE} to stop the run (see
@@ -69,9 +69,10 @@ the best of those within \code{ctol} of the constraints, if there are any.
 NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
 can differ in its last bits from the point \code{fn} was called at, which
 \code{history} keeps;
-\item \code{value}: \code{fn} at that best point, as PRIMA kept it (see Details), or
-\code{NA} if no evaluation completed; \code{fn(x)} can differ from it by
-rounding, for the reason above;
+\item \code{value}: \code{fn} at that best point, as PRIMA kept it (see Details:
+\eqn{10^{30}} if every value was capped), or \code{NA} if no evaluation
+completed; \code{fn(x)} can differ from it by rounding, for the reason
+above;
 \item \code{status}: why the run ended, a name from the table in "Status";
 \item \code{success}: \code{TRUE} when the status is \code{"small_trust_region"} and \code{x}
 violates the constraints by at most \code{ctol}, or \code{"ftarget_reached"};
@@ -101,9 +102,13 @@ nonlinear ones.
 \details{
 Each evaluation calls \code{fn(x, ...)} with \code{x} a double vector, named as
 \code{x0} is. \code{fn} returns one number. \code{NaN}, \code{NA} and infinite values are
-allowed: PRIMA replaces \code{NaN} with \eqn{10^{30}} and caps larger values
-there, so the run steers away from them. Any other value stops the run
-with a \code{zuprima_invalid_value} error.
+allowed: PRIMA replaces \code{NaN} and \code{NA} with \eqn{10^{30}} and caps
+larger values there, so the run steers away from them (unlike \code{minqa},
+which passes them on). A run in which every value was capped found no
+point better than another: its status is \code{"nan_inf_f"}, \code{success} is
+\code{FALSE}, and \code{value} is the cap, \eqn{10^{30}}, while \code{history} keeps
+what \code{fn} returned. Rescale an \code{fn} whose values are that large. Any
+other value stops the run with a \code{zuprima_invalid_value} error.
 
 An error in \code{fn} stops the run, and the same error is raised again once
 PRIMA has returned, with the result so far in its \code{result} field. An
@@ -175,7 +180,10 @@ each \code{A} a numeric matrix with one column per variable and one row per
 constraint, each \code{b} one finite number per row. A row of zeros is
 refused: it is either always or never satisfied. So is a row whose
 entries are all so small that their squares are 0 (below about
-\code{1e-162}). Nonlinear constraints are \code{nonlinear(x, ...) <= 0}, where
+\code{1e-162}), and a row whose squares sum past the largest double (entries
+above about \code{1e154}), which LINCOA would lose without a warning; divide
+such a row and its right-hand side by a common factor. Nonlinear
+constraints are \code{nonlinear(x, ...) <= 0}, where
 \code{nonlinear} returns \code{m_nonlinear} numbers; \code{NaN}, \code{NA} and infinite
 values are allowed, as for \code{fn}.
 
@@ -186,13 +194,24 @@ run's evaluations. A run whose \code{nonlinear} returns another number of
 values, at \code{x0} or later, stops with a \code{zuprima_invalid_value} error;
 an error in \code{nonlinear} stops it as one in \code{fn} does.
 
-LINCOA keeps every point it evaluates inside the linear constraints and
-bounds; COBYLA may evaluate points outside them. Both start at \code{x0} as
-given, which must be inside the bounds (to rounding error), but need not
-satisfy the other constraints. If it does not, LINCOA loosens the
-constraints it violates until \code{x0} satisfies them, and says so with a
-\code{zuprima_solver_warning}; its result may then violate the constraints as
-given, which \code{constraint_violation} and \code{success} report.
+Only BOBYQA never evaluates \code{fn} outside the bounds. LINCOA's
+trust-region steps keep to its linear constraints and bounds, to
+rounding error, but its first points (up to \code{rhobeg} from \code{x0} along
+each axis, and \code{rhobeg} is 1 by default, whatever the bounds) and its
+geometry steps may not; COBYLA's points may be anywhere. So with LINCOA
+and COBYLA \code{fn} must be defined outside the constraints, or return
+\code{NaN} or \code{Inf} there.
+
+LINCOA and COBYLA start at \code{x0} as given, which must be inside the
+bounds (to rounding error), but need not satisfy the other
+constraints. If it does not, LINCOA loosens the constraints it violates
+until \code{x0} satisfies them, says so with a \code{zuprima_solver_warning}, and
+minimises over the looser set. Its result may then violate the
+constraints as given, which \code{constraint_violation} and \code{success}
+report; or it may satisfy them, as a \code{success}, and yet be far from
+their minimum, the best of the few feasible points LINCOA evaluated.
+\code{success} says the point is feasible, not that it is optimal: start
+LINCOA from a feasible \code{x0}, or use COBYLA.
 }
 
 \section{Where BOBYQA starts}{
@@ -239,7 +258,7 @@ defect the estimate does not count.
    \code{"maxtr_reached"} \tab The most trust-region iterations were made. \cr
    \code{"trust_region_subproblem_failed"} \tab A trust-region step failed to reduce the model. \cr
    \code{"nan_inf_x"} \tab \code{x} became \code{NaN} or infinite. \cr
-   \code{"nan_inf_f"} \tab \code{fn} became \code{NaN} or \code{+Inf}. \cr
+   \code{"nan_inf_f"} \tab Every value of \code{fn} was \code{NaN}, \code{NA}, \code{+Inf} or at least \eqn{10^{30}}, PRIMA's cap: set by zuprima, see Details. \cr
    \code{"nan_inf_model"} \tab The quadratic model became \code{NaN} or infinite. \cr
    \code{"damaging_rounding"} \tab Cancellation in a denominator damaged the run. \cr
    \code{"terminated"} \tab A callback returned \code{TRUE}, or \code{fn}, \code{nonlinear} or the callback failed or was interrupted. \cr

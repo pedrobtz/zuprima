@@ -25,6 +25,9 @@
 #' PRIMA's: `npt = 2 * n + 1` and `rhobeg = 1`. The two differ in
 #' the number of evaluations, and may differ in the minimum they reach on a
 #' hard problem; to compare them, give both the same `npt` and `rhobeg`.
+#' PRIMA also takes `NaN`, `NA` and any value at or above \eqn{10^{30}} as
+#' \eqn{10^{30}}, where `minqa` passes them to its solver: a run that sees
+#' only such values ends with `ierr` 7, where `minqa` may minimise.
 #'
 #' @keywords internal
 "_PACKAGE"

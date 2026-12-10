@@ -20,9 +20,11 @@ static int zpr_is_scalar(SEXP x, int type) {
 
 /* Linear constraints A x <= b or A x = b as R passes them: both NULL, or
  * b m >= 1 finite doubles and A, by rows, m * n finite doubles with no row
- * whose squares are all 0 (lincoa.f90 ignores such a row, with a warning,
- * and computes its norm as SQRT(SUM(A**2)): a row is zero when every
- * square underflows). */
+ * whose squares are all 0 and none whose squares sum past the largest
+ * double. lincoa.f90 computes a row's norm as SQRT(SUM(A**2)): it ignores
+ * a row whose norm is 0, every square underflowing, with a warning; and
+ * divides a row whose norm is Inf, with its b, by it, losing the
+ * constraint with no warning (#43). */
 static const char *zpr_validate_linear(SEXP a, SEXP b, int n) {
   const double *av, *bv;
   R_xlen_t m;
@@ -40,7 +42,7 @@ static const char *zpr_validate_linear(SEXP a, SEXP b, int n) {
   av = REAL(a);
   bv = REAL(b);
   for (R_xlen_t i = 0; i < m; i++) {
-    int zero = 1;
+    double squares = 0;
 
     if (!isfinite(bv[i])) {
       return "a linear constraint's b is not finite";
@@ -51,11 +53,12 @@ static const char *zpr_validate_linear(SEXP a, SEXP b, int n) {
       if (!isfinite(aij)) {
         return "a linear constraint's A is not finite";
       }
-      if (aij * aij > 0) {
-        zero = 0;
-      }
+      squares += aij * aij;
     }
-    if (zero) {
+    if (!isfinite(squares)) {
+      return "a linear constraint's squares sum past the largest double";
+    }
+    if (squares == 0) {
       return "a linear constraint has a zero gradient";
     }
   }

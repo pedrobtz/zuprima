@@ -17,6 +17,13 @@
  *    do the sites the other solvers add (Stage 3): MAXFUN's least for
  *    each, LINCOA's zero gradients and infeasible start, and COBYLA's
  *    filter cut for memory.
+ *  - LINCOA loses, with no warning, a linear constraint whose squares sum
+ *    past the largest double, which R therefore refuses (#43); PRIMA ends
+ *    a run whose every value is NaN or past FUNCMAX at f = 1e30 as a
+ *    success, which R reports as "nan_inf_f" (#42); each solver's run with
+ *    RHOEND absent is its run with the default R/prima.R passes (#47); and
+ *    a start PRIMA refuses leaves the run's x alone, its code the status
+ *    (#50).
  *  - COBYLA given f0 and nlconstr0, as zpr_eval.c gives them after its
  *    own evaluation at x0, runs as COBYLA evaluating x0 itself: the same
  *    x, f, constraint values, nf and status, with one call fewer; and the
@@ -608,6 +615,160 @@ static void test_lincoa_sites(void) {
   }
 }
 
+/* lincoa.f90 scales each linear constraint by its norm, SQRT(SUM(A**2)):
+ * for x1 + x2 <= 1 written with entries of 1e154, the squares sum past
+ * the largest double, the norm is Inf, and the row and its right-hand side
+ * become 0 (and NaN). LINCOA warns of nothing and ends away from the
+ * constrained minimum, which it reaches with entries of 9e153 (squares
+ * summing to 1.62e308). R refuses the first for every solver and lets the
+ * second through (#43; test-validate.R). */
+static void test_lincoa_overflow(void) {
+  static const double rows[2] = {9e153, 1e154};
+  double x[2][2];
+  int warned = 0;
+
+  for (int k = 0; k < 2; k++) {
+    double x0[2] = {0, 0}, a[2] = {rows[k], rows[k]}, b[1] = {rows[k]};
+    counted c = {0, 0, {0}};
+    zpr_run run;
+
+    init_run(&run, 2, x0, NULL, NULL, x[k], &c);
+    run.algorithm = PRIMA_LINCOA;
+    run.stop = NULL;
+    run.maxfun = 500;
+    run.m_ineq = 1;
+    run.a_ineq = a;
+    run.b_ineq = b;
+    zpr_run_minimize(&run);
+    printf("     LINCOA, rows of %g: x (%.10g, %.10g), status %d\n", rows[k],
+           x[k][0], x[k][1], run.status);
+    warned += run.record.warning_n;
+  }
+  check(fabs(x[0][0] + x[0][1] - 1) < 1e-6,
+        "lincoa overflow: rows of 9e153 are kept, the minimum on them");
+  check(warned == 0 && fabs(x[1][0] - x[0][0]) > 1e-3,
+        "lincoa overflow: rows of 1e154 are lost, with no warning");
+}
+
+/* RHOEND's default: given RHOBEG and no RHOEND, each solver's driver takes
+ * MAX(EPS, MIN(1e-6 * RHOBEG, 1e-6)) (bobyqa.f90:340 and the others).
+ * R/prima.R passes that value itself (#47): PRIMA's run with RHOEND absent
+ * and its run with that value given are the same run, bit for bit and
+ * with no warning, for each solver, for a RHOBEG above 1e-6 and one below
+ * it, where a RHOEND of 1e-6 would have been refused. */
+static void test_rhoend_default(void) {
+  static const double rhobegs[2] = {0.1, 1e-7};
+  static const prima_algorithm_t algs[5] = {
+    PRIMA_UOBYQA, PRIMA_NEWUOA, PRIMA_BOBYQA, PRIMA_LINCOA, PRIMA_COBYLA};
+  static const char *const names[5] = {"UOBYQA", "NEWUOA", "BOBYQA",
+                                       "LINCOA", "COBYLA"};
+
+  for (int a = 0; a < 5; a++) {
+    for (int r = 0; r < 2; r++) {
+      double x[2][2], f[2], xl[2] = {-2, -2}, xu[2] = {2, 2};
+      int nf[2], warnings = 0;
+      char what[160];
+
+      for (int k = 0; k < 2; k++) {
+        double x0[2] = {-1, -1}, nlconstr[1];
+        counted c = {0, 0, {0}};
+        cobyla_data d = {0, 1};
+        zpr_run run;
+
+        init_run(&run, 2, x0, xl, xu, x[k], &c);
+        run.algorithm = algs[a];
+        run.stop = NULL;
+        run.maxfun = 200;
+        if (algs[a] == PRIMA_NEWUOA || algs[a] == PRIMA_UOBYQA) {
+          run.xl = NULL;
+          run.xu = NULL;
+        }
+        if (algs[a] == PRIMA_COBYLA) {
+          run.calfun = NULL;
+          run.calcfc = cobyla_objcon;
+          run.data = &d;
+          run.m_nlcon = 1;
+          run.nlconstr = nlconstr;
+        }
+        run.rhobeg = rhobegs[r];
+        run.rhoend =
+          k == 0 ? NAN : fmax(DBL_EPSILON, fmin(1e-6 * rhobegs[r], 1e-6));
+        zpr_run_minimize(&run);
+        f[k] = run.f;
+        nf[k] = run.nf;
+        warnings += run.record.warning_n;
+      }
+      snprintf(what, sizeof what,
+               "rhoend default: %s, rhobeg %g, absent or given as R gives "
+               "it, the same run",
+               names[a], rhobegs[r]);
+      check(memcmp(x[0], x[1], sizeof x[0]) == 0 &&
+              memcmp(&f[0], &f[1], sizeof f[0]) == 0 && nf[0] == nf[1] &&
+              warnings == 0,
+            what);
+    }
+  }
+}
+
+/* A value of fn that is NaN or at least FUNCMAX reaches the solver as
+ * FUNCMAX (evaluate.f90, moderatef()): a run that sees nothing else sees a
+ * flat function and ends with SMALL_TR_RADIUS and success, its f exactly
+ * FUNCMAX, 1e30, the value R/prima.R's zpr_funcmax names and reports as
+ * "nan_inf_f" (#42, design D29). */
+static void capped_obj(const double x[], double *const f, const void *data) {
+  const double *value = data;
+
+  (void) x;
+  *f = *value;
+}
+
+static void test_capped(void) {
+  const double values[3] = {NAN, INFINITY, 1e300};
+
+  for (int alg = PRIMA_NEWUOA; alg <= PRIMA_BOBYQA; alg++) {
+    for (int k = 0; k < 3; k++) {
+      double x0[2] = {5, 5}, x[2], xl[2] = {-10, -10}, xu[2] = {10, 10};
+      zpr_run run;
+      char what[160];
+
+      init_run(&run, 2, x0, alg == PRIMA_BOBYQA ? xl : NULL,
+               alg == PRIMA_BOBYQA ? xu : NULL, x, NULL);
+      run.algorithm = (prima_algorithm_t) alg;
+      run.calfun = capped_obj;
+      run.data = (void *) &values[k];
+      run.stop = NULL;
+      zpr_run_minimize(&run);
+      snprintf(what, sizeof what,
+               "capped: %s, fn always %g, ends at f = 1e30 as a success",
+               alg == PRIMA_BOBYQA ? "BOBYQA" : "NEWUOA", values[k]);
+      check(run.f == 1e30 && run.status == PRIMA_SMALL_TR_RADIUS &&
+              run.success,
+            what);
+    }
+  }
+}
+
+/* PRIMA refuses to start without x0 (prima.c, prima_check_problem()): the
+ * run reports the code as its status and leaves its x as it was, which
+ * zpr_result() then replaces with x0 (#50). */
+static void test_refused_start(void) {
+  double x0[2] = {1, 2}, x[2] = {-7, -7};
+  counted c = {0, 0, {0}};
+  zpr_run run;
+  prima_rc_t rc;
+
+  init_run(&run, 2, x0, NULL, NULL, x, &c);
+  run.algorithm = PRIMA_NEWUOA;
+  run.x0 = NULL;
+  rc = zpr_run_minimize(&run);
+  check(rc == PRIMA_NULL_X0 && run.status == (int) rc,
+        "refused start: the code is the run's status");
+  check(x[0] == -7 && x[1] == -7 && c.calls == 0 && run.nf == 0,
+        "refused start: x is untouched and nothing is evaluated");
+  check(zpr_run_current() == NULL && !zpr_prima_hooks_pushed(),
+        "refused start: no run or record is current afterwards");
+}
+
 /* preproc.f90:236, COBYLA's filter cut for memory: it keeps (m + n + 2)
  * doubles per filter entry, and at most MAXHISTMEM = 3e8 bytes, so for
  * n = 1 and MAXFUN at least the default filter size of 2000, m = 18748
@@ -1016,6 +1177,10 @@ int main(int argc, char **argv) {
   test_ctol_site();
   test_maxfun_sites();
   test_lincoa_sites();
+  test_lincoa_overflow();
+  test_capped();
+  test_rhoend_default();
+  test_refused_start();
   test_cobyla_filter_site();
   test_cobyla_first(8);
   test_cobyla_first(300);

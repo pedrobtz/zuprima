@@ -452,6 +452,157 @@ test_that(
 )
 
 test_that(
+  "a row whose squares overflow is refused, as LINCOA would lose it (#43)",
+  quick_expectations({
+    # LINCOA divides each row and its right-hand side by sqrt(sum(A^2)):
+    # past the largest double that is Inf, and the constraint is lost with
+    # no warning (ctest/run-test.c, "lincoa overflow"). 1.3e154 squares to
+    # 1.69e308 and 1.4e154 to Inf; two entries of 9e153 sum to 1.62e308
+    # and two of 1e154 to Inf.
+    rows <- list(
+      kept = list(c(1.3e154, 0), c(9e153, 9e153)),
+      lost = list(c(1.4e154, 0), c(1e154, 1e154))
+    )
+    for (method in list(NULL, "lincoa", "cobyla")) {
+      for (row in rows$lost) {
+        cnd <- invalid_refusal(prima_minimize(
+          never,
+          c(0, 0),
+          method = method,
+          A_ineq = rbind(c(1, 1), row),
+          b_ineq = c(1, 1)
+        ))
+        expect_true(grepl("Row 2 of `A_ineq`", conditionMessage(cnd)))
+        cnd <- invalid_refusal(prima_minimize(
+          never,
+          c(0, 0),
+          method = method,
+          A_eq = matrix(row, 1),
+          b_eq = 0
+        ))
+        expect_true(grepl("Row 1 of `A_eq`", conditionMessage(cnd)))
+      }
+    }
+    # Kept: the constrained minimum of sum((x - 1)^2) under
+    # s * (x1 + x2) <= s is (0.5, 0.5), whatever s is, and a lost row
+    # would end at (1, 1). LINCOA, which divides the row by its norm,
+    # reaches (0.5, 0.5); COBYLA, which does not, ends on the constraint
+    # but where depends on the platform's arithmetic (on macOS arm64 at
+    # (0.9943, 0.0057)), so it is held to x1 + x2 = 1 only.
+    g <- function(x) sum((x - 1)^2)
+    for (method in c("lincoa", "cobyla")) {
+      result <- prima_minimize(
+        g,
+        c(0, 0),
+        method = method,
+        A_ineq = matrix(9e153, 1, 2),
+        b_ineq = 9e153
+      )
+      expect_true(
+        abs(sum(result$x) - 1) < 1e-4,
+        label = paste(method, deparse(result$x))
+      )
+      if (method == "lincoa") {
+        expect_true(
+          max(abs(result$x - 0.5)) < 1e-4,
+          label = paste(method, deparse(result$x))
+        )
+      }
+      expect_true(
+        prima_minimize(
+          g,
+          c(0, 0),
+          method = method,
+          A_eq = matrix(c(1.3e154, 0), 1),
+          b_eq = 0,
+          control = list(maxfun = 20)
+        )$evaluations > 0
+      )
+    }
+  })
+)
+
+test_that(
+  "LINCOA may evaluate outside the constraints and bounds; BOBYQA does not (#45)",
+  quick_expectations({
+    # LINCOA's first points are x0 plus and minus rhobeg (1) along each
+    # axis, whatever the bounds (lincoa/initialize.f90), as ?prima_minimize
+    # says: from (0.25, 0.25) in [0, 10]^2, two of them are 0.75 below a
+    # bound, none further than rhobeg. BOBYQA keeps every point inside.
+    g <- function(x) sum((x - 1)^2)
+    outside <- function(x, lower, upper) max(pmax(lower - x, x - upper, 0))
+    lincoa <- prima_minimize(
+      g,
+      c(0.25, 0.25),
+      lower = c(0, 0),
+      upper = c(10, 10),
+      method = "lincoa",
+      control = prima_control(history = TRUE)
+    )
+    x <- lincoa$history$x
+    expect_true(outside(x, 0, 10) > 0)
+    expect_true(outside(x, 0, 10) <= 1)
+    expect_identical(lincoa$constraint_violation, 0)
+    # The same for linear constraints alone.
+    lincoa <- prima_minimize(
+      g,
+      c(0.25, 0.25),
+      A_ineq = -diag(2),
+      b_ineq = c(0, 0),
+      method = "lincoa",
+      control = prima_control(history = TRUE)
+    )
+    expect_true(any(lincoa$history$x < 0))
+    bobyqa <- suppressWarnings(prima_minimize(
+      g,
+      c(0.25, 0.25),
+      lower = c(0, 0),
+      upper = c(10, 10),
+      method = "bobyqa",
+      control = prima_control(history = TRUE)
+    ))
+    expect_identical(outside(bobyqa$history$x, 0, 10), 0)
+  })
+)
+
+test_that(
+  "LINCOA's success after loosening its constraints can be a poor point (#46)",
+  quick_expectations({
+    # x1 <= -0.5 from x0 = (0, 0): LINCOA loosens it to x1 <= 0, with a
+    # warning, converges towards (0, 0), and returns the one point it
+    # evaluated within ctol of the constraint as given, (-1, 0), as a
+    # success. The constrained minimum is 0.25, at (-0.5, 0).
+    warnings <- character(0)
+    result <- withCallingHandlers(
+      prima_minimize(
+        function(x) sum(x^2),
+        c(0, 0),
+        A_ineq = matrix(c(1, 0), 1),
+        b_ineq = -0.5,
+        method = "lincoa"
+      ),
+      zuprima_solver_warning = function(w) {
+        warnings <<- c(warnings, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_true(any(grepl("starting point is infeasible", warnings)))
+    expect_true(result$success)
+    expect_identical(result$constraint_violation, 0)
+    expect_true(result$value >= 0.25 + 0.5)
+    # From a feasible x0 LINCOA reaches it.
+    result <- prima_minimize(
+      function(x) sum(x^2),
+      c(-1, 0),
+      A_ineq = matrix(c(1, 0), 1),
+      b_ineq = -0.5,
+      method = "lincoa"
+    )
+    expect_true(abs(result$value - 0.25) < 1e-6)
+  })
+)
+
+test_that(
   "ftarget ends a constrained run only at a point within ctol of the constraints",
   quick_expectations({
     # sphere(x) = sum((x - 0.25)^2) with x1 >= 1: the constrained minimum

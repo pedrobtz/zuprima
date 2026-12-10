@@ -98,3 +98,53 @@ test_that("the forbidden-symbol list catches the runtimes' STOP, I/O and stdio",
   expect_true(all(forbidden_symbol(forbidden)))
   expect_false(any(forbidden_symbol(allowed)))
 })
+
+test_that("zuprima's own C allocates only through R (#51)", {
+  # CLAUDE.md's invariant: alloc-failure.yaml exempts every allocation
+  # called from zuprima.so (PRIMA's), so a direct malloc() in zuprima's own
+  # C would be neither counted nor failed. Its objects are src/zpr_*.o and
+  # src/zuprima.o; PRIMA's (prima/) and the probe's (zpr/) may allocate.
+  symbols <- object_symbols()
+  own <- names(symbols)[grepl("^(zpr_[^/]*|zuprima)\\.o$", names(symbols))]
+  expect_setequal(
+    own,
+    c(
+      "zpr_eval.o",
+      "zpr_prima_hooks.o",
+      "zpr_result.o",
+      "zpr_run.o",
+      "zpr_validate.o",
+      "zuprima.o"
+    )
+  )
+  bad <- unlist(lapply(own, function(object) {
+    s <- symbols[[object]]
+    s <- s[c_allocator(s)]
+    if (length(s) > 0) paste0(object, ": ", s)
+  }))
+  expect_null(bad)
+})
+
+test_that("c_allocator() names the C library's allocators and not R's", {
+  expect_true(all(c_allocator(c(
+    "malloc",
+    "calloc",
+    "realloc",
+    "free",
+    "posix_memalign",
+    "aligned_alloc",
+    "reallocf",
+    "valloc",
+    "memalign",
+    "strdup"
+  ))))
+  expect_false(any(c_allocator(c(
+    "R_chk_calloc",
+    "R_chk_realloc",
+    "R_chk_free",
+    "R_alloc",
+    "Rf_allocVector",
+    "memcpy",
+    "free_list"
+  ))))
+})

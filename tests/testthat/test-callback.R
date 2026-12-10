@@ -246,6 +246,43 @@ test_that(
 )
 
 test_that(
+  "a real SIGINT before the callback is taken at its poll (#49)",
+  quick_expectations({
+    # BOBYQA makes its npt = 5 initial evaluations before its first
+    # callback: a SIGINT during the fifth is taken by the poll at the start
+    # of the callback's guard, before the callback runs (design D17).
+    skip_on_os("windows")
+    calls <- 0L
+    l <- logged(function(x) {
+      if (length(l$log$x) == 5) {
+        tools::pskill(Sys.getpid(), tools::SIGINT)
+      }
+      sphere(x)
+    })
+    cnd <- tryCatch(
+      prima_minimize(
+        l$fn,
+        c(1, 1),
+        method = "bobyqa",
+        lower = -2,
+        upper = 2,
+        callback = function(...) {
+          calls <<- calls + 1L
+          FALSE
+        }
+      ),
+      interrupt = function(cnd) cnd
+    )
+    expect_s3_class(cnd, "interrupt")
+    expect_identical(calls, 0L)
+    expect_length(l$log$x, 5)
+    expect_identical(cnd$result$evaluations, 5L)
+    expect_identical(cnd$result$status, "terminated")
+    expect_no_run_left()
+  })
+)
+
+test_that(
   "an interrupt in the callback that no handler takes goes to the top level",
   quick_expectations({
     out <- withRestarts(

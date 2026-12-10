@@ -145,7 +145,9 @@ To be written as stages land; see `.agents/design.md` §4.
   buffer is owned by an external pointer in the protected `keep` list,
   freed once the result is built, or by its finalizer after
   `R_ContinueUnwind()` (D22; `zpr_history_test_limit` and
-  `zpr_history_live` for tests). Before PRIMA
+  `zpr_history_live` for tests; `zpr_validate_test_skip` skips the C
+  check once and `zpr_prima_test_report` calls PRIMA's errstop and
+  warning hooks, for #38 and #50). Before PRIMA
   starts, the memory check allocates `zpr_run_memory()`'s bytes once
   with `R_Calloc()` under `R_tryCatchError()` and frees them; failing
   that, or past 2^48 bytes or `PTRDIFF_MAX` (asked of no allocator), the
@@ -180,11 +182,15 @@ To be written as stages land; see `.agents/design.md` §4.
   ends; `prima_control()`, the solver choice
   (`zpr_method()`, PRIMA's Python rule), validation (every default made
   explicit, per solver; linear constraints passed as `t(A)`, row-major;
-  `x0` moved where BOBYQA would start, with `zuprima_x0_adjusted`), and
-  `zpr_finish()`: status names, PRIMA's warnings as
+  `x0` moved where BOBYQA would start, with `zuprima_x0_adjusted`;
+  `control` checked again however it was made, #44; the front ends'
+  settings through `zpr_solve(settings = )`), and
+  `zpr_finish()`: status names, `"nan_inf_f"` when every value was
+  capped at `zpr_funcmax` (D29), PRIMA's warnings as
   `zuprima_solver_warning`, then the condition from `fn`, `nonlinear` or
   the callback raised again with `result`, and the history as a data
-  frame (`zpr_history_frame()`). `R/conditions.R`: the condition helpers.
+  frame (`zpr_history_frame()`). `R/conditions.R`: the condition helpers, and `zpr_user_call()`: the
+  call as written, or the function's name under `do.call()` (#28).
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
   `-Wl,-exported_symbol,_R_init_zuprima`; `PKG_CFLAGS = $(C_VISIBILITY)`
@@ -311,6 +317,12 @@ These are fixed by the design before any code exists:
   (`history_buffers()`). `test-result.R`: `zuqp`'s shared fields and
   section 5's (`helper-result.R`), and print snapshots
   (`_snaps/result.md`) of results made by hand.
+- `test-conditions.R`: one snapshot per condition class, message and
+  call (`_snaps/conditions.md`, `cran = TRUE`: CI does not set
+  `NOT_CRAN`). `test-symbols.R` also checks zuprima's own objects for C
+  allocators (`c_allocator()`). `test-helpers.R` runs each test file that
+  calls `set.seed()` and checks it leaves the generator as it found it
+  (#48). The interrupt polls are tested with a real SIGINT (Unix, #49).
 - `test-minqa.R`: `minqa`'s own examples against `minqa` and the known
   minimum; the settings against `minqa`'s own `commonArgs()`
   (`minqa_settings()`) through runs identical to `prima_minimize()`'s
@@ -328,7 +340,9 @@ These are fixed by the design before any code exists:
   every test runner attaches it.
 - `ctest/run-test.c`: the run layer without R (stop, progress, nesting, records),
   PRIMA's warning sites and the inputs just inside them (each solver's
-  `MAXFUN`, LINCOA's zero rows and infeasible start, COBYLA's filter),
+  `MAXFUN`, LINCOA's zero rows and infeasible start, COBYLA's filter;
+  LINCOA losing an overflowing row, the capped run's `f`, each solver's
+  default `RHOEND`, a refused start),
   COBYLA given `f0` and `nlconstr0` against COBYLA evaluating `x0`
   itself, `zpr_bobyqa_start()` against PRIMA's first evaluated point, the
   record's limits (32 warnings, 511-character messages) and the number
@@ -354,7 +368,8 @@ These are fixed by the design before any code exists:
   solvers are in `tools/run-benchmarks` only (D25).
 - The CRAN suite's budget is 15 s of R CMD check's time on the slowest leg
   (Windows, run by the full profile only: 8.3 s at Stage 6, with 9.4 s as
-  `Rscript tools/test-times.R` totals here without `test-symbols.R`; a
+  `Rscript tools/test-times.R` totals here without `test-symbols.R`, 9.8 s
+  after Stage 11's review fixes, from 8.6 on the same machine; a
   runner's speed varies by half and 5 s are before the first test, so keep
   that total under about 10 s). Measure before and after adding tests, and
   use `Rscript tools/test-times.R tests` to find the cost. testthat charges

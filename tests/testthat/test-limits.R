@@ -78,6 +78,66 @@ test_that(
 )
 
 test_that(
+  "the default rhoend is PRIMA's, relative to the rhobeg passed (#47)",
+  quick_expectations({
+    # bobyqa.f90:340 and the other solvers' drivers, with RHOEND absent:
+    # MAX(EPS, MIN(1e-6 * RHOBEG, 1e-6)), of the RHOBEG given or defaulted;
+    # preproc.f90:293's default for BOBYQA's. ctest/run-test.c runs PRIMA
+    # with RHOEND absent and with this, and finds the same runs.
+    prima_rhoend <- function(rhobeg) {
+      max(.Machine$double.eps, min(1e-6 * rhobeg, 1e-6))
+    }
+    expect_null(prima_control()$rhoend)
+    expect_null(prima_control(rhoend = NULL)$rhoend)
+    for (width in c(1e-6, 0.01, 2, 10)) {
+      bounds <- zpr_bounds(0, width, 2, NULL)
+      options <- zpr_options(prima_control(), 2, bounds, "bobyqa", NULL)
+      expect_identical(options$rhobeg, min(1, width / 4))
+      expect_identical(options$rhoend, prima_rhoend(min(1, width / 4)))
+    }
+    bounds <- zpr_bounds(NULL, NULL, 2, NULL)
+    for (method in c("newuoa", "uobyqa", "lincoa", "cobyla")) {
+      options <- zpr_options(prima_control(), 2, bounds, method, NULL)
+      expect_identical(options$rhoend, 1e-6, label = method)
+      for (rhobeg in c(1e-7, 0.1, 5)) {
+        options <- zpr_options(
+          prima_control(rhobeg = rhobeg),
+          2,
+          bounds,
+          method,
+          NULL
+        )
+        expect_identical(options$rhoend, prima_rhoend(rhobeg), label = method)
+      }
+    }
+    # Never above rhobeg, which a default cannot be refused for (D16).
+    options <- zpr_options(prima_control(rhobeg = 1e-20), 2, bounds, "newuoa")
+    expect_identical(options$rhoend, 1e-20)
+    # The review's case: bounds narrower than 4e-6, every option defaulted,
+    # was refused over a rhoend nobody gave; it runs, and reaches 5e-7.
+    result <- prima_minimize(function(x) (x - 5e-7)^2, 0, lower = 0, upper = 1e-6)
+    expect_identical(result$status, "small_trust_region")
+    expect_true(abs(result$x - 5e-7) <= 1e-12)
+    # An explicit rhoend is passed as it is, and still refused above rhobeg.
+    options <- zpr_options(
+      prima_control(rhoend = 1e-3),
+      2,
+      zpr_bounds(0, 0.01, 2, NULL),
+      "bobyqa",
+      NULL
+    )
+    expect_identical(options$rhoend, 1e-3)
+    expect_refused(prima_minimize(
+      never,
+      0,
+      lower = 0,
+      upper = 1e-6,
+      control = prima_control(rhoend = 1e-6)
+    ))
+  })
+)
+
+test_that(
   "rhoend runs from 0 to rhobeg",
   quick_expectations({
     for (rhoend in c(0, 0.25)) {

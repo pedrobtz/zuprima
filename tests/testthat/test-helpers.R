@@ -103,3 +103,32 @@ test_that("quick_expectations() registers the passes once and reports every fail
   here <- 3
   expect_identical(quick_expectations(here + 1), 4)
 })
+
+test_that("no test file leaves the random number generator seeded (#48)", {
+  # testthat's shuffle draws each file's order from the global generator,
+  # so a file that seeds it and leaves it so fixes every later file's order
+  # whatever ZUPRIMA_TEST_SEED says. The files that call set.seed() are
+  # found by name, and each is run, without the heavy tests, its
+  # generator's state compared before and after.
+  withr::local_envvar(ZUPRIMA_HEAVY_TESTS = "false")
+  files <- list.files(test_path(), pattern = "^test-.*[.]R$")
+  seeding <- character(0)
+  for (file in files) {
+    calls <- all.names(parse(test_path(file), keep.source = FALSE))
+    if ("set.seed" %in% calls) {
+      seeding <- c(seeding, file)
+    }
+  }
+  expect_true("test-problems.R" %in% seeding)
+  withr::local_seed(20261210)
+  for (file in seeding) {
+    before <- .Random.seed
+    testthat::test_file(
+      test_path(file),
+      reporter = "silent",
+      package = "zuprima",
+      load_package = "none"
+    )
+    expect_identical(.Random.seed, before, label = file)
+  }
+})

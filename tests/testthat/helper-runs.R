@@ -135,3 +135,11 @@ min_maxfun <- function(method, n) {
     n + 3
   )
 }
+
+# What PRIMA's patched errstop() or warning() records, `count` times, into
+# the current run's record when called from inside fn: the same C entry
+# points the Fortran calls (src/zpr_prima_hooks.c), for reports no input
+# R lets through can make PRIMA give.
+prima_report <- function(kind, srname, message, count = 1L) {
+  .Call(zpr_prima_test_report, kind, srname, message, as.integer(count))
+}

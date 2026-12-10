@@ -106,6 +106,9 @@ SEXP zpr_run_state(void);
 SEXP zpr_memory_test_limit(SEXP bytes);
 SEXP zpr_history_test_limit(SEXP bytes);
 SEXP zpr_history_live(void);
+SEXP zpr_validate_test_skip(void);
+SEXP zpr_prima_test_report(SEXP kind, SEXP srname, SEXP message,
+                           SEXP count);
 
 /* What reaches .Call(zpr_minimize, ...), as R/prima.R passes it. */
 typedef struct zpr_args {

@@ -48,8 +48,18 @@ build_product <- function(files) {
 # files: a named list, one character vector per object. Prefers
 # libs/symbols.rds, the table R CMD INSTALL writes under R CMD check;
 # otherwise runs nm on the objects devtools::test() or covr built in the
-# source tree. Skips only when neither exists.
+# source tree. Skips only when neither exists. Read once a session: nm
+# over PRIMA's objects takes two seconds.
 object_symbols <- function() {
+  if (is.null(object_symbols_cache$symbols)) {
+    object_symbols_cache$symbols <- read_object_symbols()
+  }
+  object_symbols_cache$symbols
+}
+
+object_symbols_cache <- new.env()
+
+read_object_symbols <- function() {
   rds <- system.file(
     "libs",
     .Platform$r_arch,
@@ -127,4 +137,25 @@ forbidden_symbol <- function(names) {
     "Abort|Random)"
   )
   names %in% c_library | grepl(fortran, names)
+}
+
+# The C library's allocators, which zuprima's own C must not call (it
+# allocates through R_alloc(), R_Calloc() and R's vectors): anything R's
+# allocation-failure sweep would not see (#51).
+c_allocator <- function(names) {
+  names %in%
+    c(
+      "malloc",
+      "calloc",
+      "realloc",
+      "reallocf",
+      "free",
+      "posix_memalign",
+      "aligned_alloc",
+      "memalign",
+      "valloc",
+      "pvalloc",
+      "strdup",
+      "strndup"
+    )
 }
