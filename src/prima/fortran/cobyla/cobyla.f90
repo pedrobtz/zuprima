@@ -350,8 +350,8 @@ real(RP) :: gamma1_loc
 real(RP) :: gamma2_loc
 real(RP) :: rhobeg_loc
 real(RP) :: rhoend_loc
-real(RP) :: xl_loc(size(x))
-real(RP) :: xu_loc(size(x))
+real(RP), allocatable :: xl_loc(:)
+real(RP), allocatable :: xu_loc(:)
 real(RP), allocatable :: Aeq_loc(:, :)  ! Aeq_LOC(Meq, N)
 real(RP), allocatable :: Aineq_loc(:, :)  ! Aineq_LOC(Mineq, N)
 real(RP), allocatable :: amat(:, :)  ! AMAT(N, M_LCON); each column corresponds to a linear constraint
@@ -363,6 +363,9 @@ real(RP), allocatable :: conhist_loc(:, :)  ! CONHIST_LOC(M, MAXCONHIST)
 real(RP), allocatable :: constr_loc(:)  ! CONSTR_LOC(M)
 real(RP), allocatable :: fhist_loc(:)   ! FHIST_LOC(MAXFHIST)
 real(RP), allocatable :: xhist_loc(:, :)  ! XHIST_LOC(N, MAXXHIST)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xl_loc(size(x)))
+allocate (xu_loc(size(x)))
 
 ! Sizes
 if (present(bineq)) then
@@ -802,7 +805,9 @@ integer(IK) :: mxu
 integer(IK) :: n
 integer(IK), allocatable :: ixl(:)
 integer(IK), allocatable :: ixu(:)
-real(RP) :: idmat(size(xl), size(xl))
+real(RP), allocatable :: idmat(:, :)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (idmat(size(xl), size(xl)))
 
 ! Sizes
 n = int(size(xl), kind(n))

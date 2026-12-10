@@ -131,7 +131,7 @@ real(RP), intent(out) :: xhist(:, :)  ! XHIST(N, MAXXHIST)
 ! Local variables
 character(len=*), parameter :: solver = 'BOBYQA'
 character(len=*), parameter :: srname = 'BOBYQB'
-integer(IK) :: ij(2, max(0_IK, int(npt - 2 * size(x) - 1, IK)))
+integer(IK), allocatable :: ij(:, :)
 integer(IK) :: itest
 integer(IK) :: k
 integer(IK) :: knew_geo
@@ -157,35 +157,53 @@ logical :: terminate
 logical :: to_rescue
 logical :: trfail
 logical :: ximproved
-real(RP) :: bmat(size(x), npt + size(x))
+real(RP), allocatable :: bmat(:, :)
 real(RP) :: crvmin
-real(RP) :: d(size(x))
+real(RP), allocatable :: d(:)
 real(RP) :: delbar
 real(RP) :: delta
-real(RP) :: den(npt)
-real(RP) :: distsq(npt)
+real(RP), allocatable :: den(:)
+real(RP), allocatable :: distsq(:)
 real(RP) :: dnorm
 real(RP) :: dnorm_rec(2)  ! Powell's implementation: DNORM_REC(3)
 real(RP) :: ebound
-real(RP) :: fval(npt)
+real(RP), allocatable :: fval(:)
 real(RP) :: gamma3
-real(RP) :: gopt(size(x))
-real(RP) :: hq(size(x), size(x))
+real(RP), allocatable :: gopt(:)
+real(RP), allocatable :: hq(:, :)
 real(RP) :: moderr
 real(RP) :: moderr_rec(size(dnorm_rec))
-real(RP) :: pq(npt)
+real(RP), allocatable :: pq(:)
 real(RP) :: qred
 real(RP) :: ratio
 real(RP) :: rho
-real(RP) :: sl(size(x))
-real(RP) :: su(size(x))
-real(RP) :: vlag(npt + size(x))
-real(RP) :: xbase(size(x))
-real(RP) :: xdrop(size(x))
-real(RP) :: xosav(size(x))
-real(RP) :: xpt(size(x), npt)
-real(RP) :: zmat(npt, npt - size(x) - 1)
+real(RP), allocatable :: sl(:)
+real(RP), allocatable :: su(:)
+real(RP), allocatable :: vlag(:)
+real(RP), allocatable :: xbase(:)
+real(RP), allocatable :: xdrop(:)
+real(RP), allocatable :: xosav(:)
+real(RP), allocatable :: xpt(:, :)
+real(RP), allocatable :: zmat(:, :)
 real(RP), parameter :: trtol = 1.0E-2_RP  ! Convergence tolerance of trust-region subproblem solver
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (ij(2, max(0_IK, int(npt - 2 * size(x) - 1, IK))))
+allocate (bmat(size(x), npt + size(x)))
+allocate (d(size(x)))
+allocate (den(npt))
+allocate (distsq(npt))
+allocate (fval(npt))
+allocate (gopt(size(x)))
+allocate (hq(size(x), size(x)))
+allocate (pq(npt))
+allocate (sl(size(x)))
+allocate (su(size(x)))
+allocate (vlag(npt + size(x)))
+allocate (xbase(size(x)))
+allocate (xdrop(size(x)))
+allocate (xosav(size(x)))
+allocate (xpt(size(x), npt))
+allocate (zmat(npt, npt - size(x) - 1))
 
 ! Sizes.
 n = int(size(x), kind(n))
@@ -733,10 +751,15 @@ real(RP) :: ebound
 character(len=*), parameter :: srname = 'ERRBD'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: bfirst(size(d))
-real(RP) :: bsecond(size(d))
-real(RP) :: gnew(size(d))
-real(RP) :: xnew(size(d))
+real(RP), allocatable :: bfirst(:)
+real(RP), allocatable :: bsecond(:)
+real(RP), allocatable :: gnew(:)
+real(RP), allocatable :: xnew(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (bfirst(size(d)))
+allocate (bsecond(size(d)))
+allocate (gnew(size(d)))
+allocate (xnew(size(d)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

@@ -103,13 +103,18 @@ character(len=*), parameter :: srname = 'QRADD_RDIAG'
 integer(IK) :: k
 integer(IK) :: m
 integer(IK) :: nsave
-real(RP) :: cq(size(Q, 2))
-real(RP) :: cqa(size(Q, 2))
+real(RP), allocatable :: cq(:)
+real(RP), allocatable :: cqa(:)
 real(RP) :: G(2, 2)
 !------------------------------------------------------------!
-real(RP) :: Qsave(size(Q, 1), n)  ! Debugging only
-real(RP) :: Rdsave(n)  ! Debugging only
+real(RP), allocatable :: Qsave(:, :)! Debugging only
+real(RP), allocatable :: Rdsave(:)! Debugging only
 real(RP) :: tol  ! Debugging only
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (cq(size(Q, 2)))
+allocate (cqa(size(Q, 2)))
+allocate (Qsave(size(Q, 1), n))
+allocate (Rdsave(n))
 !------------------------------------------------------------!
 
 ! Sizes
@@ -219,13 +224,18 @@ real(RP), intent(inout) :: R(:, :)  ! R(M, :), N+1 <= SIZE(R, 2) <= M
 character(len=*), parameter :: srname = 'QRADD_RFULL'
 integer(IK) :: k
 integer(IK) :: m
-real(RP) :: cq(size(Q, 2))
+real(RP), allocatable :: cq(:)
 real(RP) :: G(2, 2)
 !------------------------------------------------------------!
-real(RP) :: Anew(size(Q, 1), n + 1)  ! Debugging only
-real(RP) :: Qsave(size(Q, 1), n)  ! Debugging only
-real(RP) :: Rsave(size(R, 1), n)  ! Debugging only
+real(RP), allocatable :: Anew(:, :)! Debugging only
+real(RP), allocatable :: Qsave(:, :)! Debugging only
+real(RP), allocatable :: Rsave(:, :)! Debugging only
 real(RP) :: tol  ! Debugging only
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (cq(size(Q, 2)))
+allocate (Anew(size(Q, 1), n + 1))
+allocate (Qsave(size(Q, 1), n))
+allocate (Rsave(size(R, 1), n))
 !------------------------------------------------------------!
 
 ! Sizes
@@ -322,11 +332,16 @@ integer(IK) :: m
 integer(IK) :: n
 real(RP) :: G(2, 2)
 !------------------------------------------------------------!
-real(RP) :: Anew(size(A, 1), size(A, 2))  ! Debugging only
-real(RP) :: Qsave(size(Q, 1), size(Q, 2))  ! Debugging only
-real(RP) :: QtAnew(size(Q, 2), size(A, 2))  ! Debugging only
-real(RP) :: Rdsave(i)  ! Debugging only
+real(RP), allocatable :: Anew(:, :)! Debugging only
+real(RP), allocatable :: Qsave(:, :)! Debugging only
+real(RP), allocatable :: QtAnew(:, :)! Debugging only
+real(RP), allocatable :: Rdsave(:)! Debugging only
 real(RP) :: tol  ! Debugging only
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (Anew(size(A, 1), size(A, 2)))
+allocate (Qsave(size(Q, 1), size(Q, 2)))
+allocate (QtAnew(size(Q, 2), size(A, 2)))
+allocate (Rdsave(i))
 !------------------------------------------------------------!
 
 ! Sizes
@@ -442,10 +457,14 @@ integer(IK) :: n
 real(RP) :: G(2, 2)
 real(RP) :: hypt
 !------------------------------------------------------------!
-real(RP) :: Anew(size(Q, 1), size(R, 2))  ! Debugging only
-real(RP) :: Qsave(size(Q, 1), size(Q, 2))  ! Debugging only
-real(RP) :: Rsave(size(R, 1), i)  ! Debugging only
+real(RP), allocatable :: Anew(:, :)! Debugging only
+real(RP), allocatable :: Qsave(:, :)! Debugging only
+real(RP), allocatable :: Rsave(:, :)! Debugging only
 real(RP) :: tol  ! Debugging only
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (Anew(size(Q, 1), size(R, 2)))
+allocate (Qsave(size(Q, 1), size(Q, 2)))
+allocate (Rsave(size(R, 1), i))
 !------------------------------------------------------------!
 
 ! Sizes
@@ -577,7 +596,9 @@ real(RP) :: qinc
 character(len=*), parameter :: srname = 'QUADINC_D0'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: dxpt(size(pq))
+real(RP), allocatable :: dxpt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dxpt(size(pq)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -670,8 +691,11 @@ character(len=*), parameter :: srname = 'QUADINC_GHV'
 integer(IK) :: ih
 integer(IK) :: n
 integer(IK) :: j
-real(RP) :: s(size(x))
-real(RP) :: w(size(ghv))
+real(RP), allocatable :: s(:)
+real(RP), allocatable :: w(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (s(size(x)))
+allocate (w(size(ghv)))
 
 ! Sizes
 n = int(size(x), kind(n))
@@ -736,8 +760,11 @@ character(len=*), parameter :: srname = 'ERRQUAD'
 integer(IK) :: k
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: fmq(size(xpt, 2))
-real(RP) :: qval(size(xpt, 2))
+real(RP), allocatable :: fmq(:)
+real(RP), allocatable :: qval(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (fmq(size(xpt, 2)))
+allocate (qval(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -870,7 +897,9 @@ real(RP) :: y(size(zmat, 1))
 
 ! Local variables
 character(len=*), parameter :: srname = 'OMEGA_COL'
-real(RP) :: zk(size(zmat, 2))
+real(RP), allocatable :: zk(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (zk(size(zmat, 2)))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -914,7 +943,9 @@ real(RP) :: y(size(zmat, 1))
 
 ! Local variables
 character(len=*), parameter :: srname = 'OMEGA_MUL'
-real(RP) :: xz(size(zmat, 2))
+real(RP), allocatable :: xz(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xz(size(zmat, 2)))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -959,8 +990,11 @@ real(RP) :: p
 
 ! Local variables
 character(len=*), parameter :: srname = 'OMEGA_INPROD'
-real(RP) :: xz(size(zmat, 2))
-real(RP) :: yz(size(zmat, 2))
+real(RP), allocatable :: xz(:)
+real(RP), allocatable :: yz(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xz(size(zmat, 2)))
+allocate (yz(size(zmat, 2)))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -1012,15 +1046,23 @@ real(RP) :: err
 character(len=*), parameter :: srname = 'ERRH'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: A(size(xpt, 2), size(xpt, 2))
+real(RP), allocatable :: A(:, :)
 real(RP) :: e(3, 3)
 real(RP) :: maxabs
-real(RP) :: Omega(size(xpt, 2), size(xpt, 2))
-real(RP) :: U(size(xpt, 2), size(xpt, 2))
-real(RP) :: V(size(xpt, 1), size(xpt, 2))
-real(RP) :: r(size(xpt, 2))
-real(RP) :: s(size(xpt, 1))
-real(RP) :: t(size(xpt, 2))
+real(RP), allocatable :: Omega(:, :)
+real(RP), allocatable :: U(:, :)
+real(RP), allocatable :: V(:, :)
+real(RP), allocatable :: r(:)
+real(RP), allocatable :: s(:)
+real(RP), allocatable :: t(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (A(size(xpt, 2), size(xpt, 2)))
+allocate (Omega(size(xpt, 2), size(xpt, 2)))
+allocate (U(size(xpt, 2), size(xpt, 2)))
+allocate (V(size(xpt, 1), size(xpt, 2)))
+allocate (r(size(xpt, 2)))
+allocate (s(size(xpt, 1)))
+allocate (t(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -1139,7 +1181,7 @@ real(RP) :: alpha
 real(RP) :: beta
 real(RP) :: denom
 real(RP) :: grot(2, 2)
-real(RP) :: hcol(size(bmat, 2))
+real(RP), allocatable :: hcol(:)
 real(RP) :: scala
 real(RP) :: scalb
 real(RP) :: sqrtdn
@@ -1147,9 +1189,14 @@ real(RP) :: tau
 real(RP) :: temp
 real(RP) :: tempa
 real(RP) :: tempb
-real(RP) :: v1(size(bmat, 1))
-real(RP) :: v2(size(bmat, 1))
-real(RP) :: vlag(size(bmat, 2))
+real(RP), allocatable :: v1(:)
+real(RP), allocatable :: v2(:)
+real(RP), allocatable :: vlag(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (hcol(size(bmat, 2)))
+allocate (v1(size(bmat, 1)))
+allocate (v2(size(bmat, 1)))
+allocate (vlag(size(bmat, 2)))
 
 ! Debugging variables
 !real(RP) :: beta_test
@@ -1536,8 +1583,11 @@ integer(IK) :: idz_loc
 integer(IK) :: n
 integer(IK) :: npt
 real(RP) :: tol  ! For debugging only
-real(RP) :: wcheck(size(zmat, 1))
-real(RP) :: xref(size(xpt, 1))
+real(RP), allocatable :: wcheck(:)
+real(RP), allocatable :: xref(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (wcheck(size(zmat, 1)))
+allocate (xref(size(xpt, 1)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -1630,12 +1680,17 @@ integer(IK) :: npt
 real(RP) :: dsq
 real(RP) :: dvlag
 real(RP) :: dxref
-real(RP) :: vlag(size(xpt, 1) + size(xpt, 2))
-real(RP) :: wcheck(size(zmat, 1))
-real(RP) :: wmv(size(xpt, 1) + size(xpt, 2))
+real(RP), allocatable :: vlag(:)
+real(RP), allocatable :: wcheck(:)
+real(RP), allocatable :: wmv(:)
 real(RP) :: wvlag
-real(RP) :: xref(size(xpt, 1))
+real(RP), allocatable :: xref(:)
 real(RP) :: xrefsq
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (vlag(size(xpt, 1) + size(xpt, 2)))
+allocate (wcheck(size(zmat, 1)))
+allocate (wmv(size(xpt, 1) + size(xpt, 2)))
+allocate (xref(size(xpt, 1)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -1753,8 +1808,11 @@ integer(IK) :: idz_loc
 integer(IK) :: n
 integer(IK) :: npt
 real(RP) :: beta
-real(RP) :: hdiag(size(xpt, 2))
-real(RP) :: vlag(size(xpt, 1) + size(xpt, 2))
+real(RP), allocatable :: hdiag(:)
+real(RP), allocatable :: vlag(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (hdiag(size(xpt, 2)))
+allocate (vlag(size(xpt, 1) + size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -1825,8 +1883,11 @@ character(len=*), parameter :: srname = 'CALVLAG_QINT'
 integer(IK) :: ih
 integer(IK) :: n
 integer(IK) :: j
-real(RP) :: s(size(xref))
-real(RP) :: w(size(pl, 1))
+real(RP), allocatable :: s(:)
+real(RP), allocatable :: w(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (s(size(xref)))
+allocate (w(size(pl, 1)))
 
 ! Sizes
 n = int(size(xref), kind(n))
@@ -1890,7 +1951,9 @@ integer(IK) :: ij(2, max(0_IK, npt - 2_IK * n - 1_IK))
 ! Local variables
 character(len=*), parameter :: srname = 'SETIJ'
 integer(IK) :: k
-integer(IK) :: ell(max(0_IK, npt - 2_IK * n - 1_IK))
+integer(IK), allocatable :: ell(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (ell(max(0_IK, npt - 2_IK * n - 1_IK)))
 
 ! Preconditions
 if (DEBUGGING) then

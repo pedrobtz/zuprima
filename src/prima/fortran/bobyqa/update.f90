@@ -63,12 +63,17 @@ real(RP) :: alpha
 real(RP) :: beta
 real(RP) :: denom
 real(RP) :: grot(2, 2)
-real(RP) :: hcol(size(bmat, 2))
+real(RP), allocatable :: hcol(:)
 real(RP) :: sqrtdn
 real(RP) :: tau
-real(RP) :: v1(size(bmat, 1))
-real(RP) :: v2(size(bmat, 1))
-real(RP) :: vlag(size(bmat, 2))
+real(RP), allocatable :: v1(:)
+real(RP), allocatable :: v2(:)
+real(RP), allocatable :: vlag(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (hcol(size(bmat, 2)))
+allocate (v1(size(bmat, 1)))
+allocate (v2(size(bmat, 1)))
+allocate (vlag(size(bmat, 2)))
 
 ! Sizes.
 n = int(size(xpt, 1), kind(n))
@@ -314,7 +319,9 @@ real(RP), intent(inout) :: pq(:)    ! PQ(NPT)
 character(len=*), parameter :: srname = 'UPDATEQ'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: pqinc(size(pq))
+real(RP), allocatable :: pqinc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (pqinc(size(pq)))
 
 ! Sizes
 n = int(size(gopt), kind(n))
@@ -421,10 +428,15 @@ real(RP), intent(inout) :: pq(:)    ! PQ(NPT)
 character(len=*), parameter :: srname = 'TRYQALT'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: galt(size(gopt))
-real(RP) :: pgalt(size(gopt))
-real(RP) :: pgopt(size(gopt))
-real(RP) :: pqalt(size(pq))
+real(RP), allocatable :: galt(:)
+real(RP), allocatable :: pgalt(:)
+real(RP), allocatable :: pgopt(:)
+real(RP), allocatable :: pqalt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (galt(size(gopt)))
+allocate (pgalt(size(gopt)))
+allocate (pgopt(size(gopt)))
+allocate (pqalt(size(pq)))
 
 ! Debugging variables
 !real(RP) :: intp_tol

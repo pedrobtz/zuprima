@@ -75,19 +75,25 @@ type(C_FUNPTR) :: cb_fun_prev
 type(C_PTR) :: obj_data_prev
 real(C_DOUBLE), pointer :: xl_loc_interm(:)
 real(C_DOUBLE), pointer :: xu_loc_interm(:)
-real(RP) :: Aeq_loc(m_eq, n)
-real(RP) :: Aineq_loc(m_ineq, n)
-real(RP) :: beq_loc(m_eq)
-real(RP) :: bineq_loc(m_ineq)
+real(RP), allocatable :: Aeq_loc(:, :)
+real(RP), allocatable :: Aineq_loc(:, :)
+real(RP), allocatable :: beq_loc(:)
+real(RP), allocatable :: bineq_loc(:)
 real(RP) :: cstrv_loc
 real(RP) :: ctol_loc
 real(RP) :: f_loc
 real(RP) :: ftarget_loc
-real(RP) :: x_loc(n)
+real(RP), allocatable :: x_loc(:)
 real(RP), allocatable :: rhobeg_loc
 real(RP), allocatable :: rhoend_loc
 real(RP), allocatable :: xl_loc(:)
 real(RP), allocatable :: xu_loc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (Aeq_loc(m_eq, n))
+allocate (Aineq_loc(m_ineq, n))
+allocate (beq_loc(m_eq))
+allocate (bineq_loc(m_ineq))
+allocate (x_loc(n))
 
 ! Read the inputs and convert them to the Fortran side types
 ! Note that `transpose` is needed when reading 2D arrays, since they are stored in the row-major
@@ -194,8 +200,10 @@ real(RP), intent(out) :: f_sub
 
 ! Local variables
 procedure(COBJ), pointer :: obj_ptr
-real(C_DOUBLE) :: x_sub_loc(size(x_sub))
+real(C_DOUBLE), allocatable :: x_sub_loc(:)
 real(C_DOUBLE) :: f_sub_loc
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x_sub_loc(size(x_sub)))
 
 ! Read the inputs and convert them to the types specified in COBJ
 x_sub_loc = real(x_sub, kind(x_sub_loc))
@@ -243,8 +251,10 @@ integer(C_INT) :: tr_loc
 logical(C_BOOL) :: terminate_loc
 real(C_DOUBLE) :: cstrv_sub_loc
 real(C_DOUBLE) :: f_sub_loc
-real(C_DOUBLE) :: x_sub_loc(size(x_sub))
+real(C_DOUBLE), allocatable :: x_sub_loc(:)
 real(C_DOUBLE), allocatable :: nlconstr_sub_loc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x_sub_loc(size(x_sub)))
 
 ! Read the inputs and convert them to the types specified in CCALLBACK
 n_sub_loc = size(x_sub)

@@ -86,17 +86,17 @@ logical :: posdef
 logical :: scaled
 real(RP) :: delsq
 real(RP) :: dhd
-real(RP) :: dnewton(size(g))  ! Newton-Raphson step; only calculated when N = 1.
+real(RP), allocatable :: dnewton(:)! Newton-Raphson step; only calculated when N = 1.
 real(RP) :: dnorm
-real(RP) :: dold(size(g))
+real(RP), allocatable :: dold(:)
 real(RP) :: dsq
 real(RP) :: dtg
 real(RP) :: dtz
 real(RP) :: gam
-real(RP) :: gg(size(g))
+real(RP), allocatable :: gg(:)
 real(RP) :: gnorm
 real(RP) :: gsq
-real(RP) :: hh(size(g), size(g))
+real(RP), allocatable :: hh(:, :)
 real(RP) :: hnorm
 real(RP) :: modscal
 real(RP) :: par
@@ -108,17 +108,26 @@ real(RP) :: paruest
 real(RP) :: phi
 real(RP) :: phil
 real(RP) :: phiu
-real(RP) :: piv(size(g))
+real(RP), allocatable :: piv(:)
 real(RP) :: slope
-real(RP) :: td(size(g))
+real(RP), allocatable :: td(:)
 real(RP) :: tempa
 real(RP) :: tempb
-real(RP) :: tn(size(g) - 1)
+real(RP), allocatable :: tn(:)
 real(RP) :: tnz
 real(RP) :: wsq
 real(RP) :: wwsq
-real(RP) :: z(size(g))
+real(RP), allocatable :: z(:)
 real(RP) :: zsq
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dnewton(size(g)))
+allocate (dold(size(g)))
+allocate (gg(size(g)))
+allocate (hh(size(g), size(g)))
+allocate (piv(size(g)))
+allocate (td(size(g)))
+allocate (tn(size(g) - 1))
+allocate (z(size(g)))
 
 ! Sizes.
 n = int(size(g), kind(n))

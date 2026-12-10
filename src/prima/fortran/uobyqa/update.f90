@@ -49,8 +49,11 @@ real(RP), intent(inout) :: xpt(:, :)  ! XPT(N, NPT)
 character(len=*), parameter :: srname = 'UPDATE'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: plnew(size(pl, 1))
-real(RP) :: vlag(size(xpt, 2))
+real(RP), allocatable :: plnew(:)
+real(RP), allocatable :: vlag(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (plnew(size(pl, 1)))
+allocate (vlag(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

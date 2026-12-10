@@ -64,17 +64,22 @@ character(len=*), parameter :: srname = 'INITXF'
 integer(IK) :: ip
 integer(IK) :: iq
 integer(IK) :: k
-integer(IK) :: kk(size(x0))
+integer(IK), allocatable :: kk(:)
 integer(IK) :: maxfhist
 integer(IK) :: maxhist
 integer(IK) :: maxxhist
 integer(IK) :: n
 integer(IK) :: npt
 integer(IK) :: subinfo
-logical :: evaluated(size(xpt, 2))
+logical, allocatable :: evaluated(:)
 real(RP) :: f
-real(RP) :: x(size(x0))
-real(RP) :: xw(size(x0))
+real(RP), allocatable :: x(:)
+real(RP), allocatable :: xw(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (kk(size(x0)))
+allocate (evaluated(size(xpt, 2)))
+allocate (x(size(x0)))
+allocate (xw(size(x0)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -256,10 +261,12 @@ integer(IK) :: k
 integer(IK) :: k0
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: deriv(size(xpt, 1))
+real(RP), allocatable :: deriv(:)
 real(RP) :: fbase
 real(RP) :: rhobeg
 real(RP) :: rhosq
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (deriv(size(xpt, 1)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

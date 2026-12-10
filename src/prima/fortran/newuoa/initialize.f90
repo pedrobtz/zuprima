@@ -86,9 +86,12 @@ integer(IK) :: maxxhist
 integer(IK) :: n
 integer(IK) :: npt
 integer(IK) :: subinfo
-logical :: evaluated(size(fval))
+logical, allocatable :: evaluated(:)
 real(RP) :: f
-real(RP) :: x(size(x0))
+real(RP), allocatable :: x(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (evaluated(size(fval)))
+allocate (x(size(x0)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

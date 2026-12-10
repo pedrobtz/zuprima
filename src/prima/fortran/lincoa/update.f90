@@ -135,7 +135,9 @@ real(RP), intent(inout) :: pq(:)    ! PQ(NPT)
 character(len=*), parameter :: srname = 'UPDATEQ'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: pqinc(size(pq))
+real(RP), allocatable :: pqinc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (pqinc(size(pq)))
 
 ! Sizes
 n = int(size(gopt), kind(n))
@@ -330,8 +332,11 @@ real(RP), intent(inout) :: rescon(:)  ! RESCON(M)
 character(len=*), parameter :: srname = 'UPDATERES'
 integer(IK) :: m
 integer(IK) :: n
-logical :: mask(size(b))
-real(RP) :: ax(size(b))
+logical, allocatable :: mask(:)
+real(RP), allocatable :: ax(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (mask(size(b)))
+allocate (ax(size(b)))
 
 ! Sizes
 m = int(size(b), kind(m))

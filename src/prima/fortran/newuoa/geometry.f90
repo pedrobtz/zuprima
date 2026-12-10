@@ -63,10 +63,15 @@ integer(IK) :: knew
 character(len=*), parameter :: srname = 'SETDROP_TR'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: den(size(xpt, 2))
-real(RP) :: distsq(size(xpt, 2))
-real(RP) :: score(size(xpt, 2))
-real(RP) :: weight(size(xpt, 2))
+real(RP), allocatable :: den(:)
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: score(:)
+real(RP), allocatable :: weight(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (den(size(xpt, 2)))
+allocate (distsq(size(xpt, 2)))
+allocate (score(size(xpt, 2)))
+allocate (weight(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(npt))
@@ -203,12 +208,16 @@ integer(IK) :: n
 integer(IK) :: npt
 real(RP) :: alpha
 real(RP) :: beta
-real(RP) :: dden(size(xpt, 1))
+real(RP), allocatable :: dden(:)
 real(RP) :: denom
 real(RP) :: denrat
-real(RP) :: pqlag(size(xpt, 2))
+real(RP), allocatable :: pqlag(:)
 real(RP) :: scaling
-real(RP) :: vlag(size(xpt, 1) + size(xpt, 2))
+real(RP), allocatable :: vlag(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dden(size(xpt, 1)))
+allocate (pqlag(size(xpt, 2)))
+allocate (vlag(size(xpt, 1) + size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -331,12 +340,12 @@ real(RP) :: cf(5)
 real(RP) :: cth
 real(RP) :: dd
 real(RP) :: dhd
-real(RP) :: dold(size(x))
-real(RP) :: gc(size(x))
-real(RP) :: gd(size(x))
+real(RP), allocatable :: dold(:)
+real(RP), allocatable :: gc(:)
+real(RP), allocatable :: gd(:)
 real(RP) :: gg
-real(RP) :: pqlag(size(xpt, 2))
-real(RP) :: s(size(x))
+real(RP), allocatable :: pqlag(:)
+real(RP), allocatable :: s(:)
 real(RP) :: scaling
 real(RP) :: sp
 real(RP) :: ss
@@ -344,7 +353,14 @@ real(RP) :: sth
 real(RP) :: t
 real(RP) :: tau  ! LFUNC(X)
 real(RP) :: tol
-real(RP) :: w(size(x))
+real(RP), allocatable :: w(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dold(size(x)))
+allocate (gc(size(x)))
+allocate (gd(size(x)))
+allocate (pqlag(size(xpt, 2)))
+allocate (s(size(x)))
+allocate (w(size(x)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -544,32 +560,45 @@ real(RP) :: den(9)
 real(RP) :: denex(9)
 real(RP) :: denmax
 real(RP) :: densav
-real(RP) :: dold(size(xpt, 1))
+real(RP), allocatable :: dold(:)
 real(RP) :: ds
-real(RP) :: dstemp(size(xpt, 2))
+real(RP), allocatable :: dstemp(:)
 real(RP) :: dtest
 real(RP) :: par(5)
-real(RP) :: pqlag(size(xpt, 2))
-real(RP) :: prod(size(xpt, 1) + size(xpt, 2), 5)
-real(RP) :: s(size(xpt, 1))
+real(RP), allocatable :: pqlag(:)
+real(RP), allocatable :: prod(:, :)
+real(RP), allocatable :: s(:)
 real(RP) :: ss
-real(RP) :: sstemp(size(xpt, 2))
+real(RP), allocatable :: sstemp(:)
 real(RP) :: tau
 real(RP) :: tempa
 real(RP) :: tempb
 real(RP) :: tempc
 real(RP) :: tol
-real(RP) :: v(size(xpt, 2))
-real(RP) :: vlag(size(xpt, 1) + size(xpt, 2))
-real(RP) :: w(size(xpt, 1) + size(xpt, 2), 5)
-real(RP) :: x(size(xpt, 1))
+real(RP), allocatable :: v(:)
+real(RP), allocatable :: vlag(:)
+real(RP), allocatable :: w(:, :)
+real(RP), allocatable :: x(:)
 real(RP) :: xd
-real(RP) :: xptemp(size(xpt, 1), size(xpt, 2))
+real(RP), allocatable :: xptemp(:, :)
 real(RP) :: xs
 real(RP) :: xsq
-real(RP) :: y(size(xpt, 1))
+real(RP), allocatable :: y(:)
 real(RP) :: yd
 real(RP) :: ysq
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dold(size(xpt, 1)))
+allocate (dstemp(size(xpt, 2)))
+allocate (pqlag(size(xpt, 2)))
+allocate (prod(size(xpt, 1) + size(xpt, 2), 5))
+allocate (s(size(xpt, 1)))
+allocate (sstemp(size(xpt, 2)))
+allocate (v(size(xpt, 2)))
+allocate (vlag(size(xpt, 1) + size(xpt, 2)))
+allocate (w(size(xpt, 1) + size(xpt, 2), 5))
+allocate (x(size(xpt, 1)))
+allocate (xptemp(size(xpt, 1), size(xpt, 2)))
+allocate (y(size(xpt, 1)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -863,7 +892,9 @@ real(RP) :: f
 
 ! Local variables
 character(len=*), parameter :: srname = 'CIRCLE_FUN_BIGDEN'
-real(RP) :: par(size(args))
+real(RP), allocatable :: par(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (par(size(args)))
 
 ! Preconditions
 if (DEBUGGING) then

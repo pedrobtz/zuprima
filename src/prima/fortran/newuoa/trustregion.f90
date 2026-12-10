@@ -82,33 +82,42 @@ real(RP) :: angle
 real(RP) :: args(4)
 real(RP) :: bstep
 real(RP) :: cth
-real(RP) :: d(size(gopt_in))
+real(RP), allocatable :: d(:)
 real(RP) :: dd
 real(RP) :: delsq
 real(RP) :: dg
 real(RP) :: dhd
 real(RP) :: dhs
 real(RP) :: ds
-real(RP) :: g(size(gopt_in))
+real(RP), allocatable :: g(:)
 real(RP) :: gg
 real(RP) :: gg0
 real(RP) :: ggsav
-real(RP) :: gopt(size(gopt_in))
-real(RP) :: hd(size(gopt_in))
-real(RP) :: hq(size(hq_in, 1), size(hq_in, 2))
-real(RP) :: hs(size(gopt_in))
+real(RP), allocatable :: gopt(:)
+real(RP), allocatable :: hd(:)
+real(RP), allocatable :: hq(:, :)
+real(RP), allocatable :: hs(:)
 real(RP) :: modscal
-real(RP) :: pq(size(pq_in))
+real(RP), allocatable :: pq(:)
 real(RP) :: qadd
 real(RP) :: qred
 real(RP) :: reduc
 real(RP) :: resid
 real(RP) :: sg
 real(RP) :: shs
-real(RP) :: sold(size(gopt_in))
+real(RP), allocatable :: sold(:)
 real(RP) :: sqrtd
 real(RP) :: ss
 real(RP) :: sth
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (d(size(gopt_in)))
+allocate (g(size(gopt_in)))
+allocate (gopt(size(gopt_in)))
+allocate (hd(size(gopt_in)))
+allocate (hq(size(hq_in, 1), size(hq_in, 2)))
+allocate (hs(size(gopt_in)))
+allocate (pq(size(pq_in)))
+allocate (sold(size(gopt_in)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

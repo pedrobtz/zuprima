@@ -61,10 +61,15 @@ integer(IK) :: knew
 character(len=*), parameter :: srname = 'SETDROP_TR'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: distsq(size(xpt, 2))
-real(RP) :: score(size(xpt, 2))
-real(RP) :: vlag(size(xpt, 2))
-real(RP) :: weight(size(xpt, 2))
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: score(:)
+real(RP), allocatable :: vlag(:)
+real(RP), allocatable :: weight(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (distsq(size(xpt, 2)))
+allocate (score(size(xpt, 2)))
+allocate (vlag(size(xpt, 2)))
+allocate (weight(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(npt))
@@ -212,17 +217,17 @@ real(RP) :: d(size(xpt, 1))  ! D(N)
 ! Local variables
 character(len=*), parameter :: srname = 'GEOSTEP'
 integer(IK) :: n, npt
-real(RP) :: dcauchy(size(xpt, 1))
+real(RP), allocatable :: dcauchy(:)
 real(RP) :: dd
 real(RP) :: dhd
 real(RP) :: dlin
-real(RP) :: g(size(xpt, 1))
+real(RP), allocatable :: g(:)
 real(RP) :: gd
 real(RP) :: gg
 real(RP) :: ghg
 real(RP) :: gnorm
-real(RP) :: h(size(xpt, 1), size(xpt, 1))
-real(RP) :: hv(size(xpt, 1))
+real(RP), allocatable :: h(:, :)
+real(RP), allocatable :: hv(:)
 real(RP) :: scaling
 real(RP) :: temp
 real(RP) :: tempa
@@ -230,19 +235,28 @@ real(RP) :: tempb
 real(RP) :: tempc
 real(RP) :: tempd
 real(RP) :: tempv
-real(RP) :: v(size(xpt, 1))
+real(RP), allocatable :: v(:)
 real(RP) :: vhd
 real(RP) :: vhg
 real(RP) :: vhv
 real(RP) :: vlin
-real(RP) :: vlag(size(xpt, 2))
-real(RP) :: vlagc(size(xpt, 2))
+real(RP), allocatable :: vlag(:)
+real(RP), allocatable :: vlagc(:)
 real(RP) :: vmu
 real(RP) :: vnorm
 real(RP) :: vv
 real(RP) :: wcos
 real(RP) :: wsin
-real(RP) :: xopt(size(xpt, 1))
+real(RP), allocatable :: xopt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (dcauchy(size(xpt, 1)))
+allocate (g(size(xpt, 1)))
+allocate (h(size(xpt, 1), size(xpt, 1)))
+allocate (hv(size(xpt, 1)))
+allocate (v(size(xpt, 1)))
+allocate (vlag(size(xpt, 2)))
+allocate (vlagc(size(xpt, 2)))
+allocate (xopt(size(xpt, 1)))
 
 ! Sizes.
 n = int(size(xpt, 1), kind(n))

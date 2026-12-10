@@ -39,7 +39,9 @@ real(RP) :: x(size(xbase))
 ! Local variables
 character(len=*), parameter :: srname = 'XINBD'
 integer(IK) :: n
-real(RP) :: s(size(xbase))
+real(RP), allocatable :: s(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (s(size(xbase)))
 
 ! Sizes
 n = int(size(xbase), kind(n))

@@ -104,12 +104,17 @@ integer(IK) :: npt
 integer(IK) :: subinfo
 integer(IK), allocatable :: ixl(:)
 integer(IK), allocatable :: ixu(:)
-logical :: feasible(size(xpt, 2))
-real(RP) :: constr(count(xl > -BOUNDMAX) + count(xu < BOUNDMAX) + 2 * size(beq) + size(bineq))
-real(RP) :: constr_leq(size(beq))
+logical, allocatable :: feasible(:)
+real(RP), allocatable :: constr(:)
+real(RP), allocatable :: constr_leq(:)
 real(RP) :: cstrv
 real(RP) :: f
-real(RP) :: x(size(x0))
+real(RP), allocatable :: x(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (feasible(size(xpt, 2)))
+allocate (constr(count(xl > -BOUNDMAX) + count(xu < BOUNDMAX) + 2 * size(beq) + size(bineq)))
+allocate (constr_leq(size(beq)))
+allocate (x(size(x0)))
 
 ! Sizes.
 m = int(size(b), kind(m))

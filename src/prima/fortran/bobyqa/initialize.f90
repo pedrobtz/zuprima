@@ -89,9 +89,12 @@ integer(IK) :: maxxhist
 integer(IK) :: n
 integer(IK) :: npt
 integer(IK) :: subinfo
-logical :: evaluated(size(xpt, 2))
+logical, allocatable :: evaluated(:)
 real(RP) :: f
-real(RP) :: x(size(xpt, 1))
+real(RP), allocatable :: x(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (evaluated(size(xpt, 2)))
+allocate (x(size(xpt, 1)))
 
 ! Sizes.
 n = int(size(xpt, 1), kind(n))
@@ -342,10 +345,13 @@ integer(IK) :: n
 integer(IK) :: ndiag
 integer(IK) :: npt
 real(RP) :: fbase
-real(RP) :: xa(min(size(xpt, 1), size(xpt, 2) - size(xpt, 1) - 1))
-real(RP) :: xb(size(xa))
+real(RP), allocatable :: xa(:)
+real(RP), allocatable :: xb(:)
 real(RP) :: xi
 real(RP) :: xj
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xa(min(size(xpt, 1), size(xpt, 2) - size(xpt, 1) - 1)))
+allocate (xb(size(xa)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -468,8 +474,11 @@ integer(IK) :: ndiag
 integer(IK) :: npt
 real(RP) :: rhobeg
 real(RP) :: rhosq
-real(RP) :: xa(min(size(xpt, 1), size(xpt, 2) - size(xpt, 1) - 1))
-real(RP) :: xb(size(xa))
+real(RP), allocatable :: xa(:)
+real(RP), allocatable :: xb(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xa(min(size(xpt, 1), size(xpt, 2) - size(xpt, 1) - 1)))
+allocate (xb(size(xa)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

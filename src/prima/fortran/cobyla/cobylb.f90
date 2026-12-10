@@ -116,37 +116,37 @@ integer(IK) :: subinfo
 integer(IK) :: tr
 logical :: bad_trstep
 logical :: adequate_geo
-logical :: evaluated(size(x) + 1)
+logical, allocatable :: evaluated(:)
 logical :: improve_geo
 logical :: reduce_rho
 logical :: shortd
 logical :: terminate
 logical :: trfail
 logical :: ximproved
-real(RP) :: A(size(x), size(constr)) ! A contains the approximate gradient for the constraints
+real(RP), allocatable :: A(:, :)! A contains the approximate gradient for the constraints
 real(RP) :: actrem
-real(RP) :: cfilt(min(max(maxfilt, 1_IK), maxfun))
-real(RP) :: confilt(size(constr), size(cfilt))
-real(RP) :: conmat(size(constr), size(x) + 1)
+real(RP), allocatable :: cfilt(:)
+real(RP), allocatable :: confilt(:, :)
+real(RP), allocatable :: conmat(:, :)
 real(RP) :: cpen  ! Penalty parameter for constraint in merit function (PARMU in Powell's code)
-real(RP) :: cval(size(x) + 1)
-real(RP) :: d(size(x))
+real(RP), allocatable :: cval(:)
+real(RP), allocatable :: d(:)
 real(RP) :: delbar
 real(RP) :: delta
-real(RP) :: distsq(size(x) + 1)
+real(RP), allocatable :: distsq(:)
 real(RP) :: dnorm
-real(RP) :: ffilt(size(cfilt))
-real(RP) :: fval(size(x) + 1)
-real(RP) :: g(size(x))
+real(RP), allocatable :: ffilt(:)
+real(RP), allocatable :: fval(:)
+real(RP), allocatable :: g(:)
 real(RP) :: gamma3
 real(RP) :: prerec  ! Predicted reduction in constraint violation
 real(RP) :: preref  ! Predicted reduction in objective Function
 real(RP) :: prerem  ! Predicted reduction in merit function
 real(RP) :: ratio  ! Reduction ratio: ACTREM/PREREM
 real(RP) :: rho
-real(RP) :: sim(size(x), size(x) + 1)
-real(RP) :: simi(size(x), size(x))
-real(RP) :: xfilt(size(x), size(cfilt))
+real(RP), allocatable :: sim(:, :)
+real(RP), allocatable :: simi(:, :)
+real(RP), allocatable :: xfilt(:, :)
 ! CPENMIN is the minimum of the penalty parameter CPEN for the L-infinity constraint violation in
 ! the merit function. Note that CPENMIN = 0 in Powell's implementation, which allows CPEN to be 0.
 ! Here, we take CPENMIN > 0 so that CPEN is always positive. This avoids the situation where PREREM
@@ -158,6 +158,21 @@ real(RP) :: xfilt(size(x), size(cfilt))
 ! 312--314 of Powell's cobylb.f code. Powell's code revises ACTREM to CVAL(N + 1) - CSTRV and PREREM
 ! to PREREC in this case, which is crucial for feasibility problems.
 real(RP), parameter :: cpenmin = EPS
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (evaluated(size(x) + 1))
+allocate (A(size(x), size(constr)))
+allocate (cfilt(min(max(maxfilt, 1_IK), maxfun)))
+allocate (confilt(size(constr), size(cfilt)))
+allocate (conmat(size(constr), size(x) + 1))
+allocate (cval(size(x) + 1))
+allocate (d(size(x)))
+allocate (distsq(size(x) + 1))
+allocate (ffilt(size(cfilt)))
+allocate (fval(size(x) + 1))
+allocate (g(size(x)))
+allocate (sim(size(x), size(x) + 1))
+allocate (simi(size(x), size(x)))
+allocate (xfilt(size(x), size(cfilt)))
 
 ! Sizes
 m_lcon = int(size(bvec), kind(m_lcon))
@@ -755,17 +770,26 @@ integer(IK) :: iter
 integer(IK) :: m
 integer(IK) :: m_lcon
 integer(IK) :: n
-real(RP) :: A(size(sim_in, 1), size(conmat_in, 1))
-real(RP) :: conmat(size(conmat_in, 1), size(conmat_in, 2))
-real(RP) :: cval(size(cval_in))
-real(RP) :: d(size(sim_in, 1))
-real(RP) :: fval(size(fval_in))
-real(RP) :: g(size(sim_in, 1))
+real(RP), allocatable :: A(:, :)
+real(RP), allocatable :: conmat(:, :)
+real(RP), allocatable :: cval(:)
+real(RP), allocatable :: d(:)
+real(RP), allocatable :: fval(:)
+real(RP), allocatable :: g(:)
 real(RP) :: prerec
 real(RP) :: preref
-real(RP) :: sim(size(sim_in, 1), size(sim_in, 2))
-real(RP) :: simi(size(simi_in, 1), size(simi_in, 2))
+real(RP), allocatable :: sim(:, :)
+real(RP), allocatable :: simi(:, :)
 real(RP), parameter :: itol = ONE
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (A(size(sim_in, 1), size(conmat_in, 1)))
+allocate (conmat(size(conmat_in, 1), size(conmat_in, 2)))
+allocate (cval(size(cval_in)))
+allocate (d(size(sim_in, 1)))
+allocate (fval(size(fval_in)))
+allocate (g(size(sim_in, 1)))
+allocate (sim(size(sim_in, 1), size(sim_in, 2)))
+allocate (simi(size(simi_in, 1), size(simi_in, 2)))
 
 ! Sizes
 m_lcon = int(size(bvec), kind(m_lcon))
@@ -890,12 +914,15 @@ real(RP), intent(in) :: fval(:)     ! FVAL(N+1)
 real(RP) :: r
 
 ! Local variables
-real(RP) :: cmax(size(conmat, 1))
-real(RP) :: cmin(size(conmat, 1))
+real(RP), allocatable :: cmax(:)
+real(RP), allocatable :: cmin(:)
 real(RP) :: denom
 real(RP) :: fmax
 real(RP) :: fmin
 character(len=*), parameter :: srname = 'FCRATIO'
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (cmax(size(conmat, 1)))
+allocate (cmin(size(conmat, 1)))
 
 ! Preconditions
 if (DEBUGGING) then

@@ -303,8 +303,8 @@ real(RP) :: gamma1_loc
 real(RP) :: gamma2_loc
 real(RP) :: rhobeg_loc
 real(RP) :: rhoend_loc
-real(RP) :: xl_loc(size(x))
-real(RP) :: xu_loc(size(x))
+real(RP), allocatable :: xl_loc(:)
+real(RP), allocatable :: xu_loc(:)
 real(RP), allocatable :: Aeq_loc(:, :)  ! Aeq_LOC(Meq, N)
 real(RP), allocatable :: Aineq_loc(:, :)  ! Aineq_LOC(Mineq, N)
 real(RP), allocatable :: amat(:, :)  ! AMAT(N, M); each column corresponds to a constraint
@@ -314,6 +314,9 @@ real(RP), allocatable :: bvec(:)  ! BVEC(M)
 real(RP), allocatable :: chist_loc(:)  ! CHIST_LOC(MAXCHIST)
 real(RP), allocatable :: fhist_loc(:)  ! FHIST_LOC(MAXFHIST)
 real(RP), allocatable :: xhist_loc(:, :)  ! XHIST_LOC(N, MAXXHIST)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xl_loc(size(x)))
+allocate (xu_loc(size(x)))
 
 ! Sizes
 if (present(bineq)) then
@@ -682,13 +685,19 @@ integer(IK), allocatable :: iineq(:)
 integer(IK), allocatable :: ixl(:)
 integer(IK), allocatable :: ixu(:)
 logical :: constr_modified
-real(RP) :: Aeq_norm(size(Aeq, 1))
-real(RP) :: Aeqx0(size(Aeq, 1))
-real(RP) :: Aineq_norm(size(Aineq, 1))
-real(RP) :: Aineqx0(size(Aineq, 1))
-real(RP) :: idmat(size(x0), size(x0))
+real(RP), allocatable :: Aeq_norm(:)
+real(RP), allocatable :: Aeqx0(:)
+real(RP), allocatable :: Aineq_norm(:)
+real(RP), allocatable :: Aineqx0(:)
+real(RP), allocatable :: idmat(:, :)
 real(RP) :: smallx
 real(RP), allocatable :: Anorm(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (Aeq_norm(size(Aeq, 1)))
+allocate (Aeqx0(size(Aeq, 1)))
+allocate (Aineq_norm(size(Aineq, 1)))
+allocate (Aineqx0(size(Aineq, 1)))
+allocate (idmat(size(x0), size(x0)))
 
 ! Sizes
 n = int(size(x0), kind(n))

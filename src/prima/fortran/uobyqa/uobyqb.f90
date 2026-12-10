@@ -118,28 +118,38 @@ logical :: terminate
 logical :: trfail
 logical :: ximproved
 real(RP) :: crvmin
-real(RP) :: d(size(x))
+real(RP), allocatable :: d(:)
 real(RP) :: ddmove
 real(RP) :: delbar
 real(RP) :: delta
-real(RP) :: distsq((size(x) + 1) * (size(x) + 2) / 2)
+real(RP), allocatable :: distsq(:)
 real(RP) :: dnorm
 real(RP) :: dnorm_rec(2)  ! Powell's implementation: DNORM_REC(3)
-real(RP) :: fval(size(distsq))
-real(RP) :: g(size(x))
+real(RP), allocatable :: fval(:)
+real(RP), allocatable :: g(:)
 real(RP) :: gamma3
-real(RP) :: h(size(x), size(x))
+real(RP), allocatable :: h(:, :)
 real(RP) :: moderr
 real(RP) :: moderr_rec(size(dnorm_rec))
-real(RP) :: pq(size(distsq) - 1)
+real(RP), allocatable :: pq(:)
 real(RP) :: qred
 real(RP) :: ratio
 real(RP) :: rho
-real(RP) :: xbase(size(x))
-real(RP) :: xdrop(size(x))
-real(RP) :: xpt(size(x), size(distsq))
+real(RP), allocatable :: xbase(:)
+real(RP), allocatable :: xdrop(:)
+real(RP), allocatable :: xpt(:, :)
 real(RP), allocatable :: pl(:, :)
 real(RP), parameter :: trtol = 1.0E-2_RP  ! Convergence tolerance of trust-region subproblem solver
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (d(size(x)))
+allocate (distsq((size(x) + 1) * (size(x) + 2) / 2))
+allocate (fval(size(distsq)))
+allocate (g(size(x)))
+allocate (h(size(x), size(x)))
+allocate (pq(size(distsq) - 1))
+allocate (xbase(size(x)))
+allocate (xdrop(size(x)))
+allocate (xpt(size(x), size(distsq)))
 
 ! Sizes.
 n = int(size(x), kind(n))

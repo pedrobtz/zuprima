@@ -67,18 +67,28 @@ integer(IK) :: idz_loc
 integer(IK) :: k
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: bymat(size(xbase), size(xbase))
+real(RP), allocatable :: bymat(:, :)
 !real(RP) :: htol
 real(RP) :: qxoptq
-real(RP) :: sxpt(size(xpt, 2))
-real(RP) :: v(size(xbase))
-real(RP) :: vxopt(size(xbase), size(xbase))
-real(RP) :: xopt(size(xbase))
+real(RP), allocatable :: sxpt(:)
+real(RP), allocatable :: v(:)
+real(RP), allocatable :: vxopt(:, :)
+real(RP), allocatable :: xopt(:)
 real(RP) :: xoptsq
-real(RP) :: xptxav(size(xpt, 1), size(xpt, 2))
-real(RP) :: ymat(size(xpt, 1), size(xpt, 2))
-real(RP) :: yzmat(size(xbase), size(zmat, 2))
-real(RP) :: yzmat_c(size(xbase), size(zmat, 2))
+real(RP), allocatable :: xptxav(:, :)
+real(RP), allocatable :: ymat(:, :)
+real(RP), allocatable :: yzmat(:, :)
+real(RP), allocatable :: yzmat_c(:, :)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (bymat(size(xbase), size(xbase)))
+allocate (sxpt(size(xpt, 2)))
+allocate (v(size(xbase)))
+allocate (vxopt(size(xbase), size(xbase)))
+allocate (xopt(size(xbase)))
+allocate (xptxav(size(xpt, 1), size(xpt, 2)))
+allocate (ymat(size(xpt, 1), size(xpt, 2)))
+allocate (yzmat(size(xbase), size(zmat, 2)))
+allocate (yzmat_c(size(xbase), size(zmat, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))
@@ -201,7 +211,9 @@ character(len=*), parameter :: srname = 'SHIFTBASE_QINT'
 integer(IK) :: k
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: xopt(size(xbase))
+real(RP), allocatable :: xopt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xopt(size(xbase)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(n))

@@ -108,21 +108,29 @@ integer(IK) :: l
 integer(IK) :: m
 integer(IK) :: maxiter
 integer(IK) :: n
-logical :: mask(size(amat, 2))
-real(RP) :: apsd(size(amat, 2))
+logical, allocatable :: mask(:)
+real(RP), allocatable :: apsd(:)
 real(RP) :: dd
 real(RP) :: ddsav
 real(RP) :: dnorm
 real(RP) :: gg
-real(RP) :: frac(size(g))
-real(RP) :: psdsav(size(psd))
+real(RP), allocatable :: frac(:)
+real(RP), allocatable :: psdsav(:)
 real(RP) :: tdel
 real(RP) :: tol
-real(RP) :: v(size(g))
+real(RP), allocatable :: v(:)
 real(RP) :: violmx
-real(RP) :: vlam(size(g))
-real(RP) :: vmu(size(g))
+real(RP), allocatable :: vlam(:)
+real(RP), allocatable :: vmu(:)
 real(RP) :: vmult
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (mask(size(amat, 2)))
+allocate (apsd(size(amat, 2)))
+allocate (frac(size(g)))
+allocate (psdsav(size(psd)))
+allocate (v(size(g)))
+allocate (vlam(size(g)))
+allocate (vmu(size(g)))
 
 ! Sizes.
 m = int(size(amat, 2), kind(m))

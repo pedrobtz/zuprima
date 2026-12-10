@@ -63,10 +63,15 @@ integer(IK) :: knew
 character(len=*), parameter :: srname = 'SETDROP_TR'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: den(size(xpt, 2))
-real(RP) :: distsq(size(xpt, 2))
-real(RP) :: score(size(xpt, 2))
-real(RP) :: weight(size(xpt, 2))
+real(RP), allocatable :: den(:)
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: score(:)
+real(RP), allocatable :: weight(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (den(size(xpt, 2)))
+allocate (distsq(size(xpt, 2)))
+allocate (score(size(xpt, 2)))
+allocate (weight(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(npt))
@@ -220,7 +225,7 @@ real(RP) :: d(size(xpt, 1))  ! D(N)
 character(len=*), parameter :: srname = 'GEOSTEP'
 integer(IK) :: ibd
 integer(IK) :: ilbd
-integer(IK) :: isbd(3, size(xpt, 2))
+integer(IK), allocatable :: isbd(:, :)
 integer(IK) :: isq
 integer(IK) :: iubd
 integer(IK) :: k
@@ -229,47 +234,74 @@ integer(IK) :: ksqs(3)
 integer(IK) :: n
 integer(IK) :: npt
 integer(IK) :: uphill
-logical :: mask_fixl(size(xpt, 1))
-logical :: mask_fixu(size(xpt, 1))
-logical :: mask_free(size(xpt, 1))
+logical, allocatable :: mask_fixl(:)
+logical, allocatable :: mask_fixu(:)
+logical, allocatable :: mask_free(:)
 real(RP) :: alpha, stpsiz
-real(RP) :: betabd(3, size(xpt, 2))
+real(RP), allocatable :: betabd(:, :)
 real(RP) :: bigstp
 real(RP) :: curv
-real(RP) :: dderiv(size(xpt, 2))
-real(RP) :: den_cauchy(size(xpt, 2))
-real(RP) :: den_line(size(xpt, 2))
-real(RP) :: distsq(size(xpt, 2))
+real(RP), allocatable :: dderiv(:)
+real(RP), allocatable :: den_cauchy(:)
+real(RP), allocatable :: den_line(:)
+real(RP), allocatable :: distsq(:)
 real(RP) :: ggfree
-real(RP) :: glag(size(xpt, 1))
+real(RP), allocatable :: glag(:)
 real(RP) :: grdstp
 real(RP) :: gs
-real(RP) :: lfrac(size(xpt, 1))
-real(RP) :: pqlag(size(xpt, 2))
-real(RP) :: predsq(3, size(xpt, 2))
+real(RP), allocatable :: lfrac(:)
+real(RP), allocatable :: pqlag(:)
+real(RP), allocatable :: predsq(:, :)
 real(RP) :: resis
-real(RP) :: s(size(xpt, 1))
+real(RP), allocatable :: s(:)
 real(RP) :: scaling
 real(RP) :: sfixsq
 real(RP) :: slbd
-real(RP) :: slbd_test(size(xpt, 1))
+real(RP), allocatable :: slbd_test(:)
 real(RP) :: ssqsav
-real(RP) :: stplen(3, size(xpt, 2))
+real(RP), allocatable :: stplen(:, :)
 real(RP) :: stpm
 real(RP) :: subd
-real(RP) :: subd_test(size(xpt, 1))
+real(RP), allocatable :: subd_test(:)
 real(RP) :: sumin
-real(RP) :: sxpt(size(xpt, 2))
-real(RP) :: ufrac(size(xpt, 1))
-real(RP) :: vlag(3, size(xpt, 2))
+real(RP), allocatable :: sxpt(:)
+real(RP), allocatable :: ufrac(:)
+real(RP), allocatable :: vlag(:, :)
 real(RP) :: vlagsq
 real(RP) :: vlagsq_cauchy
-real(RP) :: x(size(xpt, 1))
-real(RP) :: xcauchy(size(xpt, 1))
-real(RP) :: xdiff(size(xpt, 1))
-real(RP) :: xline(size(xpt, 1))
-real(RP) :: xopt(size(xpt, 1))
-real(RP) :: xtemp(size(xpt, 1))
+real(RP), allocatable :: x(:)
+real(RP), allocatable :: xcauchy(:)
+real(RP), allocatable :: xdiff(:)
+real(RP), allocatable :: xline(:)
+real(RP), allocatable :: xopt(:)
+real(RP), allocatable :: xtemp(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (isbd(3, size(xpt, 2)))
+allocate (mask_fixl(size(xpt, 1)))
+allocate (mask_fixu(size(xpt, 1)))
+allocate (mask_free(size(xpt, 1)))
+allocate (betabd(3, size(xpt, 2)))
+allocate (dderiv(size(xpt, 2)))
+allocate (den_cauchy(size(xpt, 2)))
+allocate (den_line(size(xpt, 2)))
+allocate (distsq(size(xpt, 2)))
+allocate (glag(size(xpt, 1)))
+allocate (lfrac(size(xpt, 1)))
+allocate (pqlag(size(xpt, 2)))
+allocate (predsq(3, size(xpt, 2)))
+allocate (s(size(xpt, 1)))
+allocate (slbd_test(size(xpt, 1)))
+allocate (stplen(3, size(xpt, 2)))
+allocate (subd_test(size(xpt, 1)))
+allocate (sxpt(size(xpt, 2)))
+allocate (ufrac(size(xpt, 1)))
+allocate (vlag(3, size(xpt, 2)))
+allocate (x(size(xpt, 1)))
+allocate (xcauchy(size(xpt, 1)))
+allocate (xdiff(size(xpt, 1)))
+allocate (xline(size(xpt, 1)))
+allocate (xopt(size(xpt, 1)))
+allocate (xtemp(size(xpt, 1)))
 
 ! Sizes.
 n = int(size(xpt, 1), kind(n))

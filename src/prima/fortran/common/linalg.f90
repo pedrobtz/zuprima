@@ -630,12 +630,16 @@ real(RP), intent(in) :: b(:)
 real(RP) :: x(size(A, 2))
 ! Local variables
 character(len=*), parameter :: srname = 'SOLVE'
-integer(IK) :: P(size(A, 1))
+integer(IK), allocatable :: P(:)
 integer(IK) :: i
 integer(IK) :: n
-real(RP) :: Q(size(A, 1), size(A, 1))
-real(RP) :: R(size(A, 1), size(A, 2))
+real(RP), allocatable :: Q(:, :)
+real(RP), allocatable :: R(:, :)
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (P(size(A, 1)))
+allocate (Q(size(A, 1), size(A, 1)))
+allocate (R(size(A, 1), size(A, 2)))
 
 ! Sizes
 n = int(size(A, 1), kind(n))
@@ -709,13 +713,18 @@ real(RP), intent(in) :: A(:, :)
 real(RP) :: B(size(A, 1), size(A, 1))
 ! Local variables
 character(len=*), parameter :: srname = 'INV'
-integer(IK) :: P(size(A, 1))
-integer(IK) :: InvP(size(A, 1))
+integer(IK), allocatable :: P(:)
+integer(IK), allocatable :: InvP(:)
 integer(IK) :: i
 integer(IK) :: n
-real(RP) :: Q(size(A, 1), size(A, 1))
-real(RP) :: R(size(A, 1), size(A, 1))
+real(RP), allocatable :: Q(:, :)
+real(RP), allocatable :: R(:, :)
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (P(size(A, 1)))
+allocate (InvP(size(A, 1)))
+allocate (Q(size(A, 1), size(A, 1)))
+allocate (R(size(A, 1), size(A, 1)))
 
 ! Sizes
 n = int(size(A, 1), kind(n))
@@ -850,9 +859,12 @@ integer(IK) :: k
 integer(IK) :: m
 integer(IK) :: n
 real(RP) :: G(2, 2)
-real(RP) :: Q_loc(size(A, 1), size(A, 1))
-real(RP) :: T(size(A, 2), size(A, 1))
+real(RP), allocatable :: Q_loc(:, :)
+real(RP), allocatable :: T(:, :)
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (Q_loc(size(A, 1), size(A, 1)))
+allocate (T(size(A, 2), size(A, 1)))
 
 if (.not. (present(Q) .or. present(R) .or. present(R))) then
     return
@@ -970,14 +982,19 @@ integer(IK) :: i
 integer(IK) :: j
 integer(IK) :: m
 integer(IK) :: n
-integer(IK) :: P(size(A, 2))
+integer(IK), allocatable :: P(:)
 integer(IK) :: rank
-real(RP) :: Q_loc(size(A, 1), min(size(A, 1), size(A, 2)))
-real(RP) :: Rdiag_loc(min(size(A, 1), size(A, 2)))
+real(RP), allocatable :: Q_loc(:, :)
+real(RP), allocatable :: Rdiag_loc(:)
 real(RP) :: tol
-real(RP) :: y(size(b))
+real(RP), allocatable :: y(:)
 real(RP) :: yq
 real(RP) :: yqa
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (P(size(A, 2)))
+allocate (Q_loc(size(A, 1), min(size(A, 1), size(A, 2))))
+allocate (Rdiag_loc(min(size(A, 1), size(A, 2))))
+allocate (y(size(b)))
 
 ! Sizes
 m = int(size(A, 1), kind(m))
@@ -1397,8 +1414,10 @@ real(RP), intent(in) :: v(:)
 real(RP) :: y(size(x))
 ! Local variables
 character(len=*), parameter :: srname = 'PROJECT1'
-real(RP) :: u(size(v))
+real(RP), allocatable :: u(:)
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (u(size(v)))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -1458,9 +1477,12 @@ real(RP), intent(in) :: V(:, :)
 real(RP) :: y(size(x))
 ! Local variables
 character(len=*), parameter :: srname = 'PROJECT2'
-real(RP) :: U(size(V, 1), min(size(V, 1), size(V, 2)))
-real(RP) :: V_loc(size(V, 1), size(V, 2))
+real(RP), allocatable :: U(:, :)
+real(RP), allocatable :: V_loc(:, :)
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (U(size(V, 1), min(size(V, 1), size(V, 2))))
+allocate (V_loc(size(V, 1), size(V, 2)))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -2597,10 +2619,13 @@ integer(IK) :: n
 real(RP) :: Asubd
 real(RP) :: colsq
 real(RP) :: scaling
-real(RP) :: w(size(A, 1))
+real(RP), allocatable :: w(:)
 real(RP) :: wz
-real(RP) :: z(size(A, 1))
+real(RP), allocatable :: z(:)
 logical :: scaled
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (w(size(A, 1)))
+allocate (z(size(A, 1)))
 
 ! Sizes
 n = int(size(A, 1), kind(n))
@@ -2710,13 +2735,16 @@ integer(IK) :: j
 integer(IK) :: n
 real(RP) :: colsq
 real(RP) :: subd
-real(RP) :: v(size(A, 1))
-real(RP) :: w(size(A, 1))
+real(RP), allocatable :: v(:)
+real(RP), allocatable :: w(:)
 real(RP) :: scaling
 logical :: scaled
 
 ! Debugging variables
 real(RP) :: tol
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (v(size(A, 1)))
+allocate (w(size(A, 1)))
 
 ! Sizes
 n = int(size(A, 1), kind(n))
@@ -2862,10 +2890,13 @@ integer(IK) :: maxiter
 integer(IK) :: n
 real(RP) :: eminlb
 real(RP) :: eminub
-real(RP) :: piv(size(td))
+real(RP), allocatable :: piv(:)
 real(RP) :: pivksv
-real(RP) :: pivnew(size(td))
+real(RP), allocatable :: pivnew(:)
 real(RP) :: tol_loc
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (piv(size(td)))
+allocate (pivnew(size(td)))
 
 ! Sizes
 n = int(size(td), kind(n))

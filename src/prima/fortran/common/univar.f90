@@ -66,13 +66,16 @@ real(RP) :: angle
 character(len=*), parameter :: srname = 'CIRCLE_MIN'
 integer(IK) :: k
 integer(IK) :: kopt
-real(RP) :: agrid(grid_size + 1)
+real(RP), allocatable :: agrid(:)
 real(RP) :: fprev
 real(RP) :: fnext
 real(RP) :: fopt
-real(RP) :: fgrid(grid_size)
+real(RP), allocatable :: fgrid(:)
 real(RP) :: step
 real(RP) :: unit_angle
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (agrid(grid_size + 1))
+allocate (fgrid(grid_size))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -153,13 +156,16 @@ real(RP) :: angle
 character(len=*), parameter :: srname = 'CIRCLE_MAXABS'
 integer(IK) :: k
 integer(IK) :: kopt
-real(RP) :: agrid(grid_size + 1)
+real(RP), allocatable :: agrid(:)
 real(RP) :: fprev
 real(RP) :: fnext
 real(RP) :: fopt
-real(RP) :: fgrid(grid_size)
+real(RP), allocatable :: fgrid(:)
 real(RP) :: step
 real(RP) :: unit_angle
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (agrid(grid_size + 1))
+allocate (fgrid(grid_size))
 
 ! Preconditions
 if (DEBUGGING) then
@@ -236,12 +242,15 @@ real(RP) :: x
 character(len=*), parameter :: srname = 'INTERVAL_MAX'
 integer(IK) :: k
 integer(IK) :: kopt
-real(RP) :: fgrid(grid_size)
+real(RP), allocatable :: fgrid(:)
 real(RP) :: fopt
 real(RP) :: fnext
 real(RP) :: fprev
 real(RP) :: step
-real(RP) :: xgrid(grid_size)
+real(RP), allocatable :: xgrid(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (fgrid(grid_size))
+allocate (xgrid(grid_size))
 
 ! Preconditions
 if (DEBUGGING) then

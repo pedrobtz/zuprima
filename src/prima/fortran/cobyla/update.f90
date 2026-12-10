@@ -57,13 +57,20 @@ integer(IK) :: m
 integer(IK) :: n
 real(RP) :: erri
 real(RP) :: erri_test
-real(RP) :: sim_old(size(sim, 1), size(sim, 2))
-real(RP) :: simi_jdrop(size(simi, 2))
-real(RP) :: simi_old(size(simi, 1), size(simi, 2))
-real(RP) :: simi_test(size(simi, 1), size(simi, 2))
-real(RP) :: simid(size(simi, 1))
-real(RP) :: sum_simi(size(simi, 2))
+real(RP), allocatable :: sim_old(:, :)
+real(RP), allocatable :: simi_jdrop(:)
+real(RP), allocatable :: simi_old(:, :)
+real(RP), allocatable :: simi_test(:, :)
+real(RP), allocatable :: simid(:)
+real(RP), allocatable :: sum_simi(:)
 real(RP), parameter :: itol = ONE
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (sim_old(size(sim, 1), size(sim, 2)))
+allocate (simi_jdrop(size(simi, 2)))
+allocate (simi_old(size(simi, 1), size(simi, 2)))
+allocate (simi_test(size(simi, 1), size(simi, 2)))
+allocate (simid(size(simi, 1)))
+allocate (sum_simi(size(simi, 2)))
 
 ! Sizes
 m = int(size(constr), kind(m))
@@ -223,11 +230,16 @@ integer(IK) :: m
 integer(IK) :: n
 real(RP) :: erri
 real(RP) :: erri_test
-real(RP) :: sim_jopt(size(sim, 1))
-real(RP) :: sim_old(size(sim, 1), size(sim, 2))
-real(RP) :: simi_old(size(simi, 1), size(simi, 2))
-real(RP) :: simi_test(size(simi, 1), size(simi, 2))
+real(RP), allocatable :: sim_jopt(:)
+real(RP), allocatable :: sim_old(:, :)
+real(RP), allocatable :: simi_old(:, :)
+real(RP), allocatable :: simi_test(:, :)
 real(RP), parameter :: itol = ONE
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (sim_jopt(size(sim, 1)))
+allocate (sim_old(size(sim, 1), size(sim, 2)))
+allocate (simi_old(size(simi, 1), size(simi, 2)))
+allocate (simi_test(size(simi, 1), size(simi, 2)))
 
 ! Sizes
 m = int(size(conmat, 1), kind(m))
@@ -361,8 +373,10 @@ integer(IK) :: jopt
 ! Local variables
 character(len=*), parameter :: srname = 'FINDPOLE'
 integer(IK) :: n
-real(RP) :: phi(size(cval))
+real(RP), allocatable :: phi(:)
 real(RP) :: phimin
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (phi(size(cval)))
 
 ! Size
 n = int(size(fval) - 1, kind(n))
