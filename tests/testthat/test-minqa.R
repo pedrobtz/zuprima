@@ -176,8 +176,24 @@ test_that("npt, rhobeg, rhoend and maxfun reach prima_control()", {
   }
 })
 
-test_that("rhoend alone takes rhobeg's default, and NA means the default", {
+test_that("rhoend alone takes rhobeg's default; NA and NULL mean the default", {
   for (method in minqa_methods) {
+    # NULL, for control or for one of its options, is the default too.
+    expect_identical(
+      front_end(method, c(1, 2), fr, control = NULL),
+      front_end(method, c(1, 2), fr),
+      label = method
+    )
+    expect_identical(
+      front_end(
+        method,
+        c(1, 2),
+        fr,
+        control = list(npt = NULL, rhobeg = NULL, rhoend = NULL, maxfun = NULL)
+      ),
+      front_end(method, c(1, 2), fr),
+      label = method
+    )
     expect_identical(
       front_end(method, c(1, 2), fr, control = list(rhobeg = NA, rhoend = NA)),
       front_end(method, c(1, 2), fr),
@@ -225,6 +241,7 @@ test_that("npt is kept between n + 2 and (n + 1)(n + 2) / 2, as minqa keeps it",
     expect_identical(run(-Inf), run(5), label = method)
     expect_identical(run(11), run(10), label = method)
     expect_identical(run(Inf), run(10), label = method)
+    expect_identical(run(.Machine$integer.max + 1), run(10), label = method)
     expect_identical(run(7.9), run(7), label = method)
     expect_false(identical(run(5), run(6)), label = method)
     expect_false(identical(run(9), run(10)), label = method)
@@ -258,6 +275,11 @@ test_that("a rhobeg given wider than the bounds allow is cut, with a warning", {
   expect_identical(w$given, 0.6)
   expect_identical(w$used, 0.2)
   expect_identical(w$call[[1]], quote(bobyqa))
+  # The numbers in the message do not follow R's options.
+  withr::local_options(OutDec = ",", scipen = -5, digits = 3)
+  w <- tryCatch(run(0.6), warning = identity)
+  expect_match(conditionMessage(w), "(0.6)", fixed = TRUE)
+  expect_match(conditionMessage(w), "(0.2)", fixed = TRUE)
 })
 
 test_that("an all-zero par takes rhobeg 0.95, where minqa stops", {
@@ -323,6 +345,18 @@ test_that("unknown control names are ignored with a warning, as minqa does", {
     expect_match(conditionMessage(w), paste0(method, "()"), fixed = TRUE)
     expect_identical(w$call[[1]], as.name(method))
   }
+  # Names arrive as given: one alone, a non-ASCII one.
+  odd <- "\u00f1u"
+  w <- tryCatch(
+    newuoa(c(1, 2), fr, control = stats::setNames(list(1), odd)),
+    warning = identity
+  )
+  expect_identical(w$names, odd)
+  expect_match(
+    conditionMessage(w),
+    paste0("an option newuoa() does not use, ignored: `", odd, "`."),
+    fixed = TRUE
+  )
   skip_if_not_installed("minqa")
   expect_warning(
     minqa::newuoa(c(1, 2), fr, control = list(xtol = 1)),
@@ -506,6 +540,7 @@ test_that("arguments minqa would refuse are refused, naming them", {
       if (!is.null(pattern)) {
         expect_match(conditionMessage(err), pattern, fixed = TRUE)
       }
+      expect_identical(err$call[[1]], as.name(method))
       invisible(err)
     }
     refused(fn = "fr", pattern = "`fn`")
@@ -595,4 +630,32 @@ test_that("maxfun is 10000 by default, as minqa's", {
   )
   expect_match(conditionMessage(err), "`maxfun` (10000)", fixed = TRUE)
   expect_identical(minqa_settings(c(1, 2))$maxfun, 10000L)
+})
+
+test_that("prima_lme4_bobyqa() refuses as bobyqa() does, naming its arguments", {
+  refused <- function(..., pattern) {
+    err <- expect_error(
+      prima_lme4_bobyqa(..., fn = never),
+      class = "zuprima_invalid_argument"
+    )
+    expect_match(conditionMessage(err), pattern, fixed = TRUE)
+    expect_identical(err$call[[1]], quote(prima_lme4_bobyqa))
+  }
+  refused(par = c(1, NA), lower = -Inf, upper = Inf, pattern = "`par`")
+  refused(par = c(1, 2), lower = NA, upper = Inf, pattern = "`lower`")
+  refused(par = c(1, 2), lower = 0, upper = c(1, 2, 3), pattern = "`upper`")
+  refused(par = c(5, 2), lower = 0, upper = 4, pattern = "`par` is outside")
+  refused(
+    par = c(1, 2),
+    lower = -Inf,
+    upper = Inf,
+    control = list(maxfun = 0),
+    pattern = "`maxfun`"
+  )
+  w <- tryCatch(
+    prima_lme4_bobyqa(c(1, 2), fr, -Inf, Inf, control = list(xtol_abs = 1)),
+    warning = identity
+  )
+  expect_s3_class(w, "zuprima_unused_control")
+  expect_match(conditionMessage(w), "prima_lme4_bobyqa()", fixed = TRUE)
 })

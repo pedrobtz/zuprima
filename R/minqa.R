@@ -310,11 +310,31 @@ zpr_minqa_control <- function(control, name, call) {
   }
   given <- given[!vapply(given, is.null, logical(1))]
   npt <- given$npt
-  if (!is.null(npt) && !(is.numeric(npt) && length(npt) == 1 && !is.na(npt))) {
-    prima_control(npt = npt)
-  }
-  do.call(prima_control, given[setdiff(names(given), "npt")])
+  zpr_with_call(
+    {
+      if (
+        !is.null(npt) && !(is.numeric(npt) && length(npt) == 1 && !is.na(npt))
+      ) {
+        prima_control(npt = npt)
+      }
+      do.call(prima_control, given[setdiff(names(given), "npt")])
+    },
+    call
+  )
   given
+}
+
+# expr, with the call of a zuprima_invalid_argument it raises replaced by
+# the front end's: prima_control()'s own, through do.call(), would print as
+# the whole function.
+zpr_with_call <- function(expr, call) {
+  tryCatch(
+    expr,
+    zuprima_invalid_argument = function(cnd) {
+      cnd$call <- call
+      stop(cnd)
+    }
+  )
 }
 
 # prima_control() with minqa's settings for this par and these bounds
@@ -362,10 +382,13 @@ zpr_minqa_settings <- function(given, x0, bounds, method, call) {
   if (is.null(rhoend)) {
     rhoend <- 1e-6 * rhobeg
   }
-  prima_control(
-    rhobeg = rhobeg,
-    rhoend = rhoend,
-    maxfun = if (is.null(given$maxfun)) 10000L else given$maxfun,
-    npt = npt
+  zpr_with_call(
+    prima_control(
+      rhobeg = rhobeg,
+      rhoend = rhoend,
+      maxfun = if (is.null(given$maxfun)) 10000L else given$maxfun,
+      npt = npt
+    ),
+    call
   )
 }
