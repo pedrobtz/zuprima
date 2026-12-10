@@ -290,6 +290,11 @@ table):
 | 6, 7, 8 | `nan_inf_x`, `nan_inf_f` (set by zuprima, D29), `nan_inf_model` | (none) |
 | 9 | `terminated` | (none) |
 
+Amended 2026-12-10 (#55): `maxfun`'s default is 10000 or the least the
+solver takes, where that is more: UOBYQA's `(n + 1)(n + 2) / 2 + 1` from
+`n = 140`, and `npt + 1` for an `npt` of 10000 or more; `minqa` runs with
+10000 there, and a refusal naming a `maxfun` nobody gave helped no one.
+
 `msg` is PRIMA's message. Done 2026-12-10 (Stage 5, D24):
 `prima_lme4_bobyqa()` is `bobyqa()` with `ierr` returned as `conv` and
 `msg` as `message`.

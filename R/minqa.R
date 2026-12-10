@@ -22,7 +22,10 @@
 #'   `zuprima_control_adjusted` warning if `rhobeg` was given.
 #' * `rhoend`: the final trust-region radius, `1e-6 * rhobeg` by default,
 #'   of the `rhobeg` used.
-#' * `maxfun`: the most evaluations of `fn`, 10000 by default.
+#' * `maxfun`: the most evaluations of `fn`, 10000 by default, or the
+#'   least the solver takes where that is more: \eqn{(n + 1)(n + 2) / 2 + 1}
+#'   for `uobyqa()`, from 140 variables, and `npt + 1` for the others.
+#'   `minqa` runs with 10000 there.
 #' * `iprint`, `obstop` and `force.start` are accepted and ignored. Nothing
 #'   is printed during a run (see [prima_minimize()]'s `callback` to follow
 #'   one); `par` outside the bounds is always an error, as with `minqa`'s
@@ -377,13 +380,15 @@ zpr_minqa_settings <- function(given, x0, bounds, method, call) {
   if (is.null(rhoend)) {
     rhoend <- 1e-6 * rhobeg
   }
+  maxfun <- given$maxfun
+  if (is.null(maxfun)) {
+    # minqa's 10000, or the least the solver takes where that is more
+    # (#55): UOBYQA's from n = 140, and npt + 1 for an npt of 10000 or more.
+    least <- if (method == "uobyqa") (n + 1) * (n + 2) / 2 + 1 else npt + 1
+    maxfun <- as.integer(min(max(10000, least), .Machine$integer.max))
+  }
   zpr_with_call(
-    prima_control(
-      rhobeg = rhobeg,
-      rhoend = rhoend,
-      maxfun = if (is.null(given$maxfun)) 10000L else given$maxfun,
-      npt = npt
-    ),
+    prima_control(rhobeg = rhobeg, rhoend = rhoend, maxfun = maxfun, npt = npt),
     call
   )
 }

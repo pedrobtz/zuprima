@@ -66,7 +66,10 @@ First release.
   unchanged; `?bobyqa` maps each status to an `ierr`. A `control` name
   `minqa` does not know is ignored with a `zuprima_unused_control`
   warning, and a `rhobeg` too wide for the bounds is cut as `minqa` cuts
-  it, with a `zuprima_control_adjusted` warning.
+  it, with a `zuprima_control_adjusted` warning. The default `maxfun`,
+  `minqa`'s 10000, is raised to the least the solver takes where that is
+  more, so `uobyqa()` runs from 140 variables instead of refusing a
+  `maxfun` nobody gave (#55).
 * `prima_lme4_bobyqa()` is an optimizer for `lme4`:
   `lmerControl(optimizer = "prima_lme4_bobyqa")`, with zuprima attached,
   fits with PRIMA's BOBYQA, and `refit()` and `summary()` work on the fit.

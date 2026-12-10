@@ -210,6 +210,62 @@ test_that(
 )
 
 test_that(
+  "the default maxfun is at least the least the solver takes (#55)",
+  quick_expectations({
+    # minqa's 10000, raised to UOBYQA's least, (n + 1)(n + 2) / 2 + 1, from
+    # n = 140 (10012), and to NEWUOA's and BOBYQA's, npt + 1, for an npt
+    # that needs it. 139 is the last n where 10000 is enough (9871).
+    settings_maxfun <- function(method, n, given = list()) {
+      zpr_minqa_settings(
+        given,
+        rep(1, n),
+        list(lower = rep(-Inf, n), upper = rep(Inf, n)),
+        method,
+        NULL
+      )$maxfun
+    }
+    expect_identical(settings_maxfun("uobyqa", 139), 10000L)
+    expect_identical(settings_maxfun("uobyqa", 140), 10012L)
+    expect_identical(settings_maxfun("uobyqa", 141), 10154L)
+    for (method in c("newuoa", "bobyqa")) {
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 9999)),
+        10000L,
+        label = method
+      )
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 10000)),
+        10001L,
+        label = method
+      )
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 10011)),
+        10012L,
+        label = method
+      )
+    }
+    # A maxfun given is kept, and below the least it is refused.
+    expect_identical(
+      settings_maxfun("uobyqa", 140, list(maxfun = 20000)),
+      20000L
+    )
+    # The call itself runs at n = 140, up to the memory check, which a test
+    # limit of 0 bytes refuses: no zuprima_invalid_argument before it. A
+    # maxfun given below the least is refused before it.
+    local_memory_limit(0)
+    expect_refused(
+      uobyqa(rep(1, 140), function(x) sum(x^2), control = list(maxfun = 10011))
+    )
+    for (n in c(139, 140)) {
+      expect_s3_class(
+        refusal(uobyqa(rep(1, n), function(x) sum(x^2))),
+        "zuprima_cannot_allocate"
+      )
+    }
+  })
+)
+
+test_that(
   "npt, rhobeg, rhoend and maxfun reach prima_control()",
   quick_expectations({
     control <- list(npt = 6, rhobeg = 0.3, rhoend = 1e-5, maxfun = 300)
@@ -841,14 +897,20 @@ test_that(
 test_that(
   "maxfun is 10000 by default, as minqa's",
   quick_expectations({
-    # UOBYQA needs (n + 1)(n + 2) / 2 + 1 evaluations at least: 10012 for
-    # n = 140, more than the default allows, so the default shows in the
-    # refusal.
-    err <- expect_error(
-      uobyqa(rep(1, 140), never),
-      class = "zuprima_invalid_argument"
-    )
-    expect_match(conditionMessage(err), "`maxfun` (10000)", fixed = TRUE)
+    # Where the solver's least is below it; #55's test has the rest.
+    for (method in minqa_methods) {
+      expect_identical(
+        zpr_minqa_settings(
+          list(),
+          c(1, 2),
+          list(lower = c(0, 0), upper = c(4, 4)),
+          method,
+          NULL
+        )$maxfun,
+        10000L,
+        label = method
+      )
+    }
     expect_identical(minqa_settings(c(1, 2))$maxfun, 10000L)
   })
 )
