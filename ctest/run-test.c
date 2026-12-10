@@ -24,6 +24,16 @@
  *  - zpr_bobyqa_start() is where PRIMA starts: on random problems, PRIMA's
  *    first evaluation from x0 is at zpr_bobyqa_start(x0), and from there
  *    PRIMA moves nothing and warns nothing.
+ *    Also where PRIMA's own snap onto a bound EPS * |bound| away decides.
+ *  - A record keeps the first errstop and the first ZPR_MAX_WARNINGS
+ *    warnings, counts the rest and every fprint(), and truncates each
+ *    message to ZPR_MESSAGE_SIZE - 1 characters: each limit straddled.
+ *  - The number hooks clamp requests PRIMA never makes (ndgt, nexp and
+ *    width outside their ranges) to the nearest it could, saturate
+ *    integers at int's range, and read at most ZPR_NUMBER_SIZE - 1
+ *    characters; zpr_bobyqa_lower() and _upper() take NaN and any bound
+ *    at or beyond ZPR_BOUNDMAX to ZPR_BOUNDMAX. hooks-test.f90 compares
+ *    the formatting itself with the compiler's WRITE.
  *  - The probe of how PRIMA's arithmetic is compiled answers 0 or -2^-60;
  *    with --no-fma, 0 (fixtures-check builds without contraction).
  *
@@ -34,12 +44,16 @@
  * the sweep covers the trampoline.
  */
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "problems.h"
 #include "zpr_run.h"
+
+/* zpr_prima_hooks.c's buffer for a number, which it does not export. */
+#define ZPR_NUMBER_SIZE 1100
 
 static int failures;
 
@@ -116,6 +130,8 @@ static void test_stop(void) {
    * after that, one evaluation per iteration at most. */
   check(c.calls == run.nf && c.calls >= 10 && c.calls <= 11,
         "stop: no more than one evaluation after stop() says yes");
+  check(run.message != NULL && strlen(run.message) > 0,
+        "stop: PRIMA's message reaches the run");
   check(zpr_run_current() == NULL && !zpr_prima_hooks_pushed(),
         "stop: no run or record is current afterwards");
 }
@@ -795,6 +811,183 @@ static void test_start(void) {
   check(moved > checked / 4, "start: the problems move x0 often enough");
 }
 
+/* x0 one rounding error above a bound of 1e6, with rhobeg below EPS * 1e6:
+ * no move by rhobeg applies, and only PRIMA's last step, onto a bound x0
+ * "essentially equals" (EPS * max(1, |bound|)), puts it on the bound. */
+static void test_start_snap(void) {
+  double xl[1] = {1e6}, xu[1] = {2e6}, x0[1], x[1];
+  double rhobeg = 1e6 * ZPR_EPS / 2, start;
+  counted raw = {0, 0, {0}};
+  zpr_run run;
+
+  x0[0] = nextafter(xl[0], xu[0]);
+  start = zpr_bobyqa_start(x0[0], xl[0], xu[0], rhobeg);
+  init_run(&run, 1, x0, xl, xu, x, &raw);
+  run.rhobeg = rhobeg;
+  run.rhoend = 0;
+  run.maxfun = 4;
+  run.stop = NULL;
+  zpr_run_minimize(&run);
+  check(start == xl[0] && raw.first[0] == start,
+        "start: x0 within EPS * |xl| of a large bound starts on it, as PRIMA");
+}
+
+/* --- The record and the number hooks -------------------------------------- */
+
+/* "S: " and msg_len a's, as a warning in a fresh record. */
+static size_t warned_length(const char *srname, int srname_len, int msg_len,
+                            zpr_prima_record *rec) {
+  static char a[2 * ZPR_MESSAGE_SIZE];
+  zpr_prima_record *prev;
+
+  memset(a, 'a', sizeof a);
+  prev = zpr_prima_hooks_push(rec);
+  zpr_prima_warning(srname, srname_len, a, msg_len);
+  zpr_prima_hooks_pop(prev);
+  return strlen(rec->warning_text[0]);
+}
+
+static void test_record(void) {
+  static zpr_prima_record rec;
+  static char s[2 * ZPR_MESSAGE_SIZE];
+  const size_t room = ZPR_MESSAGE_SIZE - 1;
+  zpr_prima_record *prev;
+  int ok;
+
+  memset(s, 'S', sizeof s);
+  /* The message: "S: " and 507, 508 and 509 more characters, the last
+   * one past the room. */
+  ok = warned_length("S", 1, (int) room - 4, &rec) == room - 1 &&
+       warned_length("S", 1, (int) room - 3, &rec) == room &&
+       warned_length("S", 1, (int) room - 2, &rec) == room &&
+       strncmp(rec.warning_text[0], "S: aaa", 6) == 0;
+  check(ok, "record: a message is cut at ZPR_MESSAGE_SIZE - 1 characters");
+  /* The routine's name: ": " only where both characters fit. */
+  ok = warned_length(s, (int) room - 2, 1, &rec) == room &&
+       strcmp(rec.warning_text[0] + room - 2, ": ") == 0 &&
+       warned_length(s, (int) room - 1, 1, &rec) == room &&
+       rec.warning_text[0][room - 1] == 'a' &&
+       warned_length(s, (int) room, 1, &rec) == room &&
+       warned_length(s, (int) room + 1, 1, &rec) == room &&
+       rec.warning_text[0][room - 1] == 'S';
+  check(ok, "record: a long name is cut too, and ': ' only where it fits");
+  ok = warned_length("", 0, 2, &rec) == 4 &&
+       strcmp(rec.warning_text[0], ": aa") == 0;
+  check(ok, "record: an empty name gives ': ' and the message");
+
+  /* Warnings: ZPR_MAX_WARNINGS - 1, ZPR_MAX_WARNINGS and one more. */
+  for (int k = ZPR_MAX_WARNINGS - 1; k <= ZPR_MAX_WARNINGS + 1; k++) {
+    char want[32], label[96];
+    int kept;
+
+    prev = zpr_prima_hooks_push(&rec);
+    for (int i = 0; i < k; i++) {
+      char msg[16];
+
+      snprintf(msg, sizeof msg, "w%d", i);
+      zpr_prima_warning("S", 1, msg, (int) strlen(msg));
+    }
+    kept = zpr_prima_record_kept(&rec);
+    ok = zpr_prima_warning_count() == k && rec.warning_n == k &&
+         kept == (k < ZPR_MAX_WARNINGS ? k : ZPR_MAX_WARNINGS) &&
+         rec.fprint_n == 0 && rec.errstop_n == 0;
+    for (int i = 0; ok && i < kept; i++) {
+      snprintf(want, sizeof want, "S: w%d", i);
+      ok = strcmp(rec.warning_text[i], want) == 0;
+    }
+    snprintf(want, sizeof want, "S: w%d", kept - 1);
+    ok = ok && strcmp(zpr_prima_warning_message(), want) == 0;
+    zpr_prima_hooks_pop(prev);
+    snprintf(label, sizeof label,
+             "record: %d warnings, the first %d kept and all counted", k,
+             kept);
+    check(ok, label);
+  }
+
+  /* errstop: the first one's text and code, every one counted; and with
+   * no warning, the last warning is "". */
+  prev = zpr_prima_hooks_push(&rec);
+  zpr_prima_errstop("FIRST", 5, "abcdefgh", 8, 7);
+  zpr_prima_errstop("SECOND", 6, "x", 1, 9);
+  ok = zpr_prima_errstop_count() == 2 && zpr_prima_errstop_code() == 7 &&
+       strcmp(zpr_prima_errstop_message(), "FIRST: abcdefgh") == 0 &&
+       strcmp(zpr_prima_warning_message(), "") == 0;
+  check(ok, "record: the first errstop is kept, every one counted");
+  zpr_prima_fprint("x", 1, 0);
+  zpr_prima_fprint("y", 1, 1);
+  check(zpr_prima_fprint_count() == 2 && zpr_prima_hooks_pushed(),
+        "record: fprint() is counted and discarded");
+  zpr_prima_hooks_pop(prev);
+  check(!zpr_prima_hooks_pushed(), "record: popped, no record is current");
+}
+
+/* real2str's output for two requests is the same string. */
+static int same_number(double x, int w1, int d1, int e1, int w2, int d2,
+                       int e2) {
+  static char a[ZPR_NUMBER_SIZE + 64], b[ZPR_NUMBER_SIZE + 64];
+  int la = zpr_prima_real2str(x, w1, d1, e1, a, (int) sizeof a);
+  int lb = zpr_prima_real2str(x, w2, d2, e2, b, (int) sizeof b);
+
+  return la > 0 && la == lb && memcmp(a, b, (size_t) la) == 0;
+}
+
+/* str2real of k characters: k - 1 zeros and a 1. */
+static double zeros_and_one(int k) {
+  static char buf[ZPR_NUMBER_SIZE + 8];
+
+  memset(buf, '0', sizeof buf);
+  buf[k - 1] = '1';
+  return zpr_prima_str2real(buf, k);
+}
+
+static void test_numbers(void) {
+  char buf[64];
+  int len;
+
+  check(same_number(1.5, 12, -1, 2, 12, 0, 2) &&
+          same_number(1.5, 80, 65, 2, 80, 64, 2),
+        "numbers: ndgt outside [0, 64] is its nearest end");
+  check(same_number(1.5, 12, 3, 0, 12, 3, 1) &&
+          same_number(1.5, 20, 3, 10, 20, 3, 9),
+        "numbers: nexp outside [1, 9] is its nearest end");
+  check(same_number(1.5, -1, 3, 2, 0, 3, 2) &&
+          same_number(1.5, ZPR_NUMBER_SIZE, 3, 2, ZPR_NUMBER_SIZE - 1, 3, 2),
+        "numbers: width outside [0, ZPR_NUMBER_SIZE - 1] is its nearest end");
+  len = zpr_prima_real2str(1.5, 10, 2, 2, buf, (int) sizeof buf);
+  check(len == 10 && memcmp(buf, "  1.50E+00", 10) == 0 &&
+          zpr_prima_real2str(1.5, 10, 2, 2, buf, 3) == 3,
+        "numbers: 1PE10.2E2 of 1.5, and cut to the room Fortran gives");
+
+  check(zpr_prima_str2int("12", 2) == 12 &&
+          zpr_prima_str2int("2147483647", 10) == INT_MAX &&
+          zpr_prima_str2int("2147483648", 10) == INT_MAX &&
+          zpr_prima_str2int("-2147483648", 11) == INT_MIN &&
+          zpr_prima_str2int("-2147483649", 11) == INT_MIN,
+        "numbers: str2int saturates at int's range");
+  /* "1.5" with more digits after it, which Fortran's length leaves out. */
+  check(zpr_prima_str2real("1.57777", 3) == 1.5 &&
+          zeros_and_one(ZPR_NUMBER_SIZE - 1) == 1 &&
+          zeros_and_one(ZPR_NUMBER_SIZE) == 0 &&
+          zeros_and_one(ZPR_NUMBER_SIZE + 1) == 0,
+        "numbers: str2real reads str_len characters, at most "
+        "ZPR_NUMBER_SIZE - 1");
+
+  check(zpr_bobyqa_lower(NAN) == -ZPR_BOUNDMAX &&
+          zpr_bobyqa_lower(-DBL_MAX) == -ZPR_BOUNDMAX &&
+          zpr_bobyqa_lower(-ZPR_BOUNDMAX) == -ZPR_BOUNDMAX &&
+          zpr_bobyqa_lower(nextafter(-ZPR_BOUNDMAX, 0)) ==
+            nextafter(-ZPR_BOUNDMAX, 0) &&
+          zpr_bobyqa_lower(-1) == -1,
+        "bounds: a lower bound is itself, unless NaN or past -BOUNDMAX");
+  check(zpr_bobyqa_upper(NAN) == ZPR_BOUNDMAX &&
+          zpr_bobyqa_upper(DBL_MAX) == ZPR_BOUNDMAX &&
+          zpr_bobyqa_upper(ZPR_BOUNDMAX) == ZPR_BOUNDMAX &&
+          zpr_bobyqa_upper(nextafter(ZPR_BOUNDMAX, 0)) ==
+            nextafter(ZPR_BOUNDMAX, 0) &&
+          zpr_bobyqa_upper(1) == 1,
+        "bounds: an upper bound is itself, unless NaN or past BOUNDMAX");
+}
+
 /* --- The arithmetic probe ------------------------------------------------ */
 
 static void test_probe(int no_fma) {
@@ -827,6 +1020,9 @@ int main(int argc, char **argv) {
   test_cobyla_first(8);
   test_cobyla_first(300);
   test_start();
+  test_start_snap();
+  test_record();
+  test_numbers();
   test_probe(no_fma);
   if (failures > 0) {
     printf("%d check(s) failed\n", failures);
