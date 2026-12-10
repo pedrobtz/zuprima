@@ -1,0 +1,5 @@
+# air, the portfolio's formatter (#59). R/prima-version.R is written by
+# tools/vendor-prima, which tools/vendor-verify reads with sed and compares
+# byte for byte with a fresh vendor: air must leave it as written.
+[format]
+exclude = ["R/prima-version.R"]
