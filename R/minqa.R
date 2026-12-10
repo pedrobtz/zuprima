@@ -70,7 +70,11 @@
 #' @param lower,upper Bounds on the variables, for `bobyqa()`: one number
 #'   for every variable, or one per variable; `-Inf` and `Inf` are no bound.
 #' @param control A list of options by `minqa`'s names (see "Settings").
-#' @param ... Further arguments to `fn`.
+#' @param ... Further arguments to `fn`. As in `minqa`, an argument whose
+#'   name begins one of the front end's own (`up` for `upper`, `con` for
+#'   `control`) is taken by the front end: name it in full, or set
+#'   `options(warnPartialMatchArgs = TRUE)` to be warned. The names of
+#'   [prima_minimize()]'s arguments reach `fn`.
 #'
 #' @returns A list, as `minqa` returns (but without its class):
 #'   * `par`: the best point found, without names;

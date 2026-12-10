@@ -18,7 +18,11 @@ number for every variable, or one per variable, possibly infinite.}
 
 \item{control}{A list of options by \code{minqa}'s names, \code{lme4}'s \code{optCtrl}.}
 
-\item{...}{Further arguments to \code{fn}.}
+\item{...}{Further arguments to \code{fn}. As in \code{minqa}, an argument whose
+name begins one of the front end's own (\code{up} for \code{upper}, \code{con} for
+\code{control}) is taken by the front end: name it in full, or set
+\code{options(warnPartialMatchArgs = TRUE)} to be warned. The names of
+\code{\link[=prima_minimize]{prima_minimize()}}'s arguments reach \code{fn}.}
 }
 \value{
 A list with the fields \code{lme4} reads:

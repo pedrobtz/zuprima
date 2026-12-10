@@ -167,7 +167,13 @@
 #' @param callback `NULL`, or a function called at every iteration with
 #'   the run's progress, which returns `TRUE` to stop the run (see
 #'   "Callback").
-#' @param ... Further arguments to `fn` and `nonlinear`.
+#' @param ... Further arguments to `fn` and `nonlinear`. They come before
+#'   `prima_minimize()`'s other arguments, which must be named in full, so
+#'   that an argument for `fn` is never taken for one of them by partial
+#'   matching (`up = 3` stays `fn`'s, not `upper`). An argument named
+#'   `f` or `x`, or exactly as one of `prima_minimize()`'s own, is still
+#'   taken by `prima_minimize()`: wrap `fn` in a function instead, as in
+#'   `function(x) fn(x, lower = 1)`.
 #'
 #' @returns A `zuprima_result`, a list with
 #'   * `x`: the best point found, named as `x0` is; for LINCOA and COBYLA,
@@ -289,6 +295,7 @@
 prima_minimize <- function(
   fn,
   x0,
+  ...,
   method = NULL,
   lower = NULL,
   upper = NULL,
@@ -299,8 +306,7 @@ prima_minimize <- function(
   nonlinear = NULL,
   m_nonlinear = NULL,
   control = prima_control(),
-  callback = NULL,
-  ...
+  callback = NULL
 ) {
   call <- zpr_user_call(sys.call(), "prima_minimize", sys.function())
   if (!is.function(fn)) {

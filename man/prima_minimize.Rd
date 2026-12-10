@@ -7,6 +7,7 @@
 prima_minimize(
   fn,
   x0,
+  ...,
   method = NULL,
   lower = NULL,
   upper = NULL,
@@ -17,8 +18,7 @@ prima_minimize(
   nonlinear = NULL,
   m_nonlinear = NULL,
   control = prima_control(),
-  callback = NULL,
-  ...
+  callback = NULL
 )
 }
 \arguments{
@@ -27,6 +27,14 @@ of variables.}
 
 \item{x0}{The starting point: a numeric vector of finite values, at
 most 46339 of them.}
+
+\item{...}{Further arguments to \code{fn} and \code{nonlinear}. They come before
+\code{prima_minimize()}'s other arguments, which must be named in full, so
+that an argument for \code{fn} is never taken for one of them by partial
+matching (\code{up = 3} stays \code{fn}'s, not \code{upper}). An argument named
+\code{f} or \code{x}, or exactly as one of \code{prima_minimize()}'s own, is still
+taken by \code{prima_minimize()}: wrap \code{fn} in a function instead, as in
+\code{function(x) fn(x, lower = 1)}.}
 
 \item{method}{The solver: \code{NULL} for PRIMA's own choice from the
 constraints (see "Choosing a solver"), or one of \code{"newuoa"},
@@ -58,8 +66,6 @@ arguments, checked again however they were made.}
 \item{callback}{\code{NULL}, or a function called at every iteration with
 the run's progress, which returns \code{TRUE} to stop the run (see
 "Callback").}
-
-\item{...}{Further arguments to \code{fn} and \code{nonlinear}.}
 }
 \value{
 A \code{zuprima_result}, a list with

@@ -12,6 +12,12 @@ First release.
   constraints (`A_ineq`, `b_ineq`, `A_eq`, `b_eq`) and COBYLA with
   nonlinear ones (`nonlinear`, `m_nonlinear`). Options come from
   `prima_control()`.
+* Arguments for `fn` and `nonlinear` follow `x0`, before
+  `prima_minimize()`'s own, which must be named in full, as in `optim()`:
+  an argument for `fn` such as `up = 3` is no longer taken for `upper` by
+  partial matching, which silently ran BOBYQA to the wrong point (#54).
+  The `minqa` front ends keep `minqa`'s signatures, and its partial
+  matching.
 * The result reports the best point, its value, the `status` of the run,
   the `constraint_violation` and the `nonlinear` constraint values there,
   and prints as a short summary. `value` is `fn` at the best point PRIMA

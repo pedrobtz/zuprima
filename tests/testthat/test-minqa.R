@@ -509,6 +509,82 @@ test_that(
 )
 
 test_that(
+  "prima_minimize()'s own argument names reach fn through the front ends (#54)",
+  quick_expectations({
+    # The front ends bind ... to fn themselves, so none of these is taken by
+    # prima_minimize() (design D30). bobyqa()'s own lower and upper are left
+    # out: they are its bounds, as in minqa.
+    extras <- list(
+      method = "m",
+      A_ineq = 1,
+      b_eq = 2,
+      nonlinear = 3,
+      m_nonlinear = 4L,
+      callback = 5,
+      x0 = 6
+    )
+    seen <- list()
+    f <- function(
+      p,
+      method,
+      A_ineq,
+      b_eq,
+      nonlinear,
+      m_nonlinear,
+      callback,
+      x0
+    ) {
+      seen[[length(seen) + 1]] <<- list(
+        method = method,
+        A_ineq = A_ineq,
+        b_eq = b_eq,
+        nonlinear = nonlinear,
+        m_nonlinear = m_nonlinear,
+        callback = callback,
+        x0 = x0
+      )
+      sum((p - 0.25)^2)
+    }
+    runs <- list(
+      bobyqa = function() do.call(bobyqa, c(list(c(1, 2), f, 0, 4), extras)),
+      newuoa = function() do.call(newuoa, c(list(c(1, 2), f), extras)),
+      uobyqa = function() do.call(uobyqa, c(list(c(1, 2), f), extras)),
+      prima_lme4_bobyqa = function() {
+        do.call(prima_lme4_bobyqa, c(list(c(1, 2), f, 0, 4), extras))
+      }
+    )
+    for (name in names(runs)) {
+      seen <- list()
+      result <- runs[[name]]()
+      expect_equal(result$par, c(0.25, 0.25), tolerance = 1e-5, label = name)
+      expect_true(
+        length(seen) > 0 && all(vapply(seen, identical, logical(1), extras)),
+        label = name
+      )
+    }
+  })
+)
+
+test_that(
+  "a front end partially matches its own arguments as minqa does (#54)",
+  quick_expectations({
+    # minqa's signatures are kept (design D30): up = 3 is bobyqa()'s upper,
+    # in minqa as here, and con = is control.
+    shifted <- function(x, up = 0) sum((x - up)^2)
+    ours <- bobyqa(c(1, 1), shifted, up = 3)
+    expect_equal(ours$par, c(0, 0), tolerance = 1e-5)
+    expect_identical(ours, bobyqa(c(1, 1), shifted, upper = 3))
+    expect_identical(
+      newuoa(c(1, 2), fr, con = list(maxfun = 50)),
+      newuoa(c(1, 2), fr, control = list(maxfun = 50))
+    )
+    skip_if_not_installed("minqa")
+    theirs <- minqa::bobyqa(c(1, 1), shifted, up = 3)
+    expect_equal(ours$par, theirs$par, tolerance = 1e-5)
+  })
+)
+
+test_that(
   "fn sees par's names, and par comes back without them, as in minqa",
   quick_expectations({
     for (method in minqa_methods) {
