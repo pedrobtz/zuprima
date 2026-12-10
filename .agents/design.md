@@ -215,12 +215,12 @@ their settings to the run through an internal argument.
 Done 2026-12-10 (#31): `zuprima_info()` is exported and takes no
 arguments. It returns a plain named list, in this order: `version`,
 `prima_commit`, `prima_commit_date`, `prima_release`, `patches` (the patch
-file names), `fortran` (the compiler's version string), `fma` (whether
-the build fuses multiply-adds) and `heap_flag` (whether flang got its heap
-flag). The PRIMA fields are a constant in `R/prima-version.R`, which
-`tools/vendor-prima` writes from the same values as `src/prima/VERSION` and
-`tools/vendor-verify` checks; the last three are `zpr_build()`'s, which
-stays internal.
+file names), `fortran` (the compiler's version string) and `fma`
+(whether the build fuses multiply-adds). A `heap_flag` field, whether
+flang got its heap flag, went with the flag (#74, D31). The PRIMA fields
+are a constant in `R/prima-version.R`, which `tools/vendor-prima` writes
+from the same values as `src/prima/VERSION` and `tools/vendor-verify`
+checks; the last three are `zpr_build()`'s, which stays internal.
 
 `method = NULL` follows PRIMA's own rule (`python/prima/__init__.py`):
 nonlinear constraints give COBYLA, else linear constraints give LINCOA,
@@ -396,6 +396,17 @@ re-vendors from upstream and compares byte for byte.
    variables, which `<solver>_c` saves before a run and restores after
    it, so a run started inside an objective leaves the outer one intact.
    Not thread-safe, which R does not need.
+5. **Automatic arrays** (added 2026-12-10, #74, D31). PRIMA declares most
+   work arrays as automatic arrays, with bounds taken from its arguments.
+   gfortran puts them on the heap; flang puts them on the C stack, which
+   they overflow at moderate sizes (§8.3). Each becomes an allocatable
+   array with the same bounds, allocated after its procedure's last
+   specification statement: 451 arrays in 42 files at `2e786b4`, the C
+   interface's included. Dummy arguments and function results stay as
+   they are. `tools/patches/make-0004` writes the patch from upstream
+   with patches 1 to 3 applied; it is re-run, never edited. `ctest`'s
+   `stack-check` compiles PRIMA with flang and fails on any array left on
+   the stack.
 
 Done 2026-12-09 (Stage 1). Items 1, 2 and 4 are `tools/patches/0001` to
 `0003`, applied to upstream before pre-processing; item 3 is
@@ -435,16 +446,18 @@ to a run without it.
   anything else.
 - The generated `Makevars` puts `all: $(SHLIB)` before the module
   dependency rules, or no shared object is built.
-- Decided 2026-12-09 (#18, D19): flang puts automatic arrays on the C
-  stack, and `configure` gives it `-mmlir -fdynamic-heap-array`, which
-  puts them on the heap, as upstream's CMake does. It compiles a probe
-  with an automatic array, using `R CMD config FC` and `FCFLAGS` and the
-  flag, and keeps the flag only if that compiles without a message
-  (gfortran refuses `-mmlir`); it goes in `PKG_FFLAGS`, which R uses for
-  `.f90` files, with `-DZPR_HEAP_FLAG` in `PKG_CPPFLAGS` for
-  `zpr_build()$heap_flag`. Rtools' gfortran needs none, so
-  `src/Makevars.win` has neither. `ctest/Makefile` passes the flag when
-  `FC` is flang.
+- Decided 2026-12-09 (#18, D19), replaced 2026-12-10 (#74, D31): flang
+  puts automatic arrays on the C stack. D19 had `configure` give it
+  `-mmlir -fdynamic-heap-array`, which puts them on the heap, as
+  upstream's CMake does. CRAN's incoming pretest then noted `-mmlir` as
+  a non-portable flag, and that NOTE cannot be explained away. Patch 0004
+  (§8.2, item 5) makes PRIMA's automatic arrays allocatable instead, so no
+  compiler gets a flag: `configure` only chooses the linker's export
+  list, and `src/Makevars` has no `PKG_FFLAGS`. flang 23 has no driver
+  option for it: `-fdynamic-heap-array` is a hidden MLIR option, reached
+  only through `-mmlir`, and `-fmax-stack-var-size=` is refused. R's
+  checks report any `-m` flag in the install log, and any `-f` or `-m`
+  flag in `PKG_*FLAGS`.
 
 Done 2026-12-09 (Stage 1): pre-processed at vendoring time with
 `gfortran -E -cpp -P -undef -U__GFORTRAN__` and `ppf.h`'s defaults made
@@ -567,9 +580,9 @@ checks a run's memory before PRIMA starts:
 
 - `zpr_run_memory()` (`src/zpr_run.c`) estimates the most bytes the
   solver may hold at once, from PRIMA's declarations at the vendored
-  commit: the arrays each solver allocates and its automatic arrays,
-  plus the array temporaries gfortran makes in its largest steps
-  (`-Warray-temporaries`: `shiftbase`'s `transpose(zmat)`, UOBYQA's
+  commit: the arrays each solver allocates and its automatic arrays
+  (allocatable since patch 0004, §8.2 item 5), plus the array
+  temporaries gfortran makes in its largest steps (`-Warray-temporaries`: `shiftbase`'s `transpose(zmat)`, UOBYQA's
   `update.f90:87`, `powalg.f90:1252`, `rescue.f90:397`, COBYLA's filter
   copies in `selectx.f90`, `trstlp`'s `reshape([A, g])`), 40 doubles per
   variable and 64 kB. With `q` interpolation points, `k = q - n - 1`,
@@ -604,6 +617,12 @@ checks a run's memory before PRIMA starts:
   times UOBYQA's peak, 1.77 NEWUOA's, 2.43 BOBYQA's, 1.77 to 1.93
   LINCOA's and 1.75 to 2.10 COBYLA's. `test-memory.R` straddles the
   estimate with a test-only limit (`zpr_memory_test_limit()`).
+  Measured 2026-12-10 (#74, gfortran 15.3): patch 0004 leaves the
+  estimate as it was, since gfortran already put the automatic arrays on
+  the heap. COBYLA's peaks rose by up to 9% where its estimate is about
+  1 MB, and by under 1% where it passes 3 MB; the other solvers' moved
+  by under 0.5% wherever their estimate passes 100 kB. On estimates above
+  1 MB, COBYLA's estimate is now 1.60 to 2.10 times its peak.
 
 What it cannot prevent, documented under `prima_minimize()`'s "Memory":
 
@@ -674,10 +693,15 @@ its job: PRIMA cannot pass it.
   (#19). Settled 2026-12-09 (#19, D20): they stay, and a run's memory is
   checked before PRIMA starts (§11).
 - Decided 2026-12-09 (#18, D19): `R CMD check --as-cran` notes
-  `-mmlir` among "non-portable flag(s)" on a flang build. The note is
-  accepted: `cran-comments.md` explains it (roadmap, Stage 10), and CI
-  lists the flag in `_R_CHECK_COMPILATION_FLAGS_KNOWN_` (r-cmd-check's
-  `env` input) so that the `clang23` leg still fails on any other note.
+  `-mmlir` among "non-portable flag(s)" on a flang build. The note was
+  accepted, explained in `cran-comments.md`, and known to CI through
+  `_R_CHECK_COMPILATION_FLAGS_KNOWN_`. Replaced 2026-12-10 (#74, D31):
+  CRAN's incoming pretest reported it, and a pretest reads no
+  `cran-comments.md`. Patch 0004 removed the flag, so every build is
+  without the NOTE, and R-CMD-check.yaml sets no
+  `_R_CHECK_COMPILATION_FLAGS_KNOWN_` of its own: each image keeps its
+  list, as CRAN's do. Checked 2026-12-10 in `clang23` (flang 23.1.8):
+  "checking compilation flags used ... OK".
 
 ## 13. Testing
 
@@ -780,7 +804,14 @@ its job: PRIMA cannot pass it.
   under flang, where it would need 300 MB of stack. Settled 2026-12-09
   (D19): with `-mmlir -fdynamic-heap-array` the site runs under flang
   too, and `test-limits.R` runs BOBYQA at `n = 400` and COBYLA with 600
-  constraints on builds with the flag.
+  constraints on builds with the flag. Replaced 2026-12-10 (#74, D31):
+  with patch 0004 and no flag, every build runs them, and LINCOA at
+  `n = 400` with one linear constraint (0.05 s each; NEWUOA, whose arrays
+  are BOBYQA's, would add 0.2 s). `ctest`'s flang build runs the site with
+  no flag, and its `stack-check` compiles PRIMA to LLVM IR with flang
+  and fails on any array whose size is known only at run time, a
+  character buffer for a message excepted. Without the patch, flang 23
+  puts 438 such arrays on the stack and `run-test` segfaults.
 - Measured 2026-12-09 (#19's pull request, its first full run):
   valgrind 3.26 reports `realloc()` of size 0, which gfortran's code for
   an array constructor whose pieces are all empty calls, in PRIMA's
@@ -902,7 +933,7 @@ only, see D25):
 | D6 | Default method | PRIMA's automatic rule |
 | D7 | Compatibility | `minqa`-shaped front ends and an `lme4` adapter |
 | D8 | Result shape | shared with `zuqp` |
-| D9 | Info function | `zuprima_info()`, the package name (R1). Kept for v0.1.0: every zu* package exports <pkg>_info(), and a bug report needs the PRIMA commit, patches and the build's compiler, FMA and heap-flag facts, which zpr_build() already computes; the roadmap had missed it (#31). Done 2026-12-10 (#31): `version`, `prima_commit`, `prima_commit_date`, `prima_release`, `patches`, `fortran`, `fma`, `heap_flag`. |
+| D9 | Info function | `zuprima_info()`, the package name (R1). Kept for v0.1.0: every zu* package exports <pkg>_info(), and a bug report needs the PRIMA commit, patches and the build's compiler, FMA and heap-flag facts, which zpr_build() already computes; the roadmap had missed it (#31). Done 2026-12-10 (#31): `version`, `prima_commit`, `prima_commit_date`, `prima_release`, `patches`, `fortran`, `fma`, `heap_flag`. `heap_flag` dropped 2026-12-10 with the flag (#74, D31). |
 | D10 | PRIMA revision | `main` at `2e786b4`, not tag `v0.7.2` |
 | D11 | Exact oracle | fixtures from upstream PRIMA's own build (§13) |
 | D12 | `flang-new` check | `clang23` plus a `container-makevars` stanza |
@@ -912,7 +943,7 @@ only, see D25):
 | D16 | PRIMA's warnings | pre-empted where predictable; the rest signalled after the run (§9) |
 | D17 | Evaluation guards | `R_tryCatch()` inside `R_UnwindProtect()`, not `R_ToplevelExec()` (§4) |
 | D18 | Constraints | COBYLA's `x0` evaluated first by zuprima; LINCOA's infeasible start signalled, not refused (§7, §9) |
-| D19 | flang's automatic arrays | on the heap: `-mmlir -fdynamic-heap-array` from `configure`; the check NOTE accepted (§8.3, §12) |
+| D19 | flang's automatic arrays | on the heap: `-mmlir -fdynamic-heap-array` from `configure`; the check NOTE accepted (§8.3, §12). Replaced by D31 |
 | D20 | Memory | estimated and allocated once before PRIMA starts; refused with `zuprima_cannot_allocate` (§11) |
 | D21 | Callback | by name, inside the evaluations' guards; only `TRUE` stops (§5) |
 | D22 | History | kept by the trampoline, one row per evaluation that returned; a data frame with a matrix `x` (§5, §11) |
@@ -924,6 +955,7 @@ only, see D25):
 | D28 | The returned point | PRIMA's `x` and `f` unchanged; `value` is the objective at the point PRIMA evaluated, and `x` may differ from it by rounding (NEWUOA, UOBYQA, BOBYQA: `xbase + xopt`, clipped to the bounds for BOBYQA); exact for LINCOA and COBYLA; the cap when every value was capped (D29) (§5, §13) |
 | D29 | Capped objective | a run whose every value PRIMA saw was capped at `1e30` is `"nan_inf_f"`, `success = FALSE`, with zuprima's message, not PRIMA's convergence (§5, §6, §7) |
 | D30 | `...` of `prima_minimize()` | after `x0`, as `optim()`'s, so no argument for `fn` is partially matched to one of its own; the front ends keep `minqa`'s signatures and its partial matching (§5, §7) |
+| D31 | flang's automatic arrays, again | allocatable: patch 0004 makes PRIMA's automatic arrays allocatable, and no compiler gets a flag; replaces D19 (§8.2 item 5, §8.3, §12) |
 
 Reasons where they are not in the section cited:
 
@@ -1080,7 +1112,9 @@ Reasons where they are not in the section cited:
   twice its limit. Upstream's CMake passes the same flag (#21, row 6).
   `--as-cran` notes `-mmlir` as non-portable (§12); a CRAN NOTE that
   `cran-comments.md` explains is the price, accepted over a patch moving
-  every automatic array of every solver to the heap by hand.
+  every automatic array of every solver to the heap by hand. Replaced by
+  D31 (2026-12-10): the pretest reports the NOTE, and a script writes
+  the patch.
 - D20 (2026-12-09, #19): PRIMA ends R when an allocation fails (§11).
   Among the allocations that do are gfortran's own, for automatic arrays
   and temporaries, which no change to PRIMA's source short of a rewrite
@@ -1320,6 +1354,25 @@ Reasons where they are not in the section cited:
   every argument in full. Their `...` stays bound to `fn` in the front
   end. `format()` and `print()` take `...` last, as their generics do.
   Decided by an expert review.
+- D31 (2026-12-10, #74): replaces D19. CRAN's incoming pretest
+  (r-devel-linux-x86_64-debian-gcc, which builds Fortran with flang 23)
+  noted "Compilation used the following non-portable flag(s): '-mmlir'".
+  A pretest reads no `cran-comments.md`, so the NOTE had to go, and hiding
+  the flag from the check (in `FC`, a wrapper or a response file) would
+  circumvent it. flang 23 has no driver option for automatic arrays on
+  the heap: `-fdynamic-heap-array` is a hidden MLIR option, reached only
+  through `-mmlir` or `-mllvm`, which R's check reports as `-m` flags;
+  `-fno-stack-arrays`, the default, covers temporaries only. So patch 0004
+  makes every automatic array of PRIMA's allocatable, written by a script
+  from upstream (`tools/patches/make-0004`) rather than by hand. Compiled
+  with flang 23, the vendored Fortran then has no array whose size is
+  known at run time on the stack, against 438 before (`ctest`'s
+  `stack-check`). The fixtures still match bit for bit and
+  `make heap-check` passes. The alternative, refusing runs whose stack
+  need passes what is left of the C stack (`R_CheckStack2()`), would have
+  capped flang builds near `n = 255`, needed a stack estimate per solver
+  and per flang version, and kept a crash where the estimate is wrong.
+  Decided by an expert review; approved by the maintainer.
 
 ## 16. Open questions
 
@@ -1344,11 +1397,9 @@ The stages, their order and exit criteria are in [roadmap.md](roadmap.md).
 
 1. Builds everywhere from package sources with R's own Fortran compiler;
    `R CMD check --as-cran` clean on every CI leg, including the
-   `flang-new` flavour; `R_init_zuprima` the only export. Amended
-   2026-12-09 (D19): on a flang build `--as-cran` notes the
-   non-portable flag `-mmlir`; the CI leg knows it
-   (`_R_CHECK_COMPILATION_FLAGS_KNOWN_`), and CRAN's flang flavours
-   will show the NOTE, which `cran-comments.md` explains.
+   `flang-new` flavour; `R_init_zuprima` the only export. (Amended
+   2026-12-09, D19, to accept a NOTE for flang's `-mmlir`; restored
+   2026-12-10, D31: no build uses a compiler-specific flag.)
 2. No `error stop`, Fortran I/O, `exit` or stdio symbol in the shared
    object.
 3. An R error or interrupt in `fn` never crashes or leaks; it returns

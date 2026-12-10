@@ -1,6 +1,11 @@
 ## Submission
 
-This is a first submission of zuprima.
+This is a first submission of zuprima, resubmitted after the automated
+pretest. The pretest noted the non-portable flag `-mmlir`, which
+`configure` gave `flang` to keep PRIMA's work arrays off the C stack. The
+flag is gone: a local patch makes those arrays allocatable, so every
+compiler puts them on the heap, and no build uses a compiler-specific
+flag.
 
 zuprima minimises a function of several variables from its values alone,
 through a vendored copy of PRIMA (BSD-3-Clause; Zaikun Zhang, listed as
@@ -44,22 +49,10 @@ workflows, all green:
 
 ## R CMD check results
 
-0 errors | 0 warnings | 1 note on a first submission, and a second one only
-where the Fortran compiler is `flang`.
+0 errors | 0 warnings | 1 note
 
 * checking CRAN incoming feasibility ... NOTE: "New submission". This is
   the first release of the package.
-
-* checking compilation flags used ... NOTE, with `flang-new` as the
-  Fortran compiler only (the `clang23` flavour; not with gfortran):
-  "Non-portable flags in variable 'PKG_FFLAGS': -mmlir". `configure`
-  gives `flang` `-mmlir -fdynamic-heap-array`, and only when the compiler
-  accepts it silently (gfortran refuses `-mmlir`, so no other build gets
-  it). The flag keeps PRIMA's automatic arrays, which flang puts on the C
-  stack, on the heap, as upstream PRIMA's own build does. Without it
-  BOBYQA overflows an 8 MB stack from about 255 variables, and the
-  package would crash R on a call that is valid. No other flag is
-  non-portable, and `-mmlir` is the only one flang needs.
 
 The tests run in under 15 seconds on the slowest leg; the larger problem
 sets are skipped unless `ZUPRIMA_HEAVY_TESTS=true`.

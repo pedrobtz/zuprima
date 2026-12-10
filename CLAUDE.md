@@ -41,8 +41,9 @@ gfortran and `flang-new` 23; `ctest/` drives it from C, and upstream's
 own build gave the fixtures. Stage 2 added the evaluation trampoline and
 `prima_minimize(method = "bobyqa")` with `prima_control()`. Stage 3 added
 the other four solvers, `method = NULL` and every constraint kind.
-#18 and #19 (2026-12-09) gave flang its heap flag (D19) and every run a
-memory check before PRIMA starts (D20). Stage 4 added `callback` (D21),
+#18 and #19 (2026-12-09) kept flang's automatic arrays off the C stack
+(D19, since replaced by D31) and gave every run a memory check before
+PRIMA starts (D20). Stage 4 added `callback` (D21),
 `prima_control(history = TRUE)` (D22) and the result's `format()` and
 `print()` methods. Stage 5 added the `minqa` front ends (`bobyqa()`,
 `newuoa()`, `uobyqa()`, D23) and `prima_lme4_bobyqa()` for `lme4` (D24).
@@ -52,11 +53,13 @@ own; D25), `tools/run-benchmarks` (D26) and the CRAN suite's time budget
 took the result's `value` as the `f` of an evaluation within rounding of
 `x` (D28). Stage 10 (2026-12-10) set `Version: 0.1.0`, wrote `NEWS.md`'s
 first-release entry and `cran-comments.md` (its test environments are the
-full profile's legs; its NOTEs are "New submission" and, on flang builds
-only, the non-portable `-mmlir`), and found the Title not in title case,
-the one extra NOTE `_R_CHECK_CRAN_INCOMING_=TRUE` shows that CI's runs
-leave off. Nothing is submitted, tagged or released; the version stays
-0.1.0 until `pkg-submit`.
+full profile's legs), and found the Title not in title case, the one
+extra NOTE `_R_CHECK_CRAN_INCOMING_=TRUE` shows that CI's runs leave off.
+0.1.0 was submitted on 2026-12-10 (`CRAN-SUBMISSION`). CRAN's incoming
+pretest reported flang's non-portable `-mmlir`, so #74 made PRIMA's
+automatic arrays allocatable (patch 0004, D31) and removed the flag;
+`cran-comments.md` lists one NOTE, "New submission", for the
+resubmission. Nothing is tagged or released.
 The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
@@ -91,7 +94,9 @@ recorded in §14.
 (cd ctest && make FC=flang-new-23)  # the same with flang
 (cd ctest && make fixtures-check)   # bit for bit against the fixtures (x86_64 gfortran)
 (cd ctest && make heap-check)       # memory estimate against peak heap (Linux, gfortran)
+(cd ctest && make FC=flang-new-23 stack-check)  # no array of PRIMA's on flang's stack
 tools/vendor-verify                 # src/prima/ against VERSION; --upstream re-vendors
+tools/patches/make-0004             # rewrite patch 0004 (pin or patches 1 to 3 changed)
 FC_PP=gfortran tools/vendor-prima   # re-vendor (see "Vendored native code")
 tools/make-prima-fixtures           # rewrite the fixtures (x86_64 Linux gfortran)
 ```
@@ -159,14 +164,13 @@ To be written as stages land; see `.agents/design.md` §4.
   conditions.
 - `src/zpr/zpr_probe.f90`: zuprima's own Fortran, compiled with PRIMA's
   flags: whether this build fuses multiply-adds, and the compiler's
-  version, for the tests' `fixtures_exact()`; `zpr_build()$heap_flag`
-  says whether configure gave flang its heap flag. In a subdirectory so R
+  version, for the tests' `fixtures_exact()`. In a subdirectory so R
   still links the package as one without top-level Fortran.
 - `R/build.R`: `zpr_build()` (internal) and `zuprima_info()`, the one
   export that reports the build: the PRIMA commit, release and patches from
   `R/prima-version.R` (written by `tools/vendor-prima`, checked against
-  `VERSION` by `tools/vendor-verify`), then `zpr_build()`'s compiler, FMA
-  and heap-flag facts (#31).
+  `VERSION` by `tools/vendor-verify`), then `zpr_build()`'s compiler and
+  FMA facts (#31).
 - `R/result.R`: `format()` and `print()` for `zuprima_result`: the solver
   and status, then one labelled line per field (numbers through
   `format()`, one at a time, at most 8 of them).
@@ -194,9 +198,8 @@ To be written as stages land; see `.agents/design.md` §4.
 - Exports: `configure` probes the linker and writes `src/Makevars` from
   `src/Makevars.in`, with `-Wl,--version-script=zuprima.map` or
   `-Wl,-exported_symbol,_R_init_zuprima`; `PKG_CFLAGS = $(C_VISIBILITY)`
-  for C. It also compiles a probe with `-mmlir -fdynamic-heap-array` and,
-  if the Fortran compiler takes it silently (flang; gfortran refuses),
-  puts it in `PKG_FFLAGS` and `-DZPR_HEAP_FLAG` in `PKG_CPPFLAGS` (D19). Windows has `src/Makevars.win` and `src/zuprima-win.def`. A new
+  for C. No Fortran flag: patch 0004 keeps flang's arrays off the stack
+  (D31). Windows has `src/Makevars.win` and `src/zuprima-win.def`. A new
   exported entry point goes in `src/zuprima.map`, `configure`'s macOS
   flag and the `.def`; there should never be one.
 - `src/Makevars.in` and `src/Makevars.win` are generated from
@@ -211,9 +214,12 @@ To be written as stages land; see `.agents/design.md` §4.
   `tools/make-prima-fixtures`), `heap-test.c` with `heap-peak.c` (an
   `LD_PRELOAD` interposer: `zpr_run_memory()` at or above each run's peak
   heap, nothing left after it, over 102 runs). Builds with any `FC`, in
-  `ctest/build/<compiler>/`, flang with the heap flag, and fails on any
-  compiler message about the vendored code. `fixtures-check` builds again
-  in `ctest/build/<compiler>-fixtures/` with `-ffp-contract=off`.
+  `ctest/build/<compiler>/`, with no flag, and fails on any compiler
+  message about the vendored code. `fixtures-check` builds again in
+  `ctest/build/<compiler>-fixtures/` with `-ffp-contract=off`.
+  `stack-check` (flang only) compiles PRIMA to LLVM IR in
+  `ctest/build/<compiler>-ir/` and fails on any `alloca` sized at run time
+  but a character buffer's (D31).
 
 ## Invariants that are easy to break
 
@@ -253,6 +259,13 @@ These are fixed by the design before any code exists:
 - **`zpr_run_memory()` follows PRIMA's arrays at the vendored commit.**
   A re-vendor or patch that changes a solver's arrays changes the
   estimate: `make heap-check` with gfortran must still pass (D20).
+- **No automatic array in `src/prima/`, and no compiler-specific flag.**
+  flang puts automatic arrays on the C stack, where PRIMA's overflow it
+  from `n = 255`, and its only way to move them, `-mmlir
+  -fdynamic-heap-array`, draws a NOTE at CRAN's incoming pretest (#74).
+  Patch 0004 makes them allocatable; a re-vendor re-runs
+  `tools/patches/make-0004`, and `make FC=flang-new-23 stack-check` must
+  pass (D31). Never add a flag `--as-cran` reports instead.
 - **Every check PRIMA's own `validate()` would make is made first** in R and
   `src/zpr_validate.c`, so status `"invalid_input"` is never reached;
   reaching it is an internal error (§4, §6). The same goes for every
@@ -290,8 +303,8 @@ These are fixed by the design before any code exists:
   and `minqa::bobyqa()` reaching them. `test-evaluate.R`: the trampoline
   (a logging `fn`; errors, interrupts, invalid values, non-local exits,
   nesting; `expect_no_run_left()`). `test-validate.R`, `test-limits.R`
-  (with BOBYQA at `n = 400` and COBYLA with 600 constraints where
-  `heap_flag` is set, #18), `test-warnings.R` (one test per PRIMA warning
+  (with BOBYQA and LINCOA at `n = 400` and COBYLA with 600 constraints
+  on every build, #18, #74), `test-warnings.R` (one test per PRIMA warning
   site the solvers can reach, with `ctest/run-test.c` showing PRIMA's
   side). `test-memory.R`: the memory check, straddled with a test-only
   limit (`local_memory_limit()` in `helper-memory.R`), and problems past
@@ -403,9 +416,9 @@ workflow on `r-lib/actions`. No workflow of its own.
   rcmdcheck as cran.r-universe.dev binaries on the R-devel Linux legs, and
   pandoc from GitHub, then skips pak's apt step if they all load; that
   keeps the quick `clang23` leg under five minutes (roadmap, Stage 0).
-  `env` sets `_R_CHECK_COMPILATION_FLAGS_KNOWN_` to the r-hub images'
-  lists plus `-mmlir`, the flag `--as-cran` notes on the flang leg (D19);
-  the line replaces each image's own, so keep their lists in it.
+  No `env`: each image keeps its own `_R_CHECK_COMPILATION_FLAGS_KNOWN_`,
+  as CRAN's checks do, so a non-portable flag fails the leg (D31; the
+  line that listed `-mmlir` went with the flag, #74).
 - `coverage.yaml`: `native: true`, running `tools/ci-run-tests.R` with
   `ZUPRIMA_HEAVY_TESTS=true`.
 - `assurance.yaml`: `ungated-jobs: fail`.
@@ -420,8 +433,8 @@ workflow on `r-lib/actions`. No workflow of its own.
   failure keeps one `gctorture` issue.
 - `platforms.yaml`: Ubuntu only, `tools/ci/platform.sh ubuntu`: `ctest/`
   with gfortran (`-Wall -pedantic`) and apt.llvm.org's `flang-new-23`
-  (`-pedantic`), `heap-check` with gfortran, and `fixtures-check` on
-  x86_64. Weekly Saturday 14:52.
+  (`-pedantic`), `heap-check` with gfortran, `fixtures-check` on x86_64,
+  and `stack-check` with flang (D31). Weekly Saturday 14:52.
 - `alloc-failure.yaml`: weekly Saturday 14:57 UTC and on dispatch; one
   sweep, `tools/alloc-exercise.R` (the trampoline), from a baseline that
   stops before the first run, with `exempt-callers:
@@ -468,6 +481,12 @@ pre-processing (design §8.2):
    wrappers are module procedures, with the C pointers and user data in
    saved-and-restored module variables, so no object asks for an
    executable stack.
+4. `0004-allocatable-work-arrays.patch`: every automatic array becomes an
+   allocatable array with the same bounds, allocated after its
+   procedure's specification statements (451 in 42 files), so flang
+   keeps them off the C stack with no flag (D31, #74). Written by
+   `tools/patches/make-0004` from upstream with patches 1 to 3; re-run
+   it, never edit the patch.
 
 Not a patch: `-DPRIMAC_STATIC` in `PKG_CPPFLAGS` keeps `__declspec` out of
 `prima.h` on Windows.
@@ -475,11 +494,13 @@ Not a patch: `-DPRIMAC_STATIC` in `PKG_CPPFLAGS` keeps `__declspec` out of
 To move the pin or change a patch: edit `PRIMA_COMMIT`,
 `PRIMA_COMMIT_DATE` and `PRIMA_RELEASE` in `tools/vendor-prima`, or the
 patch (regenerate it as a `git diff` against upstream, keeping its
-header); run `FC_PP=gfortran tools/vendor-prima`, then
+header); re-run `tools/patches/make-0004` (it reads the pin and applies
+patches 1 to 3); run `FC_PP=gfortran tools/vendor-prima`, then
 `tools/vendor-verify --upstream`; rewrite the fixtures with
 `tools/make-prima-fixtures` on x86_64 Linux (its header shows a podman
 line); run `ctest/` with gfortran and flang, `make heap-check` with
-gfortran (the memory estimate, D20), and the R tests. The
+gfortran (the memory estimate, D20), `make stack-check` with flang
+(D31), and the R tests. The
 pre-processor must be gfortran's (`-E -cpp -P -undef`); `vendor.yaml`
 re-vendors on CI and compares byte for byte, ignoring only the
 pre-processor's version line.
@@ -488,9 +509,10 @@ Known upstream issues, collected in #21 (which to report upstream is
 decided before v0.1.0; nothing is filed on libprima/prima meanwhile):
 `<solver>_c` deallocates `xl_loc` when `xu_loc` is allocated (`if
 (allocated(xu_loc)) deallocate (xl_loc)`), so pass both bounds or
-neither. flang puts automatic arrays on the stack; `configure` gives it
-upstream's `-mmlir -fdynamic-heap-array` (D19, #18), without which
-BOBYQA overflowed R's 8 MB stack from `n = 255`. flang 23 also leaks the
+neither. flang puts automatic arrays on the stack, where BOBYQA
+overflowed R's 8 MB stack from `n = 255` (#18); upstream's CMake passes
+`-mmlir -fdynamic-heap-array`, which R CMD check reports as non-portable,
+so patch 0004 makes them allocatable (D31, #74). flang 23 also leaks the
 temporaries of PRIMA's left-hand vector subscripts, `y(trueloc(...)) =`,
 on every evaluation (#22, undecided; `heap-check` runs with gfortran
 only). `safealloc()` assigns to the array before `validate()` sees a
