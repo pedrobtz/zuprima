@@ -1,8 +1,9 @@
 # ctest: PRIMA as zuprima vendors and patches it (src/prima/, src/zpr_prima_hooks.c),
 # with zuprima's run layer (src/zpr_run.c) and build probe
 # (src/zpr/zpr_probe.f90), built and run without R (roadmap Stages 1 and
-# 2). tools/ci/platform.sh runs it with gfortran and with flang, and
-# heap-check with gfortran; mutation.yaml runs its programs too.
+# 2). tools/ci/platform.sh runs it with gfortran and with flang,
+# heap-check with gfortran and stack-check with flang; mutation.yaml runs
+# its programs too.
 #
 #   make                     build with $(FC) and $(CC), run every test
 #   make FC=flang-new-18     the same with another Fortran compiler
@@ -10,13 +11,15 @@
 #   make heap-check          the memory estimate against the peak heap
 #                            measured in each solver's runs, and no byte
 #                            left after them (Linux, glibc; gfortran)
+#   make FC=flang-new-23 stack-check
+#                            no array of PRIMA's on flang's C stack
 #   make programs            build the test programs, run nothing
 #   make clean
 #
-# Each compiler builds in its own directory, build/<compiler>/, and
-# fixtures-check in build/<compiler>-fixtures/. A compiler message about
-# the objects from src/ fails the build ("warnings" target), as R CMD
-# check would report it.
+# Each compiler builds in its own directory, build/<compiler>/,
+# fixtures-check in build/<compiler>-fixtures/ and stack-check's LLVM IR in
+# build/<compiler>-ir/. A compiler message about the objects from src/
+# fails the build ("warnings" target), as R CMD check would report it.
 #
 # GNU make. The Fortran objects are compiled one at a time, in the order of
 # src/Makevars.in, which is an order their modules allow.
@@ -34,10 +37,6 @@ FIXTURE_CFLAGS = -ffp-contract=off
 # to -march=x86-64-v3. fixtures-check turns contraction off, in its own
 # build; make test keeps the compiler's default, as R's build would.
 NO_FMA = -ffp-contract=off
-# flang puts automatic arrays on the C stack, where PRIMA's overflow it at
-# moderate sizes; R's build gives flang -mmlir -fdynamic-heap-array
-# (configure, design D19), and so does this, whatever FFLAGS says.
-HEAP_FFLAGS = $(if $(findstring flang,$(notdir $(FC))),-mmlir -fdynamic-heap-array)
 LDFLAGS =
 
 SRC = ../src
@@ -50,13 +49,13 @@ LIB = $(B)/libzprima.a
 CPPFLAGS = -I$(SRC)/prima/c/include -I$(SRC) -DPRIMAC_STATIC
 
 .NOTPARALLEL:
-.PHONY: all test programs warnings fixtures-check compare-fixtures heap-check clean
+.PHONY: all test programs warnings fixtures-check compare-fixtures heap-check stack-check clean
 
 all: test
 
 $(B)/%.o: $(SRC)/%.f90
 	@mkdir -p $(dir $@)
-	$(FC) $(FFLAGS) $(HEAP_FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
+	$(FC) $(FFLAGS) -J$(B) -I$(B) -c $< -o $@ 2> $@.err; s=$$?; cat $@.err; exit $$s
 
 $(B)/%.o: $(SRC)/%.c
 	@mkdir -p $(dir $@)
@@ -81,7 +80,7 @@ $(B)/run-test: run-test.c problems.h $(LIB)
 	$(FC) $(LDFLAGS) -o $@ $(B)/run-test.o $(LIB)
 
 $(B)/hooks-test: hooks-test.f90 $(LIB)
-	$(FC) $(FFLAGS) $(HEAP_FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
+	$(FC) $(FFLAGS) -I$(B) -c hooks-test.f90 -o $(B)/hooks-test.o
 	$(FC) $(LDFLAGS) -o $@ $(B)/hooks-test.o $(LIB)
 
 # The heap interposer and the memory estimate's oracle (design D20): glibc
@@ -103,6 +102,30 @@ heap-check:
 	  $(MAKE) $(B)/heap-test $(B)/heap-peak.so && \
 	  LD_PRELOAD=$(abspath $(B)/heap-peak.so) $(B)/heap-test; \
 	fi
+
+# No automatic array left (design D31): flang puts automatic arrays on the C
+# stack, where PRIMA's overflowed it from n = 255 (#18), and
+# tools/patches/0004 makes them allocatable. Each of PRIMA's Fortran files is
+# compiled to LLVM IR with $(FC), which must be flang, and an alloca whose
+# size is known only at run time fails the check unless it is a character
+# buffer (i8): one of PRIMA's messages, a few hundred bytes. An automatic
+# array is an alloca of its element type, double or i32. tools/ci/platform.sh
+# runs it with flang 23.
+stack-check:
+	@case "$(notdir $(FC))" in *flang*) ;; \
+	  *) echo "stack-check: FC is $(FC); it needs flang"; exit 1 ;; esac
+	@mkdir -p $(B)-ir && rm -f $(B)-ir/*.ll
+	@n=0; for o in $(PRIMA_OBJECTS); do \
+	  f=$(SRC)/$${o%.o}.f90; [ -f $$f ] || continue; \
+	  ll=$(B)-ir/$$(echo $${o%.o} | tr / _).ll; \
+	  $(FC) $(FFLAGS) -J$(B)-ir -I$(B)-ir -S -emit-llvm $$f -o $$ll || exit 1; \
+	  n=$$((n + 1)); \
+	done; \
+	cat $(B)-ir/*.ll | awk -v n=$$n -v fc=$(notdir $(FC)) ' \
+	  /^define / { fn = $$0; sub(/\(.*/, "", fn); sub(/.*@/, "", fn) } \
+	  /= alloca [^,]+, i(32|64) %/ && !/= alloca i8, / { print "FAIL " fn ": " $$0; bad++ } \
+	  END { if (bad) { print bad " arrays on the stack"; exit 1 } \
+	    print "ok   stack-check: no array on the stack in the " n " Fortran files of PRIMA (" fc ")" }'
 
 $(B)/fixtures: fixtures.c problems.h $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(FIXTURE_CFLAGS) -c fixtures.c -o $(B)/fixtures.o

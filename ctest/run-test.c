@@ -775,10 +775,10 @@ static void test_refused_start(void) {
  * cuts it to 1999 and m = 18747 does not. FTARGET = Inf ends each run at
  * x0, which satisfies every constraint.
  *
- * cobylb.f90's filter, CONFILT(M, MIN(MAXFILT, MAXFUN)), is an automatic
- * array, about 300 MB here: flang would put it on the stack, and the
- * Makefile gives flang -mmlir -fdynamic-heap-array, as configure does R's
- * build (design D19, #18). */
+ * cobylb.f90's filter, CONFILT(M, MIN(MAXFILT, MAXFUN)), is about 300 MB
+ * here. Upstream makes it an automatic array, which flang puts on the
+ * stack; tools/patches/0004 makes it allocatable, on the heap with every
+ * compiler (design D31, #18). */
 static void test_cobyla_filter_site(void) {
   for (int m = 18748; m >= 18747; m--) {
     double x0[1] = {0}, x[1];

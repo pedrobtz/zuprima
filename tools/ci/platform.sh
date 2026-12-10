@@ -12,8 +12,8 @@
 # gfortran, heap-check measures the heap PRIMA's runs take against the
 # estimate zuprima's memory pre-check makes (design D20); not with flang,
 # which leaks the temporaries of PRIMA's vector subscripts (design section
-# 11). flang builds with -mmlir -fdynamic-heap-array, as configure gives
-# R's build (D19).
+# 11). flang builds with no flag, as R's build does, and stack-check shows
+# that no array of PRIMA's is left on its C stack (design D31).
 #
 # macOS and Windows build PRIMA in the R CMD check legs; ctest/ does not
 # run there (platforms.yaml asks for Ubuntu only).
@@ -67,5 +67,9 @@ fi
 
 echo "::group::ctest with $FLANG"
 make FC="$FLANG" CC=gcc FFLAGS="-O2 -pedantic"
+echo "::endgroup::"
+
+echo "::group::ctest stack-check with $FLANG"
+make FC="$FLANG" CC=gcc FFLAGS="-O2 -pedantic" stack-check
 echo "::endgroup::"
 
