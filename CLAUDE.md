@@ -323,7 +323,7 @@ These are fixed by the design before any code exists:
   solvers can reach, with `ctest/run-test.c` showing PRIMA’s side).
   `test-memory.R`: the memory check, straddled with a test-only limit
   (`local_memory_limit()` in `helper-memory.R`), and problems past any
-  address space refused.
+  address space refused; a bound at `BOUNDMAX` counted as none.
 
 - `test-solvers.R`: NEWUOA, UOBYQA, LINCOA and COBYLA fixtures bit for
   bit where `fixtures_exact()` says so; elsewhere a converged run
@@ -368,8 +368,10 @@ These are fixed by the design before any code exists:
   solver’s `MAXFUN`, LINCOA’s zero rows and infeasible start, COBYLA’s
   filter), COBYLA given `f0` and `nlconstr0` against COBYLA evaluating
   `x0` itself, `zpr_bobyqa_start()` against PRIMA’s first evaluated
-  point, the probe. `ctest/heap-test.c`: the memory estimate’s oracle
-  (gfortran only: flang 23 leaks, \#22).
+  point, the record’s limits (32 warnings, 511-character messages) and
+  the number hooks’ (clamps, `int` saturation, 1099 characters read)
+  straddled, the probe. `ctest/heap-test.c`: the memory estimate’s
+  oracle (gfortran only: flang 23 leaks, \#22).
 
 - `test-problems.R`: the standard problem sets,
   `fixtures/problems-mgh.csv` (the 35 More-Garbow-Hillstrom functions,

@@ -66,8 +66,10 @@
   checks that the memory the solver may need can be allocated, and
   refuses a run that cannot have it with a `zuprima_cannot_allocate`
   error (fields `solver` and `bytes`), where PRIMA would have ended R
-  ([\#19](https://github.com/pedrobtz/zuprima/issues/19)). The check
-  cannot promise the memory: see “Memory” in
+  ([\#19](https://github.com/pedrobtz/zuprima/issues/19)). For COBYLA it
+  comes before zuprima allocates anything of the size `nonlinear`’s
+  values decide ([\#34](https://github.com/pedrobtz/zuprima/issues/34)).
+  The check cannot promise the memory: see “Memory” in
   [`?prima_minimize`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md).
 - Built with LLVM `flang-new`, PRIMA’s automatic arrays are on the heap:
   `configure` gives flang `-mmlir -fdynamic-heap-array`, without which
