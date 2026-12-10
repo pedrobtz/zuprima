@@ -189,7 +189,7 @@ prima_minimize(fn, x0, method = NULL,
                nonlinear = NULL, m_nonlinear = NULL, # nonlinear(x) <= 0
                control = prima_control(), callback = NULL, ...)
 
-prima_control(rhobeg = NULL, rhoend = 1e-6, maxfun = NULL,
+prima_control(rhobeg = NULL, rhoend = NULL, maxfun = NULL,
               ftarget = -Inf, npt = NULL, ctol = NULL, history = FALSE)
 
 # minqa-compatible
@@ -202,6 +202,15 @@ prima_lme4_bobyqa(par, fn, lower, upper, control = list(), ...)
 
 zuprima_info()
 ```
+
+Amended 2026-12-10 (#47, D16): `rhoend = NULL` is PRIMA's own default,
+`max(EPS, min(1e-6 * rhobeg, 1e-6))` of the `rhobeg` passed, never above
+it; the fixed `1e-6` the signature first gave was a refusal for bounds
+narrower than `4e-6` over a value nobody gave, and a coarser end than
+PRIMA's for any bounds narrower than 4. `control` is checked again
+however it was made, a `zuprima_control` changed since `prima_control()`
+made it included, and a function is refused (#44); the front ends pass
+their settings to the run through an internal argument.
 
 Done 2026-12-10 (#31): `zuprima_info()` is exported and takes no
 arguments. It returns a plain named list, in this order: `version`,
@@ -227,9 +236,9 @@ the call is `zuprima_invalid_argument`. UOBYQA runs only when named.
 | Field | Meaning |
 | --- | --- |
 | `x` | best point found, as PRIMA returns it: NEWUOA, UOBYQA and BOBYQA rebuild it as `xbase + xopt` (clipped to the bounds for BOBYQA), so it can differ in its last bits from the point evaluated, which `history` keeps (D28) |
-| `value` | objective at the best point evaluated (PRIMA's `f`); `fn(x)` can differ from it by rounding (D28) |
-| `status` | a name for PRIMA's return code (§6) |
-| `success` | PRIMA's `success` flag |
+| `value` | objective at the best point evaluated (PRIMA's `f`); `fn(x)` can differ from it by rounding (D28); the cap, `1e30`, when every value was capped (D29) |
+| `status` | a name for PRIMA's return code (§6), or `"nan_inf_f"` when every value was capped (D29) |
+| `success` | PRIMA's `success` flag; `FALSE` when every value was capped (D29) |
 | `message` | PRIMA's message string |
 | `evaluations` | number of function evaluations |
 | `constraint_violation` | `cstrv` (COBYLA, LINCOA); 0 for the others; `NA` if no evaluation completed |
@@ -278,7 +287,7 @@ table):
 | 3 | `trust_region_subproblem_failed` | a step failed to reduce the model |
 | 4 | `no_space_between_bounds`, never (refused; `rhobeg` cut to fit) | bounds closer than `2 * rhobeg` |
 | 5 | `damaging_rounding` | cancellation in a denominator |
-| 6, 7, 8 | `nan_inf_x`, `nan_inf_f`, `nan_inf_model` | (none) |
+| 6, 7, 8 | `nan_inf_x`, `nan_inf_f` (set by zuprima, D29), `nan_inf_model` | (none) |
 | 9 | `terminated` | (none) |
 
 `msg` is PRIMA's message. Done 2026-12-10 (Stage 5, D24):
@@ -295,11 +304,18 @@ PRIMA's `prima_rc_t` mapped to `status` names: `"small_trust_region"`
 `"terminated"` (callback or R error), and `"invalid_input"` (never
 expected, since §4 validates first; reaching it is an internal error).
 
+Amended 2026-12-10 (#42, D29): PRIMA never returns `NAN_INF_F` after its
+moderation of `f` (`checkexit.f90`); zuprima sets `"nan_inf_f"` itself
+when every value the solver saw was capped.
+
 ## 7. Evaluation semantics
 
 - `fn` must return one finite double or `NaN`/`Inf`; PRIMA moderates
   non-finite values itself. A value of the wrong type or length is a
-  `zuprima_invalid_value` error raised after termination.
+  `zuprima_invalid_value` error raised after termination. Amended
+  2026-12-10 (#42, D29): `NaN`, `NA` and every value at or above `1e30`
+  reach the solver as `1e30`; a run that saw nothing else is
+  `"nan_inf_f"`, not a success.
 - `nonlinear(x)` returns `m_nonlinear` values; when `m_nonlinear` is not
   given, it is learned from one evaluation at `x0`, as PRIMA's interfaces
   do, and that evaluation counts.
@@ -443,7 +459,10 @@ essentially on a bound; infeasible bounds, and bounds closer than
 ranges; `rhobeg` larger than half the smallest bound width; a `method`
 that does not take the constraints given; linear constraints that are
 not a finite numeric matrix of one column per variable and a finite
-right-hand side per row, or with a row whose squares are all 0;
+right-hand side per row, or with a row whose squares are all 0 or sum
+past the largest double (#43, D18); `control` that is not
+`prima_control()`'s or a list of its arguments, a function included
+(#44);
 `nonlinear` not a function, `m_nonlinear` not a count or without
 `nonlinear`),
 `zuprima_invalid_value` (what `fn` or `nonlinear` returned; field
@@ -465,6 +484,13 @@ moved as BOBYQA moves it; fields `x0` and `start`),
 `zuprima_solver_warning` (a warning of PRIMA's own that validation
 cannot predict, signalled after the run; fields `solver` and
 `message`) and `zuprima_large_problem` (§10).
+Decided 2026-12-10 (#28): a condition's call is the caller's as written;
+when the function was called through `do.call()` with the function
+itself, as `lme4` calls its optimizer, it is the function's name with
+each argument that is not a name or one number or string replaced by the
+argument's name, since the call would otherwise print as the whole
+function and every value. Every message's wording is in
+`tests/testthat/_snaps/conditions.md` (#52).
 Decided 2026-12-10 (Stage 5, D23): the `minqa` front ends add
 `zuprima_unused_control` (a `control` name `minqa` does not know,
 ignored; field `names`) and `zuprima_control_adjusted` (a `rhobeg`
@@ -889,7 +915,8 @@ only, see D25):
 | D25 | Problem sets | data in CSV with the source's printed digits, the functions in code; zuprima is held to the printed digits, not to ours (§13) |
 | D26 | Benchmark interface | the `minqa` front ends with explicit, shared settings against `minqa`; `prima_minimize()`'s defaults as a second table (§14) |
 | D27 | The CRAN suite's time | measured per file; costly cases move behind `skip_heavy()` only where another keeps the oracle; wall time is not the budget's only measure (§13) |
-| D28 | The returned point | PRIMA's `x` and `f` unchanged; `value` is the objective at the point PRIMA evaluated, and `x` may differ from it by rounding (NEWUOA, UOBYQA, BOBYQA: `xbase + xopt`, clipped to the bounds for BOBYQA); exact for LINCOA and COBYLA (§5, §13) |
+| D28 | The returned point | PRIMA's `x` and `f` unchanged; `value` is the objective at the point PRIMA evaluated, and `x` may differ from it by rounding (NEWUOA, UOBYQA, BOBYQA: `xbase + xopt`, clipped to the bounds for BOBYQA); exact for LINCOA and COBYLA; the cap when every value was capped (D29) (§5, §13) |
+| D29 | Capped objective | a run whose every value PRIMA saw was capped at `1e30` is `"nan_inf_f"`, `success = FALSE`, with zuprima's message, not PRIMA's convergence (§5, §6, §7) |
 
 Reasons where they are not in the section cited:
 
@@ -951,6 +978,15 @@ Reasons where they are not in the section cited:
   `zuprima_large_problem` is a `zuprima_warning`. There is no
   `result$warnings` and no class per kind of warning. `cobyla.f90:435`
   and `errstop` stay `zuprima_internal_error`.
+  Amended 2026-12-10 (#47): `rhoend`'s default is passed explicitly too,
+  as each solver's driver computes it when `RHOEND` is absent
+  (`bobyqa.f90:340` and the others: `max(EPS, min(1e-6 * rhobeg, 1e-6))`
+  of the `rhobeg` passed, which is `preproc.f90:293`'s for BOBYQA's
+  default `rhobeg`), capped at `rhobeg`; a fixed `1e-6` turned a default
+  into a refusal for narrow bounds, against this decision's principle.
+  `ctest/run-test.c` shows each solver's run with `RHOEND` absent is its
+  run with that value given; an explicit `rhoend` above `rhobeg` is still
+  refused.
 - D17 (2026-12-09, Stage 2): §4 named `R_tryCatchError()` and polling
   interrupts through `R_ToplevelExec()`. `R_ToplevelExec()` runs its
   function with no handlers established outside it, prints the error,
@@ -978,14 +1014,42 @@ Reasons where they are not in the section cited:
     points feasible to rounding error under any coarser measure, and the
     upstream fixture `chrosen6_eq` starts infeasible (§18 item 4). LINCOA
     then moves the right-hand sides; `constraint_violation` and `success`
-    still measure the constraints as given. `x0` outside the bounds by
+    still measure the constraints as given. Amended 2026-12-10 (#46):
+    `success` certifies a point within `ctol` of the constraints as given,
+    not its optimality, so after loosening, LINCOA can return the best of
+    the few feasible points it evaluated, far from the constrained
+    minimum, as a success (from `(0, 0)` with `x1 <= -0.5`: `(-1, 0)`,
+    value 1, where the minimum is 0.25); `?prima_minimize` says so and
+    advises a feasible `x0` or COBYLA. Reporting every loosened run as a
+    failure was rejected: `chrosen6_eq` starts infeasible and reaches the
+    true optimum, and no cheap rule tells the two apart. Projecting `x0`
+    onto the linear constraints before LINCOA starts, as upstream asks of
+    interfaces (`lincoa.f90:636-639`), is for after 0.1.0.
+  - Which points are evaluated (amended 2026-12-10, #45): only BOBYQA
+    keeps every point inside the bounds. LINCOA's trust-region steps
+    keep to its constraints, but its first points, `x0 ± rhobeg e_i`
+    with `rhobeg` 1 by default whatever the bounds, and its geometry
+    steps need not (`lincoa/initialize.f90`, `geometry.f90`); COBYLA's
+    points may be anywhere. `?prima_minimize` had said LINCOA keeps every
+    point inside; it now says `fn` must be defined, or return `NaN` or
+    `Inf`, outside the constraints for LINCOA and COBYLA. A bound-aware
+    default `rhobeg` for LINCOA would cover only its first points, and
+    only the bounds, and depart from PRIMA's default: for after 0.1.0. `x0` outside the bounds by
     more than rounding error is refused for every solver (§9); LINCOA
     and COBYLA start at `x0` as given, BOBYQA where it would.
   - A row of `A_ineq` or `A_eq` whose squares are all 0 is refused for
     every solver, not only LINCOA (D16): COBYLA would carry it silently,
     a constraint that holds everywhere or nowhere. So
     `"zero_linear_constraint"`, which no solver sets at the vendored
-    commit, is never reached.
+    commit, is never reached. Amended 2026-12-10 (#43): so is a row
+    whose squares sum past the largest double (entries above about
+    `1.34e154`): LINCOA divides the row and its `b` by the norm, `Inf`,
+    and loses the constraint with no warning, ending away from the
+    constrained minimum with `success` (`ctest/run-test.c`, "lincoa
+    overflow"). Rescaling such a row by a power of two was rejected:
+    PRIMA's `cstrv` and `success` would then be in scaled units, against
+    the unnormalised `constraint_violation` below, and a small `b` could
+    underflow.
   - `constraint_violation` is PRIMA's `cstrv`, unnormalised: the largest
     of 0, the bounds' violations, `A_ineq x - b_ineq`, `|A_eq x - b_eq|`
     and `nonlinear(x)`; PRIMA's C interface reports 0 for the solvers
@@ -1215,6 +1279,26 @@ Reasons where they are not in the section cited:
   every build; the test's oracle is that minimum, found by `uniroot()` on
   the derivative along the bound, and `minqa` only bounds zuprima's value
   from above.
+- D29 (2026-12-10, #42): PRIMA replaces `NaN` and every value at or above
+  `FUNCMAX = 1e30` with `1e30` (`evaluate.f90`, `moderatef()`). When every
+  value it sees is that, it sees a flat function, shrinks the trust
+  region and reports `SMALL_TR_RADIUS` with `success`; upstream's
+  `checkexit.f90` says `NAN_INF_F` cannot happen after moderation, so §6's
+  `"nan_inf_f"` and `ierr` 7 were never returned, and an `fn` that is `NaN`
+  everywhere "converged" at `x0`, through `lme4` too, as `conv = 0`, where
+  `minqa`, which caps nothing, minimises a large but finite `fn`. §7 never
+  considered every value being capped. So `zpr_finish()` sets status
+  `"nan_inf_f"`, `success = FALSE` and its own message when the run ended
+  on its own (not stopped by an error, an interrupt or the callback, and
+  not `"ftarget_reached"`, a target the user set) and PRIMA's `f` is at or
+  above `1e30`: `selectx()` prefers any point below the cap, so this
+  happens only when nothing usable was found, whatever status PRIMA gave.
+  `value` stays PRIMA's `f`, the cap, and `history$f` keeps what `fn`
+  returned; the front ends give `ierr` 7 without a change to their table.
+  The cap is `zpr_funcmax` in R, which `ctest/run-test.c` ("capped") checks
+  against PRIMA's own result for an `fn` that is always `NaN`, `Inf` or
+  `1e300`. Decided by an expert review: a design gap and a silent wrong
+  success, so blocking.
 
 ## 16. Open questions
 

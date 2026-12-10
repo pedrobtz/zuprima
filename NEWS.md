@@ -33,6 +33,22 @@ First release.
   `zuprima_invalid_argument`. An `x0` that BOBYQA would move away from or
   onto a bound is moved first, with a `zuprima_x0_adjusted` warning, and
   PRIMA's own warnings reach R as `zuprima_solver_warning`.
+* `fn` may return `NaN`, `NA` or `Inf`: PRIMA takes them, and any value at
+  or above `1e30`, as `1e30`, its cap. A run that saw nothing else found
+  no point better than another, and reports status `"nan_inf_f"` and
+  `success = FALSE` (`ierr` 7 in the `minqa` front ends, `conv` 7 for
+  `lme4`) rather than convergence at `x0` (#42).
+* `prima_control(rhoend = NULL)`, the default, is PRIMA's own:
+  `1e-6 * rhobeg` of the `rhobeg` used, at most `1e-6`. BOBYQA with
+  bounds narrower than 4 therefore runs to a finer end than a fixed
+  `1e-6`, and bounds narrower than `4e-6` no longer refuse a call that
+  sets no option (#47).
+* `control` is checked however it was made, a `prima_control()` object
+  changed since included, and a linear-constraint row whose squares
+  overflow (entries above about `1e154`), which LINCOA would silently
+  lose, is refused (#43, #44). A refusal or warning names the call as
+  written, or the function's name when it was called through `do.call()`,
+  as `lme4` calls its optimizer (#28).
 * Before PRIMA starts, `prima_minimize()` checks that the memory the
   solver may need can be allocated, and refuses a run that cannot have it
   with a `zuprima_cannot_allocate` error (fields `solver` and `bytes`),
@@ -56,7 +72,10 @@ First release.
   automatic arrays on the heap; without it BOBYQA overflowed the C stack
   from about 255 variables (#18).
 * Every export is documented, with examples. `?prima_minimize` has a table
-  of the `status` names, `?zuprima` says which objectives the solvers are
+  of the `status` names, says which solvers may evaluate `fn` outside the
+  constraints (LINCOA's first points may; only BOBYQA's never do) and that
+  LINCOA's success after loosening an infeasible start's constraints can
+  be a poor feasible point (#45, #46), `?zuprima` says which objectives the solvers are
   for (evaluations decide where each costs more than about 250
   microseconds) and how the `minqa` front ends' defaults differ from
   `prima_minimize()`'s. The Get started vignette runs, and the pkgdown site

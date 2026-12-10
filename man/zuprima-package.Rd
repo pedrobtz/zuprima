@@ -38,6 +38,9 @@ code written for \code{minqa} runs unchanged: \code{npt = n + 2} and
 PRIMA's: \code{npt = 2 * n + 1} and \code{rhobeg = 1}. The two differ in
 the number of evaluations, and may differ in the minimum they reach on a
 hard problem; to compare them, give both the same \code{npt} and \code{rhobeg}.
+PRIMA also takes \code{NaN}, \code{NA} and any value at or above \eqn{10^{30}} as
+\eqn{10^{30}}, where \code{minqa} passes them to its solver: a run that sees
+only such values ends with \code{ierr} 7, where \code{minqa} may minimise.
 }
 
 \seealso{
