@@ -157,7 +157,7 @@ bobyqa(x0, rosen, lower = c(-2, -2), upper = c(0.5, 2))
 #> [1] "Trust region radius reaches its lower bound"
 ```
 
-For `lme4`, name `"prima_lme4_bobyqa"` as the optimizer, with zuprima
+For `lme4`, name `"prima_lme4_bobyqa"` as the optimiser, with zuprima
 attached: `lmerControl(optimizer = "prima_lme4_bobyqa")`.
 
 ## Where next

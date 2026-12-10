@@ -80,7 +80,11 @@ for every variable, or one per variable; <code>-Inf</code> and <code>Inf</code> 
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Further arguments to <code>fn</code>.</p></dd>
+<dd><p>Further arguments to <code>fn</code>. As in <code>minqa</code>, an argument whose
+name begins one of the front end's own (<code>up</code> for <code>upper</code>, <code>con</code> for
+<code>control</code>) is taken by the front end: name it in full, or set
+<code>options(warnPartialMatchArgs = TRUE)</code> to be warned. The names of
+<code><a href="prima_minimize.html">prima_minimize()</a></code>'s arguments reach <code>fn</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -112,7 +116,10 @@ of the smallest distance between them, as in <code>minqa</code>; with a
 <code>zuprima_control_adjusted</code> warning if <code>rhobeg</code> was given.</p></li>
 <li><p><code>rhoend</code>: the final trust-region radius, <code>1e-6 * rhobeg</code> by default,
 of the <code>rhobeg</code> used.</p></li>
-<li><p><code>maxfun</code>: the most evaluations of <code>fn</code>, 10000 by default.</p></li>
+<li><p><code>maxfun</code>: the most evaluations of <code>fn</code>, 10000 by default, or the
+least the solver takes where that is more: \((n + 1)(n + 2) / 2 + 1\)
+for <code>uobyqa()</code>, from 140 variables, and <code>npt + 1</code> for the others.
+<code>minqa</code> runs with 10000 there.</p></li>
 <li><p><code>iprint</code>, <code>obstop</code> and <code>force.start</code> are accepted and ignored. Nothing
 is printed during a run (see <code><a href="prima_minimize.html">prima_minimize()</a></code>'s <code>callback</code> to follow
 one); <code>par</code> outside the bounds is always an error, as with <code>minqa</code>'s

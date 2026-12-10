@@ -12,6 +12,7 @@ nonlinear ones.
 prima_minimize(
   fn,
   x0,
+  ...,
   method = NULL,
   lower = NULL,
   upper = NULL,
@@ -22,8 +23,7 @@ prima_minimize(
   nonlinear = NULL,
   m_nonlinear = NULL,
   control = prima_control(),
-  callback = NULL,
-  ...
+  callback = NULL
 )
 ```
 
@@ -38,6 +38,16 @@ prima_minimize(
 
   The starting point: a numeric vector of finite values, at most 46339
   of them.
+
+- ...:
+
+  Further arguments to `fn` and `nonlinear`. They come before
+  `prima_minimize()`'s other arguments, which must be named in full, so
+  that an argument for `fn` is never taken for one of them by partial
+  matching (`up = 3` stays `fn`'s, not `upper`). An argument named `f`
+  or `x`, or exactly as one of `prima_minimize()`'s own, is still taken
+  by `prima_minimize()`: wrap `fn` in a function instead, as in
+  `function(x) fn(x, lower = 1)`.
 
 - method:
 
@@ -83,10 +93,6 @@ prima_minimize(
 
   `NULL`, or a function called at every iteration with the run's
   progress, which returns `TRUE` to stop the run (see "Callback").
-
-- ...:
-
-  Further arguments to `fn` and `nonlinear`.
 
 ## Value
 

@@ -32,7 +32,10 @@ print(x, ...)
 
 - ...:
 
-  Ignored.
+  For [`print()`](https://rdrr.io/r/base/print.html), passed on to
+  [`format()`](https://rdrr.io/r/base/format.html), so that
+  `print(x, digits = 3)` shows three digits; any other argument is
+  ignored.
 
 ## Value
 

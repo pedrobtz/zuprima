@@ -40,7 +40,12 @@ uobyqa(par, fn, control = list(), ...)
 
 - ...:
 
-  Further arguments to `fn`.
+  Further arguments to `fn`. As in `minqa`, an argument whose name
+  begins one of the front end's own (`up` for `upper`, `con` for
+  `control`) is taken by the front end: name it in full, or set
+  `options(warnPartialMatchArgs = TRUE)` to be warned. The names of
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)'s
+  arguments reach `fn`.
 
 ## Value
 
@@ -81,7 +86,10 @@ A list, as `minqa` returns (but without its class):
 - `rhoend`: the final trust-region radius, `1e-6 * rhobeg` by default,
   of the `rhobeg` used.
 
-- `maxfun`: the most evaluations of `fn`, 10000 by default.
+- `maxfun`: the most evaluations of `fn`, 10000 by default, or the least
+  the solver takes where that is more: \\(n + 1)(n + 2) / 2 + 1\\ for
+  `uobyqa()`, from 140 variables, and `npt + 1` for the others. `minqa`
+  runs with 10000 there.
 
 - `iprint`, `obstop` and `force.start` are accepted and ignored. Nothing
   is printed during a run (see

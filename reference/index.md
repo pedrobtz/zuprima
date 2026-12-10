@@ -22,4 +22,4 @@
   [`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md) :
   minqa's interface to BOBYQA, NEWUOA and UOBYQA
 - [`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
-  : BOBYQA as an optimizer for lme4
+  : BOBYQA as an optimiser for lme4

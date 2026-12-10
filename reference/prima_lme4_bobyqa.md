@@ -1,4 +1,4 @@
-# BOBYQA as an optimizer for lme4
+# BOBYQA as an optimiser for lme4
 
 `prima_lme4_bobyqa()` lets `lme4` fit a mixed model with PRIMA's BOBYQA:
 name it in `lmerControl()` or `glmerControl()`, with zuprima attached.
@@ -33,7 +33,12 @@ prima_lme4_bobyqa(par, fn, lower, upper, control = list(), ...)
 
 - ...:
 
-  Further arguments to `fn`.
+  Further arguments to `fn`. As in `minqa`, an argument whose name
+  begins one of the front end's own (`up` for `upper`, `con` for
+  `control`) is taken by the front end: name it in full, or set
+  `options(warnPartialMatchArgs = TRUE)` to be warned. The names of
+  [`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)'s
+  arguments reach `fn`.
 
 ## Value
 
