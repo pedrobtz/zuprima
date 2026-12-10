@@ -766,6 +766,8 @@ test_that(
       list(A_ineq = c(1, 1), b_ineq = NaN),
       list(A_ineq = c(1, 1), b_ineq = -Inf),
       list(A_ineq = c(1, 1), b_ineq = numeric(0)),
+      # More rows than an int counts: a compact sequence, never read.
+      list(A_ineq = c(1, 1), b_ineq = 1:2^31),
       list(A_ineq = c(1, 1), b_ineq = NULL),
       list(A_eq = c(0, 0), b_eq = 0),
       list(A_eq = c(1, NaN), b_eq = 0),
