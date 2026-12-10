@@ -10,6 +10,11 @@
   [`print(`*`<zuprima_result>`*`)`](https://pedrobtz.github.io/zuprima/reference/format.zuprima_result.md)
   : Print a result of prima_minimize()
 
+## This build
+
+- [`zuprima_info()`](https://pedrobtz.github.io/zuprima/reference/zuprima_info.md)
+  : Describe this build of zuprima
+
 ## Interfaces for other packages
 
 - [`bobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md)
