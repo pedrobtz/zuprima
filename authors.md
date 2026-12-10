@@ -14,13 +14,13 @@ Source:
 [`DESCRIPTION`](https://github.com/pedrobtz/zuprima/blob/main/DESCRIPTION)
 
 Baltazar P (2026). *zuprima: Powell's Derivative-Free Optimisation
-Solvers through 'PRIMA'*. R package version 0.0.0.9000,
+Solvers Through 'PRIMA'*. R package version 0.1.0,
 <https://pedrobtz.github.io/zuprima/>.
 
     @Manual{,
-      title = {zuprima: Powell's Derivative-Free Optimisation Solvers through 'PRIMA'},
+      title = {zuprima: Powell's Derivative-Free Optimisation Solvers Through 'PRIMA'},
       author = {Pedro Baltazar},
       year = {2026},
-      note = {R package version 0.0.0.9000},
+      note = {R package version 0.1.0},
       url = {https://pedrobtz.github.io/zuprima/},
     }
