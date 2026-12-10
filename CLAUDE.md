@@ -59,8 +59,10 @@ the `minqa` front ends
 [`uobyqa()`](https://pedrobtz.github.io/zuprima/reference/bobyqa.md),
 D23) and
 [`prima_lme4_bobyqa()`](https://pedrobtz.github.io/zuprima/reference/prima_lme4_bobyqa.md)
-for `lme4` (D24). The roadmap in `.agents/roadmap.md` takes it to
-v0.1.0.
+for `lme4` (D24). Stage 6 added the standard problem sets
+(More-Garbow-Hillstrom, Powell’s own; D25), `tools/run-benchmarks` (D26)
+and the CRAN suite’s time budget (D27). The roadmap in
+`.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -79,11 +81,18 @@ The shared commands, plus:
 R CMD INSTALL . && Rscript tools/ci-run-tests.R     # the suite as CI runs it
 ZUPRIMA_TEST_SEED=<n> Rscript tools/ci-run-tests.R  # replay a shuffled order
 ZUPRIMA_HEAVY_TESTS=true Rscript -e 'devtools::test()'  # with the heavy sets
+Rscript tools/test-times.R [tests]                  # seconds per test file (the 15 s budget)
+Rscript tools/run-benchmarks [--set mgh|powell|all] [--reps N] [--out f.csv]
 ```
 
 `tools/ci-run-tests.R` runs the installed package’s tests in its
-namespace, shuffled, with the seed printed. `tools/run-benchmarks` is
-planned (design §14).
+namespace, shuffled, with the seed printed. `tools/test-times.R` times
+the CRAN-visible suite per file (and per test with `tests`).
+`tools/run-benchmarks` runs the problem sets for zuprima’s `minqa` front
+ends, `minqa`,
+[`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)’s
+defaults and `nloptr`, and prints design §14’s measures; its results are
+recorded in §14.
 
 ``` sh
 (cd ctest && make)                  # PRIMA without R: Rosenbrock, nesting, hooks, run layer
@@ -356,7 +365,45 @@ These are fixed by the design before any code exists:
   point, the probe. `ctest/heap-test.c`: the memory estimate’s oracle
   (gfortran only: flang 23 leaks, \#22).
 
-Planned (design §13): Moré–Garbow–Hillstrom problems (Stage 6).
+- `test-problems.R`: the standard problem sets,
+  `fixtures/problems-mgh.csv` (the 35 More-Garbow-Hillstrom functions,
+  40 instances) and `fixtures/problems-powell.csv` (Powell’s ARWHEAD,
+  CHROSEN, PENALTY1, the random trigonometric problems of his NEWUOA and
+  BOBYQA papers), each with its published optimum, starting point and
+  the settings it is run with; the headers give every source and what
+  was cross-checked. The functions are `helper-mgh.R`‘s. Cheap and
+  CRAN-visible: the data checked (every published minimum is where its
+  function says; `expect_published()` accepts the published optimum and
+  refuses one beyond `rhoend`). Heavy (`skip_heavy()`): each solver on
+  each instance to the published optimum (`expect_published()`:
+  `expect_optimum()` with the paper’s printed digits allowed, and a
+  thousandth of a small minimum), `minqa` on the instances it can run,
+  evaluation counts recorded in the log, not asserted. `minqa` aborts R
+  (a C++ exception) or does not return on some of them (the fixtures’
+  `minqa` column leaves them out); `nloptr`’s Powell-derived solvers are
+  in `tools/run-benchmarks` only (D25).
+
+- The CRAN suite’s budget is 15 s of R CMD check’s time on the slowest
+  leg (Windows, run by the full profile only: 8.3 s at Stage 6, with 9.4
+  s as `Rscript tools/test-times.R` totals here without
+  `test-symbols.R`; a runner’s speed varies by half and 5 s are before
+  the first test, so keep that total under about 10 s). Measure before
+  and after adding tests, and use `Rscript tools/test-times.R tests` to
+  find the cost. testthat charges about 1 ms for every expectation that
+  passes (3 ms for `expect_true()`, `expect_false()`, `expect_null()`
+  and `expect_identical()` without `helper-fast.R`, 10 ms for
+  `expect_equal()`, `expect_error(class =)` 6 ms) and 4 to 11 ms for
+  every `test_that()`. So a test of many cases is written
+  `test_that("...", quick_expectations({ ... }))` (`helper-fast.R`: the
+  passes registered once, every failure, skip and error as they are;
+  tested in `test-helpers.R`), `invalid_refusal()`/`expect_refused()`
+  (`helper-runs.R`) catch a refusal’s class with
+  [`tryCatch()`](https://rdrr.io/r/base/conditions.html), and a loop of
+  hundreds of checks makes one expectation of a list of misses. A
+  property test over random cases draws `cases(cran, heavy)` of them,
+  and the tests that are not bit for bit take `fixture_runs()`, not
+  `read_fixtures()`: the n = 10 and the cut-off runs wait for the heavy
+  set.
 
 ## Continuous integration
 
