@@ -144,7 +144,9 @@ real(RP), intent(inout) :: pq(:)    ! PQ(NPT)
 character(len=*), parameter :: srname = 'UPDATEQ'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: pqinc(size(pq))
+real(RP), allocatable :: pqinc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (pqinc(size(pq)))
 
 ! Sizes
 n = int(size(gopt), kind(n))
@@ -251,8 +253,11 @@ real(RP), intent(inout) :: pq(:)    ! PQ(NPT)
 character(len=*), parameter :: srname = 'TRYQALT'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: galt(size(gopt))
-real(RP) :: pqalt(size(pq))
+real(RP), allocatable :: galt(:)
+real(RP), allocatable :: pqalt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (galt(size(gopt)))
+allocate (pqalt(size(pq)))
 
 ! Sizes
 n = int(size(gopt), kind(n))

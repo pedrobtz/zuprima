@@ -138,7 +138,7 @@ real(RP), intent(out) :: zmat(:, :)  ! ZMAT(NPT, NPT-N-1)
 
 ! Local variables
 character(len=*), parameter :: srname = 'RESCUE'
-integer(IK) :: ij(2, max(0, size(xpt, 2) - 2 * size(xpt, 1) - 1))
+integer(IK), allocatable :: ij(:, :)
 integer(IK) :: ip
 integer(IK) :: iq
 integer(IK) :: iter
@@ -156,32 +156,49 @@ integer(IK) :: n
 integer(IK) :: nprov
 integer(IK) :: npt
 integer(IK) :: subinfo
-logical :: mask(size(xpt, 1))
+logical, allocatable :: mask(:)
 real(RP) :: beta
 real(RP) :: bsum
-real(RP) :: den(size(xpt, 2))
+real(RP), allocatable :: den(:)
 real(RP) :: f
 real(RP) :: fbase
-real(RP) :: hcol(size(bmat, 2))
-real(RP) :: hdiag(size(xpt, 2))
+real(RP), allocatable :: hcol(:)
+real(RP), allocatable :: hdiag(:)
 real(RP) :: moderr
-real(RP) :: pqinc(size(xpt, 2))
-real(RP) :: ptsaux(2, size(xpt, 1))
-real(RP) :: ptsid(size(xpt, 2))
-real(RP) :: score(size(xpt, 2))
+real(RP), allocatable :: pqinc(:)
+real(RP), allocatable :: ptsaux(:, :)
+real(RP), allocatable :: ptsid(:)
+real(RP), allocatable :: score(:)
 real(RP) :: scoreinc
 real(RP) :: sfrac
 real(RP) :: temp
-real(RP) :: v(size(xpt, 1))
-real(RP) :: vlag(size(xpt, 1) + size(xpt, 2))
+real(RP), allocatable :: v(:)
+real(RP), allocatable :: vlag(:)
 real(RP) :: vquad
-real(RP) :: wmv(size(xpt, 1) + size(xpt, 2))
-real(RP) :: x(size(xpt, 1))
-real(RP) :: xnew(size(xpt, 1))
-real(RP) :: xopt(size(xpt, 1))
+real(RP), allocatable :: wmv(:)
+real(RP), allocatable :: x(:)
+real(RP), allocatable :: xnew(:)
+real(RP), allocatable :: xopt(:)
 real(RP) :: xp
 real(RP) :: xq
-real(RP) :: xxpt(size(xpt, 2))
+real(RP), allocatable :: xxpt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (ij(2, max(0, size(xpt, 2) - 2 * size(xpt, 1) - 1)))
+allocate (mask(size(xpt, 1)))
+allocate (den(size(xpt, 2)))
+allocate (hcol(size(bmat, 2)))
+allocate (hdiag(size(xpt, 2)))
+allocate (pqinc(size(xpt, 2)))
+allocate (ptsaux(2, size(xpt, 1)))
+allocate (ptsid(size(xpt, 2)))
+allocate (score(size(xpt, 2)))
+allocate (v(size(xpt, 1)))
+allocate (vlag(size(xpt, 1) + size(xpt, 2)))
+allocate (wmv(size(xpt, 1) + size(xpt, 2)))
+allocate (x(size(xpt, 1)))
+allocate (xnew(size(xpt, 1)))
+allocate (xopt(size(xpt, 1)))
+allocate (xxpt(size(xpt, 2)))
 
 n = int(size(xpt, 1), kind(n))
 npt = int(size(xpt, 2), kind(npt))
@@ -677,13 +694,18 @@ integer(IK) :: npt
 real(RP) :: alpha
 real(RP) :: denom
 real(RP) :: grot(2, 2)
-real(RP) :: hcol(size(bmat, 2))
+real(RP), allocatable :: hcol(:)
 real(RP) :: sqrtdn
 real(RP) :: tau
-real(RP) :: v1(size(bmat, 1))
-real(RP) :: v2(size(bmat, 1))
-real(RP) :: vlag(size(vlag_in))
+real(RP), allocatable :: v1(:)
+real(RP), allocatable :: v2(:)
+real(RP), allocatable :: vlag(:)
 real(RP) :: zknew1
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (hcol(size(bmat, 2)))
+allocate (v1(size(bmat, 1)))
+allocate (v2(size(bmat, 1)))
+allocate (vlag(size(vlag_in)))
 
 ! Sizes.
 n = int(size(bmat, 1), kind(n))

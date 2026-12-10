@@ -137,9 +137,9 @@ real(RP), intent(out) :: xhist(:, :)  ! XHIST(N, MAXXHIST)
 ! Local variables
 character(len=*), parameter :: solver = 'LINCOA'
 character(len=*), parameter :: srname = 'LINCOB'
-integer(IK) :: iact(size(bvec))
+integer(IK), allocatable :: iact(:)
 integer(IK) :: idz
-integer(IK) :: ij(2, max(0_IK, int(npt - 2 * size(x) - 1, IK)))
+integer(IK), allocatable :: ij(:, :)
 integer(IK) :: k
 integer(IK) :: knew_geo
 integer(IK) :: knew_tr
@@ -163,7 +163,7 @@ logical :: accurate_mod
 logical :: adequate_geo
 logical :: bad_trstep
 logical :: close_itpset
-logical :: evaluated(npt)
+logical, allocatable :: evaluated(:)
 logical :: feasible
 logical :: improve_geo
 logical :: qalt_better(3)
@@ -173,41 +173,69 @@ logical :: small_trrad
 logical :: terminate
 logical :: trfail
 logical :: ximproved
-real(RP) :: b(size(bvec))
-real(RP) :: bmat(size(x), npt + size(x))
-real(RP) :: cfilt(maxfilt)
-real(RP) :: constr(count(xl > -BOUNDMAX) + count(xu < BOUNDMAX) + 2 * size(beq) + size(bineq))
-real(RP) :: constr_leq(size(beq))
-real(RP) :: cval(npt)
-real(RP) :: d(size(x))
+real(RP), allocatable :: b(:)
+real(RP), allocatable :: bmat(:, :)
+real(RP), allocatable :: cfilt(:)
+real(RP), allocatable :: constr(:)
+real(RP), allocatable :: constr_leq(:)
+real(RP), allocatable :: cval(:)
+real(RP), allocatable :: d(:)
 real(RP) :: delbar
 real(RP) :: delta
-real(RP) :: distsq(npt)
+real(RP), allocatable :: distsq(:)
 real(RP) :: dnorm
 real(RP) :: dnorm_rec(3)  ! Powell's implementation: DNORM_REC(5)
-real(RP) :: ffilt(maxfilt)
-real(RP) :: fval(npt)
-real(RP) :: galt(size(x))
+real(RP), allocatable :: ffilt(:)
+real(RP), allocatable :: fval(:)
+real(RP), allocatable :: galt(:)
 real(RP) :: gamma3
-real(RP) :: gopt(size(x))
-real(RP) :: hq(size(x), size(x))
+real(RP), allocatable :: gopt(:)
+real(RP), allocatable :: hq(:, :)
 real(RP) :: moderr
 real(RP) :: moderr_alt
-real(RP) :: pq(npt)
-real(RP) :: pqalt(npt)
-real(RP) :: qfac(size(x), size(x))
+real(RP), allocatable :: pq(:)
+real(RP), allocatable :: pqalt(:)
+real(RP), allocatable :: qfac(:, :)
 real(RP) :: qred
 real(RP) :: ratio
-real(RP) :: rescon(size(bvec))
-real(RP) :: rfac(size(x), size(x))
+real(RP), allocatable :: rescon(:)
+real(RP), allocatable :: rfac(:, :)
 real(RP) :: rho
-real(RP) :: xbase(size(x))
-real(RP) :: xdrop(size(x))
-real(RP) :: xfilt(size(x), maxfilt)
-real(RP) :: xosav(size(x))
-real(RP) :: xpt(size(x), npt)
-real(RP) :: zmat(npt, npt - size(x) - 1)
+real(RP), allocatable :: xbase(:)
+real(RP), allocatable :: xdrop(:)
+real(RP), allocatable :: xfilt(:, :)
+real(RP), allocatable :: xosav(:)
+real(RP), allocatable :: xpt(:, :)
+real(RP), allocatable :: zmat(:, :)
 real(RP), parameter :: trtol = 1.0E-2_RP  ! Convergence tolerance of trust-region subproblem solver
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (iact(size(bvec)))
+allocate (ij(2, max(0_IK, int(npt - 2 * size(x) - 1, IK))))
+allocate (evaluated(npt))
+allocate (b(size(bvec)))
+allocate (bmat(size(x), npt + size(x)))
+allocate (cfilt(maxfilt))
+allocate (constr(count(xl > -BOUNDMAX) + count(xu < BOUNDMAX) + 2 * size(beq) + size(bineq)))
+allocate (constr_leq(size(beq)))
+allocate (cval(npt))
+allocate (d(size(x)))
+allocate (distsq(npt))
+allocate (ffilt(maxfilt))
+allocate (fval(npt))
+allocate (galt(size(x)))
+allocate (gopt(size(x)))
+allocate (hq(size(x), size(x)))
+allocate (pq(npt))
+allocate (pqalt(npt))
+allocate (qfac(size(x), size(x)))
+allocate (rescon(size(bvec)))
+allocate (rfac(size(x), size(x)))
+allocate (xbase(size(x)))
+allocate (xdrop(size(x)))
+allocate (xfilt(size(x), maxfilt))
+allocate (xosav(size(x)))
+allocate (xpt(size(x), npt))
+allocate (zmat(npt, npt - size(x) - 1))
 
 ! Sizes.
 m = int(size(bvec), kind(m))

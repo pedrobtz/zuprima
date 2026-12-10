@@ -1,4 +1,4 @@
-zuprima patch 1 of 3 for PRIMA (design section 8.2, item 1): errstop() and
+zuprima patch 1 of 4 for PRIMA (design section 8.2, item 1): errstop() and
 warning() call C instead of writing to STDERR and ending with ERROR STOP.
 
 errstop() ends in ERROR STOP, which inside R ends the R process, and it and

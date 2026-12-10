@@ -80,11 +80,14 @@ integer(IK) :: maxhist
 integer(IK) :: maxxhist
 integer(IK) :: n
 integer(IK) :: subinfo
-real(RP) :: constr(size(conmat, 1))
+real(RP), allocatable :: constr(:)
 real(RP) :: cstrv
 real(RP) :: f
-real(RP) :: x(size(x0))
+real(RP), allocatable :: x(:)
 real(RP), parameter :: itol = TENTH
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (constr(size(conmat, 1)))
+allocate (x(size(x0)))
 
 ! Sizes
 m_lcon = int(size(bvec), kind(m_lcon))
@@ -283,7 +286,9 @@ integer(IK) :: i
 integer(IK) :: m
 integer(IK) :: maxfilt
 integer(IK) :: n
-real(RP) :: x(size(sim, 1))
+real(RP), allocatable :: x(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x(size(sim, 1)))
 
 ! Sizes
 m = int(size(conmat, 1), kind(m))

@@ -24,12 +24,11 @@ test_that("the build fields are zpr_build()'s and the list is in its fixed order
       names(info),
       c(
         "version", "prima_commit", "prima_commit_date", "prima_release",
-        "patches", "fortran", "fma", "heap_flag"
+        "patches", "fortran", "fma"
       )
     )
     expect_identical(info$fortran, build$fortran)
     expect_identical(info$fma, build$fma_probe != 0)
-    expect_identical(info$heap_flag, build$heap_flag)
     expect_identical(info$version, as.character(utils::packageVersion("zuprima")))
     expect_false(is.object(info))
   })

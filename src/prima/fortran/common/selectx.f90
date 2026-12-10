@@ -58,17 +58,22 @@ real(RP), intent(inout), optional :: confilt(:, :)  ! (M, MAXFILT)
 
 ! Local variables
 character(len=*), parameter :: srname = 'SAVEFILT'
-integer(IK) :: index_to_keep(size(ffilt))
+integer(IK), allocatable :: index_to_keep(:)
 integer(IK) :: kworst
 integer(IK) :: m
 integer(IK) :: maxfilt
 integer(IK) :: n
-logical :: keep(nfilt)
-real(RP) :: cfilt_shifted(size(ffilt))
+logical, allocatable :: keep(:)
+real(RP), allocatable :: cfilt_shifted(:)
 real(RP) :: cref
 real(RP) :: fref
-real(RP) :: phi(size(ffilt))
+real(RP), allocatable :: phi(:)
 real(RP) :: phimax
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (index_to_keep(size(ffilt)))
+allocate (keep(nfilt))
+allocate (cfilt_shifted(size(ffilt)))
+allocate (phi(size(ffilt)))
 
 ! Sizes
 if (present(constr)) then
@@ -242,12 +247,15 @@ integer(IK) :: kopt
 ! Local variables
 character(len=*), parameter :: srname = 'SELECTX'
 integer(IK) :: nhist
-real(RP) :: chist_shifted(size(fhist))
+real(RP), allocatable :: chist_shifted(:)
 real(RP) :: cmin
 real(RP) :: cref
 real(RP) :: fref
-real(RP) :: phi(size(fhist))
+real(RP), allocatable :: phi(:)
 real(RP) :: phimin
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (chist_shifted(size(fhist)))
+allocate (phi(size(fhist)))
 
 ! Sizes
 nhist = int(size(fhist), IK)

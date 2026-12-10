@@ -61,10 +61,15 @@ integer(IK) :: knew
 character(len=*), parameter :: srname = 'SETDROP_TR'
 integer(IK) :: n
 integer(IK) :: npt
-real(RP) :: den(size(xpt, 2))
-real(RP) :: distsq(size(xpt, 2))
-real(RP) :: score(size(xpt, 2))
-real(RP) :: weight(size(xpt, 2))
+real(RP), allocatable :: den(:)
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: score(:)
+real(RP), allocatable :: weight(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (den(size(xpt, 2)))
+allocate (distsq(size(xpt, 2)))
+allocate (score(size(xpt, 2)))
+allocate (weight(size(xpt, 2)))
 
 ! Sizes
 n = int(size(xpt, 1), kind(npt))
@@ -289,25 +294,38 @@ integer(IK) :: k
 integer(IK) :: m
 integer(IK) :: n
 integer(IK) :: npt
-integer(IK) :: rstat(size(amat, 2))
+integer(IK), allocatable :: rstat(:)
 logical :: take_pgstp
 real(RP) :: cstrv
 real(RP) :: cvtol
-real(RP) :: dderiv(size(xpt, 2))
-real(RP) :: den(size(xpt, 2))
+real(RP), allocatable :: dderiv(:)
+real(RP), allocatable :: den(:)
 real(RP) :: denabs
-real(RP) :: distsq(size(xpt, 2))
-real(RP) :: glag(size(xpt, 1))
-real(RP) :: gstp(size(xpt, 1))
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: glag(:)
+real(RP), allocatable :: gstp(:)
 real(RP) :: gnorm
-real(RP) :: pglag(size(xpt, 1))
-real(RP) :: pgstp(size(xpt, 1))
-real(RP) :: pqlag(size(xpt, 2))
+real(RP), allocatable :: pglag(:)
+real(RP), allocatable :: pgstp(:)
+real(RP), allocatable :: pqlag(:)
 real(RP) :: scaling
-real(RP) :: stplen(size(xpt, 2))
+real(RP), allocatable :: stplen(:)
 real(RP) :: tol
-real(RP) :: vlagabs(size(xpt, 2))
-real(RP) :: xopt(size(xpt, 1))
+real(RP), allocatable :: vlagabs(:)
+real(RP), allocatable :: xopt(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (rstat(size(amat, 2)))
+allocate (dderiv(size(xpt, 2)))
+allocate (den(size(xpt, 2)))
+allocate (distsq(size(xpt, 2)))
+allocate (glag(size(xpt, 1)))
+allocate (gstp(size(xpt, 1)))
+allocate (pglag(size(xpt, 1)))
+allocate (pgstp(size(xpt, 1)))
+allocate (pqlag(size(xpt, 2)))
+allocate (stplen(size(xpt, 2)))
+allocate (vlagabs(size(xpt, 2)))
+allocate (xopt(size(xpt, 1)))
 
 ! Sizes.
 m = int(size(amat, 2), kind(m))

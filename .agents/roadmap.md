@@ -601,7 +601,10 @@ returns found #34, fixed here with its test. The rest is #35, under
   `-mmlir`: `configure` gives flang `-mmlir -fdynamic-heap-array`, which
   keeps PRIMA's automatic arrays off the C stack, as upstream's own
   build does; without it BOBYQA overflows an 8 MB stack from about 255
-  variables (design D19, #18).
+  variables (design D19, #18). Replaced 2026-12-10 (#74, design D31):
+  CRAN's incoming pretest reported the NOTE, and a pretest reads no
+  `cran-comments.md`. `tools/patches/0004` makes PRIMA's automatic arrays
+  allocatable, the flag is gone, and `cran-comments.md` lists one NOTE.
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
 
 **Done 2026-12-10.** `devtools::check(args = "--as-cran")` with

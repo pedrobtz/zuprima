@@ -52,14 +52,19 @@ integer(IK) :: jdrop
 ! Local variables
 character(len=*), parameter :: srname = 'SETDROP_TR'
 integer(IK) :: n
-real(RP) :: distsq(size(sim, 2))
-real(RP) :: weight(size(sim, 2))
-real(RP) :: score(size(sim, 2))
-real(RP) :: simid(size(simi, 1))
+real(RP), allocatable :: distsq(:)
+real(RP), allocatable :: weight(:)
+real(RP), allocatable :: score(:)
+real(RP), allocatable :: simid(:)
 !real(RP) :: sigbar(size(sim, 1))
 !real(RP) :: veta(size(sim, 1))
 !real(RP) :: vsig(size(sim, 1))
 real(RP), parameter :: itol = TENTH
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (distsq(size(sim, 2)))
+allocate (weight(size(sim, 2)))
+allocate (score(size(sim, 2)))
+allocate (simid(size(simi, 1)))
 
 ! Sizes
 n = int(size(sim, 1), kind(n))
@@ -232,10 +237,13 @@ character(len=*), parameter :: srname = 'GEOSTEP'
 integer(IK) :: m
 integer(IK) :: m_lcon
 integer(IK) :: n
-real(RP) :: A(size(simi, 1), size(conmat, 1))
+real(RP), allocatable :: A(:, :)
 real(RP) :: cvnd
 real(RP) :: cvpd
-real(RP) :: g(size(simi, 1))
+real(RP), allocatable :: g(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (A(size(simi, 1), size(conmat, 1)))
+allocate (g(size(simi, 1)))
 
 ! Sizes
 m_lcon = int(size(bvec), kind(m_lcon))

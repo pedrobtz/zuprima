@@ -69,11 +69,13 @@ real(C_DOUBLE), pointer :: xl_loc_interm(:)
 real(C_DOUBLE), pointer :: xu_loc_interm(:)
 real(RP) :: f_loc
 real(RP) :: ftarget_loc
-real(RP) :: x_loc(n)
+real(RP), allocatable :: x_loc(:)
 real(RP), allocatable :: rhobeg_loc
 real(RP), allocatable :: rhoend_loc
 real(RP), allocatable :: xl_loc(:)
 real(RP), allocatable :: xu_loc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x_loc(n))
 
 ! Read the inputs and convert them to the Fortran side types
 
@@ -168,8 +170,10 @@ real(RP), intent(out) :: f_sub
 
 ! Local variables
 procedure(COBJ), pointer :: obj_ptr
-real(C_DOUBLE) :: x_sub_loc(size(x_sub))
+real(C_DOUBLE), allocatable :: x_sub_loc(:)
 real(C_DOUBLE) :: f_sub_loc
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x_sub_loc(size(x_sub)))
 
 ! Read the inputs and convert them to the types specified in COBJ
 x_sub_loc = real(x_sub, kind(x_sub_loc))
@@ -217,8 +221,10 @@ integer(C_INT) :: tr_loc
 logical(C_BOOL) :: terminate_loc
 real(C_DOUBLE) :: cstrv_sub_loc
 real(C_DOUBLE) :: f_sub_loc
-real(C_DOUBLE) :: x_sub_loc(size(x_sub))
+real(C_DOUBLE), allocatable :: x_sub_loc(:)
 real(C_DOUBLE), allocatable :: nlconstr_sub_loc(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (x_sub_loc(size(x_sub)))
 
 ! Read the inputs and convert them to the types specified in CCALLBACK
 n_sub_loc = size(x_sub)

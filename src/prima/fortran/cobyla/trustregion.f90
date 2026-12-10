@@ -82,15 +82,21 @@ real(RP) :: d(size(A, 1))   ! D(N)
 ! Local variables
 character(len=*), parameter :: srname = 'TRSTLP'
 integer(IK) :: i
-integer(IK) :: iact(size(b) + 1)
+integer(IK), allocatable :: iact(:)
 integer(IK) :: m
 integer(IK) :: n
 integer(IK) :: nact
-real(RP) :: A_aug(size(A, 1), size(A, 2) + 1)
-real(RP) :: b_aug(size(b) + 1)
+real(RP), allocatable :: A_aug(:, :)
+real(RP), allocatable :: b_aug(:)
 real(RP) :: modscal
-real(RP) :: vmultc(size(b) + 1)
-real(RP) :: z(size(d), size(d))
+real(RP), allocatable :: vmultc(:)
+real(RP), allocatable :: z(:, :)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (iact(size(b) + 1))
+allocate (A_aug(size(A, 1), size(A, 2) + 1))
+allocate (b_aug(size(b) + 1))
+allocate (vmultc(size(b) + 1))
+allocate (z(size(d), size(d)))
 
 ! Sizes
 m = int(size(A, 2), kind(m))
@@ -194,23 +200,33 @@ integer(IK) :: nactsav
 integer(IK) :: nfail
 real(RP) :: cviol
 !real(RP) :: cvold
-real(RP) :: cvsabs(size(b))
-real(RP) :: cvshift(size(b))
+real(RP), allocatable :: cvsabs(:)
+real(RP), allocatable :: cvshift(:)
 real(RP) :: dd
-real(RP) :: dnew(size(d))
-real(RP) :: dold(size(d))
+real(RP), allocatable :: dnew(:)
+real(RP), allocatable :: dold(:)
 real(RP) :: frac
-real(RP) :: fracmult(size(vmultc))
+real(RP), allocatable :: fracmult(:)
 real(RP) :: optnew
 real(RP) :: optold
 real(RP) :: sd
-real(RP) :: sdirn(size(d))
+real(RP), allocatable :: sdirn(:)
 real(RP) :: sqrtd
 real(RP) :: ss
 real(RP) :: step
-real(RP) :: vmultd(size(vmultc))
-real(RP) :: zdasav(size(z, 2))
-real(RP) :: zdota(size(z, 2))
+real(RP), allocatable :: vmultd(:)
+real(RP), allocatable :: zdasav(:)
+real(RP), allocatable :: zdota(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (cvsabs(size(b)))
+allocate (cvshift(size(b)))
+allocate (dnew(size(d)))
+allocate (dold(size(d)))
+allocate (fracmult(size(vmultc)))
+allocate (sdirn(size(d)))
+allocate (vmultd(size(vmultc)))
+allocate (zdasav(size(z, 2)))
+allocate (zdota(size(z, 2)))
 
 ! Sizes
 mcon = int(size(A, 2), kind(mcon))

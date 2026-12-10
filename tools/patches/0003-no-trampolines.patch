@@ -1,4 +1,4 @@
-zuprima patch 3 of 3 for PRIMA (design section 8.2, item 4): no
+zuprima patch 3 of 4 for PRIMA (design section 8.2, item 4): no
 trampolines, so no executable stack.
 
 Each solver's C interface (c/<solver>_c.f90) wraps the C objective and the

@@ -1,0 +1,397 @@
+#!/usr/bin/env Rscript
+# Writes tools/patches/0004-allocatable-work-arrays.patch (design section
+# 8.2, item 5; D31): every automatic array of PRIMA's Fortran becomes an
+# allocatable array with the same bounds, allocated where its procedure's
+# executable statements begin. flang puts automatic arrays on the C stack,
+# where PRIMA's overflow it at moderate sizes; an allocatable array is on
+# the heap with every compiler, and no compiler flag is needed (#74).
+#
+# Usage: tools/patches/make-0004
+#
+# Run it from anywhere when the pin or patches 0001 to 0003 change, then
+# FC_PP=gfortran tools/vendor-prima and tools/vendor-verify --upstream,
+# and check with ctest's stack-check (flang) that no automatic array is
+# left. Never edit the patch by hand: change this script and re-run it.
+#
+# It takes the pinned commit from tools/vendor-prima (PRIMA_REPO,
+# PRIMA_COMMIT) and fetches it with git, or uses PRIMA_SOURCE, a checkout
+# of it; applies the patches before 0004, as tools/vendor-prima does;
+# rewrites the .f90 files that tools/vendor-prima vendors; and writes git's
+# diff under the header below. Needs git and patch.
+#
+# What it rewrites, procedure by procedure (interface bodies and derived
+# types are left alone): a local array whose type is real, integer or
+# logical, with bounds that are not constant and none of the attributes
+# intent, allocatable, pointer, parameter, save, value, target, dimension
+# or optional. Dummy arguments and function results are left as they are
+# (flang 23 puts function results on the heap). A bound is constant when
+# its names are only intrinsics and constants or fixed-size arrays of the
+# same file. Its declaration becomes `<type>, allocatable :: <name>(:, ...)`
+# and `allocate (<name>(<bounds>))` follows the procedure's last
+# specification statement, in the order of the declarations, so a bound
+# that asks the size of an earlier array finds it allocated. Fortran
+# deallocates a local allocatable array when the procedure returns. The
+# script stops on a declaration it cannot rewrite: one that continues on
+# another line, or one in a .F90 file (pre-processed after patching).
+
+args <- commandArgs(trailingOnly = TRUE)
+if (length(args)) {
+  stop("usage: tools/patches/make-0004", call. = FALSE)
+}
+script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE))
+root <- normalizePath(file.path(dirname(script), "..", ".."))
+out_file <- file.path(root, "tools", "patches", "0004-allocatable-work-arrays.patch")
+
+run <- function(cmd, args, ...) {
+  status <- system2(cmd, args, ...)
+  if (!identical(status, 0L) && !identical(status, 0)) {
+    stop(cmd, " ", paste(args, collapse = " "), " failed", call. = FALSE)
+  }
+}
+git <- function(dir, ...) {
+  run("git", c("-C", shQuote(dir), ...))
+}
+
+# 1. Upstream at the pin, with the patches before this one.
+vendor <- readLines(file.path(root, "tools", "vendor-prima"))
+pin <- function(name) {
+  line <- grep(paste0("^", name, "="), vendor, value = TRUE)
+  stopifnot(length(line) == 1L)
+  sub(paste0("^", name, "="), "", line)
+}
+repo <- pin("PRIMA_REPO")
+commit <- pin("PRIMA_COMMIT")
+
+work <- tempfile("make-0004-")
+dir.create(work)
+on.exit(unlink(work, recursive = TRUE), add = TRUE)
+tree <- file.path(work, "prima")
+dir.create(tree)
+source_dir <- Sys.getenv("PRIMA_SOURCE")
+if (nzchar(source_dir)) {
+  have <- system2("git", c("-C", shQuote(source_dir), "rev-parse", "HEAD"), stdout = TRUE)
+  if (!identical(have, commit)) {
+    stop("PRIMA_SOURCE is at ", have, ", not ", commit, call. = FALSE)
+  }
+  fetched <- source_dir
+} else {
+  fetched <- file.path(work, "git")
+  run("git", c("-c", "init.defaultBranch=main", "init", "-q", shQuote(fetched)))
+  git(fetched, "fetch", "-q", "--depth", "1", repo, commit)
+  git(fetched, "checkout", "-q", "FETCH_HEAD")
+}
+run("sh", c("-c", shQuote(sprintf(
+  "git -C %s archive --format=tar HEAD | tar -xf - -C %s",
+  shQuote(fetched), shQuote(tree)
+))))
+patches <- sort(list.files(file.path(root, "tools", "patches"), "^[0-9]{4}-.*\\.patch$"))
+for (p in patches[patches < "0004"]) {
+  run("patch", c("-s", "-d", shQuote(tree), "-p1", "--forward", "--no-backup-if-mismatch"),
+    stdin = file.path(root, "tools", "patches", p)
+  )
+}
+git(tree, "-c", "init.defaultBranch=main", "init", "-q")
+git(tree, "add", "-A")
+git(tree, "-c", "user.name=zuprima", "-c", "user.email=zuprima@invalid", "commit", "-q", "-m", "upstream")
+
+# 2. The files tools/vendor-prima vendors.
+solvers <- c("bobyqa", "cobyla", "lincoa", "newuoa", "uobyqa")
+listed <- function(dir) {
+  f <- trimws(sub("[[:space:]].*$", "", readLines(file.path(tree, dir, "ffiles.txt"))))
+  file.path(dir, f[nzchar(f)])
+}
+files <- c(
+  listed("fortran/common"),
+  unlist(lapply(file.path("fortran", solvers), listed)),
+  "c/cintrf.f90", sprintf("c/%s_c.f90", solvers)
+)
+
+# 3. The rewrite.
+
+# A line's code, without its comment; quotes are respected.
+code_of <- function(line) {
+  if (!grepl("!", line, fixed = TRUE)) {
+    return(line)
+  }
+  chars <- strsplit(line, "")[[1]]
+  quote <- ""
+  for (i in seq_along(chars)) {
+    ch <- chars[[i]]
+    if (!nzchar(quote)) {
+      if (ch == "!") {
+        return(substr(line, 1L, i - 1L))
+      }
+      if (ch == "'" || ch == "\"") {
+        quote <- ch
+      }
+    } else if (ch == quote) {
+      quote <- ""
+    }
+  }
+  line
+}
+
+# Splits at the commas outside parentheses.
+split_top <- function(s) {
+  chars <- strsplit(s, "")[[1]]
+  depth <- 0L
+  parts <- character()
+  cur <- ""
+  for (ch in chars) {
+    if (ch == "(") depth <- depth + 1L
+    if (ch == ")") depth <- depth - 1L
+    if (ch == "," && depth == 0L) {
+      parts <- c(parts, cur)
+      cur <- ""
+    } else {
+      cur <- paste0(cur, ch)
+    }
+  }
+  trimws(c(parts, cur))
+}
+
+# The file's statements: first and last line, and the code joined over
+# continuation lines.
+statements <- function(lines) {
+  first <- integer()
+  last <- integer()
+  text <- character()
+  i <- 1L
+  while (i <= length(lines)) {
+    start <- i
+    code <- trimws(code_of(lines[[i]]), "right")
+    while (endsWith(code, "&")) {
+      i <- i + 1L
+      nxt <- trimws(code_of(lines[[i]]))
+      if (!nzchar(nxt)) next
+      code <- paste0(sub("&$", "", code), sub("^&", "", nxt))
+    }
+    first <- c(first, start)
+    last <- c(last, i)
+    text <- c(text, trimws(code))
+    i <- i + 1L
+  }
+  data.frame(first = first, last = last, text = text, stringsAsFactors = FALSE)
+}
+
+intrinsics <- c(
+  "size", "max", "min", "int", "nint", "real", "sqrt", "kind", "len",
+  "abs", "lbound", "ubound"
+)
+names_in <- function(s) {
+  s <- gsub("\\b[0-9]+(\\.[0-9]*)?([ed][+-]?[0-9]+)?(_[a-z0-9]+)?", " ", tolower(s), perl = TRUE)
+  ids <- regmatches(s, gregexpr("[a-z_][a-z0-9_]*", s))[[1]]
+  setdiff(unique(ids), intrinsics)
+}
+
+decl_re <- paste0(
+  "^(\\s*)(real|integer|logical)(\\s*\\((?:[^()]|\\([^()]*\\))*\\))?",
+  "\\s*((?:,[^:]*)?)::\\s*(.*)$"
+)
+kept_attrs <- "intent|allocatable|pointer|parameter|save|value|target|dimension|optional"
+proc_re <- paste0(
+  "^(?:(?:pure|elemental|impure|recursive|non_recursive)\\s+|",
+  "(?:real|integer|logical|character|complex|type)\\s*(?:\\((?:[^()]|\\([^()]*\\))*\\))?\\s+)*",
+  "(subroutine|function)\\s+([a-z_][a-z0-9_]*)\\s*(?:\\(([^)]*)\\))?(.*)$"
+)
+spec_re <- paste0(
+  "^(use\\b|implicit\\b|import\\b|external\\b|intrinsic\\b|save\\b|parameter\\s*\\(|",
+  "data\\b|dimension\\b|optional\\b|intent\\s*\\(|procedure\\s*\\(|",
+  "(real|integer|logical|character|complex|type\\s*\\(|class\\s*\\().*::)"
+)
+note <- "! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004)."
+
+# One allocate statement, continued over lines past 132 characters.
+allocate_lines <- function(indent, name, bounds) {
+  line <- sprintf("%sallocate (%s(%s))", indent, name, paste(bounds, collapse = ", "))
+  if (nchar(line) <= 132L) {
+    return(line)
+  }
+  head <- sprintf("%sallocate (%s(%s, &", indent, name, bounds[[1]])
+  mid <- sprintf("%s    & %s, &", indent, bounds[-c(1L, length(bounds))])
+  tail <- sprintf("%s    & %s))", indent, bounds[[length(bounds)]])
+  c(head, mid, tail)
+}
+
+rewrite <- function(path) {
+  lines <- readLines(path, warn = FALSE)
+  st <- statements(lines)
+  lower <- tolower(st$text)
+  # Names of the file's constants and fixed-size arrays.
+  constants <- character()
+  for (k in which(grepl("::", lower) & grepl("parameter", sub("::.*$", "", lower)))) {
+    ents <- split_top(sub("^.*?::", "", lower[[k]]))
+    constants <- c(constants, sub("^([a-z_][a-z0-9_]*).*$", "\\1", ents))
+  }
+  out <- character()
+  converted <- 0L
+  scope <- NULL # the procedure whose specification part is being read
+  in_interface <- 0L
+  in_type <- FALSE
+  flush <- function() {
+    if (!is.null(scope) && !scope$done && length(scope$alloc)) {
+      at <- scope$last_spec
+      block <- c(paste0(scope$indent, note), unlist(scope$alloc))
+      out <<- append(out, block, after = at)
+    }
+    if (!is.null(scope)) scope$done <<- TRUE
+  }
+  for (k in seq_len(nrow(st))) {
+    phys <- lines[st$first[[k]]:st$last[[k]]]
+    s <- lower[[k]]
+    if (!nzchar(s)) {
+      out <- c(out, phys)
+      next
+    }
+    if (in_type) {
+      if (grepl("^end\\s*type\\b", s, perl = TRUE)) in_type <- FALSE
+      out <- c(out, phys)
+      next
+    }
+    if (grepl("^(abstract\\s+)?interface\\b", s, perl = TRUE)) in_interface <- in_interface + 1L
+    if (in_interface > 0L) {
+      if (grepl("^end\\s*interface\\b", s, perl = TRUE)) in_interface <- in_interface - 1L
+      out <- c(out, phys)
+      if (!is.null(scope) && !scope$done) scope$last_spec <- length(out)
+      next
+    }
+    if (grepl("^type\\s*(,[^:]*)?::\\s*[a-z_]|^type\\s+[a-z_][a-z0-9_]*\\s*$", s, perl = TRUE)) {
+      in_type <- TRUE
+      out <- c(out, phys)
+      next
+    }
+    if (grepl("^end\\s*(subroutine|function)\\b", s, perl = TRUE)) {
+      flush()
+      scope <- NULL
+      out <- c(out, phys)
+      next
+    }
+    if (!grepl("^(end|module\\s+procedure)\\b", s, perl = TRUE) && grepl(proc_re, s, perl = TRUE)) {
+      flush()
+      m <- regmatches(s, regexec(proc_re, s, perl = TRUE))[[1]]
+      dummies <- if (nzchar(m[[4]])) split_top(m[[4]]) else character()
+      res <- regmatches(m[[5]], regexec("result\\s*\\(\\s*([a-z_][a-z0-9_]*)", m[[5]], perl = TRUE))[[1]]
+      result <- if (length(res)) res[[2]] else if (m[[2]] == "function") m[[3]] else character()
+      out <- c(out, phys)
+      scope <- new.env()
+      scope$dummies <- c(dummies, result)
+      scope$fixed <- character()
+      scope$alloc <- list()
+      scope$last_spec <- length(out)
+      scope$done <- FALSE
+      scope$indent <- ""
+      next
+    }
+    if (is.null(scope) || scope$done) {
+      out <- c(out, phys)
+      next
+    }
+    if (!grepl(spec_re, s, perl = TRUE)) {
+      # The first executable statement (or contains).
+      flush()
+      out <- c(out, phys)
+      next
+    }
+    d <- regmatches(st$text[[k]], regexec(decl_re, st$text[[k]], perl = TRUE))[[1]]
+    attrs <- if (length(d)) tolower(d[[5]]) else ""
+    if (!length(d) || grepl(kept_attrs, attrs)) {
+      out <- c(out, phys)
+      scope$last_spec <- length(out)
+      next
+    }
+    keep <- character()
+    new <- character()
+    for (ent in split_top(d[[6]])) {
+      em <- regmatches(ent, regexec("^([A-Za-z_][A-Za-z0-9_]*)\\s*\\((.*)\\)$", ent, perl = TRUE))[[1]]
+      if (!length(em) || tolower(em[[2]]) %in% scope$dummies) {
+        keep <- c(keep, ent)
+        next
+      }
+      bounds <- split_top(em[[3]])
+      ids <- names_in(em[[3]])
+      if (all(ids %in% c(constants, scope$fixed))) {
+        scope$fixed <- c(scope$fixed, tolower(em[[2]]))
+        keep <- c(keep, ent)
+        next
+      }
+      if (st$first[[k]] != st$last[[k]]) {
+        stop(path, ":", st$first[[k]], ": an automatic array in a continued declaration", call. = FALSE)
+      }
+      indent <- sub("^(\\s*).*$", "\\1", phys[[1]])
+      scope$indent <- indent
+      new <- c(new, sprintf(
+        "%s%s%s%s, allocatable :: %s(%s)", indent, d[[3]], d[[4]], trimws(d[[5]]), em[[2]],
+        paste(rep(":", length(bounds)), collapse = ", ")
+      ))
+      scope$alloc <- c(scope$alloc, list(allocate_lines(indent, em[[2]], bounds)))
+      converted <- converted + 1L
+    }
+    if (!length(new)) {
+      out <- c(out, phys)
+    } else {
+      comment <- substring(phys[[1]], nchar(code_of(phys[[1]])) + 1L)
+      if (length(keep)) {
+        out <- c(out, sprintf(
+          "%s%s%s%s :: %s%s", sub("^(\\s*).*$", "\\1", phys[[1]]), d[[3]], d[[4]],
+          trimws(d[[5]]), paste(keep, collapse = ", "), comment
+        ), new)
+      } else {
+        new[[1]] <- paste0(new[[1]], comment)
+        out <- c(out, new)
+      }
+    }
+    scope$last_spec <- length(out)
+  }
+  flush()
+  if (converted) {
+    writeLines(out, path)
+  }
+  converted
+}
+
+counts <- vapply(files, function(f) {
+  path <- file.path(tree, f)
+  if (endsWith(f, ".F90")) {
+    n <- rewrite(path)
+    if (n) {
+      stop(f, ": automatic arrays in a pre-processed file", call. = FALSE)
+    }
+    return(0L)
+  }
+  rewrite(path)
+}, integer(1))
+cat(sprintf("%4d  %s\n", counts[counts > 0], names(counts)[counts > 0]), sep = "")
+cat(sprintf("%d automatic arrays made allocatable in %d files\n", sum(counts), sum(counts > 0)))
+if (!sum(counts)) {
+  stop("no automatic array found", call. = FALSE)
+}
+
+# 4. The patch: the header, then git's diff.
+header <- c(
+  "zuprima patch 4 of 4 for PRIMA (design section 8.2, item 5; D31): no",
+  "automatic arrays, so that flang keeps PRIMA's work arrays off the C stack.",
+  "",
+  "PRIMA declares most of its work arrays as automatic arrays, whose bounds",
+  "depend on the arguments: XPT(N, NPT) and BMAT(N, NPT + N) in BOBYQB, the",
+  "filter CONFILT(M, MAXFILT) in COBYLB. gfortran puts automatic arrays on",
+  "the heap. flang puts them on the C stack, where BOBYQA overflowed R's",
+  "8 MB stack from 255 variables and COBYLA from 513 constraints (#18).",
+  "flang moves them to the heap only under -mmlir -fdynamic-heap-array,",
+  "which R CMD check reports as a non-portable flag (#74).",
+  "",
+  "Each automatic array becomes an allocatable array with the same bounds,",
+  "allocated after the procedure's last specification statement, in the",
+  "order of the declarations. Fortran deallocates it when the procedure",
+  "returns. The values computed are the same. Dummy arguments and function",
+  "results are left as they are.",
+  "",
+  "Generated by tools/patches/make-0004 from upstream with patches 0001 to",
+  "0003 applied: re-run it, never edit this file. Applied by",
+  "tools/vendor-prima to the upstream tree, before pre-processing."
+)
+diff <- system2("git", c(
+  "-C", shQuote(tree), "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff",
+  "--src-prefix=a/", "--dst-prefix=b/"
+), stdout = TRUE)
+writeLines(c(header, diff), out_file)
+cat("wrote ", sub(paste0(root, "/"), "", out_file, fixed = TRUE), "\n", sep = "")

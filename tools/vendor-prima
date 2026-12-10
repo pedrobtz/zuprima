@@ -171,9 +171,8 @@ for f in $sources; do
 done
 
 # 5. src/Makevars.in and src/Makevars.win from the template: objects in build
-# order, one per line. On Windows zuprima-win.def chooses the exports, and
-# Rtools' gfortran needs no heap flag, so the placeholders configure fills
-# in for Unix are left empty there.
+# order, one per line. On Windows zuprima-win.def chooses the exports, so the
+# placeholder configure fills in for Unix is left empty there.
 objfile=$work/objects.mk
 for f in $sources; do
   printf '  prima/%s \\\n' "${f%.f90}.o"
@@ -184,8 +183,7 @@ awk -v objfile="$objfile" -v depfile="$deps" '
   $0 == "@PRIMA_OBJECTS@" { while ((getline line < objfile) > 0) print line; next }
   $0 == "@PRIMA_DEPENDENCIES@" { while ((getline line < depfile) > 0) print line; next }
   { print }' "$root/tools/Makevars.in" > "$out/src/Makevars.in"
-sed -e 's/@ZPR_EXPORT_LDFLAGS@//' -e 's/ *@ZPR_HEAP_CPPFLAGS@//' -e 's/@ZPR_HEAP_FFLAGS@//' \
-  "$out/src/Makevars.in" > "$out/src/Makevars.win"
+sed 's/@ZPR_EXPORT_LDFLAGS@//' "$out/src/Makevars.in" > "$out/src/Makevars.win"
 
 # 6. inst/COPYRIGHTS.
 {

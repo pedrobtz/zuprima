@@ -1,4 +1,4 @@
-zuprima patch 2 of 3 for PRIMA (design section 8.2, item 2): no Fortran I/O.
+zuprima patch 2 of 4 for PRIMA (design section 8.2, item 2): no Fortran I/O.
 
 R CMD check's compiled-code check reports any Fortran I/O linked into a
 package (_gfortran_st_write and the like, or flang's _FortranAio*), even

@@ -263,10 +263,13 @@ real(RP) :: gamma1_loc
 real(RP) :: gamma2_loc
 real(RP) :: rhobeg_loc
 real(RP) :: rhoend_loc
-real(RP) :: xl_loc(size(x))
-real(RP) :: xu_loc(size(x))
+real(RP), allocatable :: xl_loc(:)
+real(RP), allocatable :: xu_loc(:)
 real(RP), allocatable :: fhist_loc(:)  ! FHIST_LOC(MAXFHIST)
 real(RP), allocatable :: xhist_loc(:, :)  ! XHIST_LOC(N, MAXXHIST)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xl_loc(size(x)))
+allocate (xu_loc(size(x)))
 
 ! Sizes
 n = int(size(x), kind(n))

@@ -80,8 +80,8 @@ integer(IK) :: maxfun_in
 integer(IK) :: maxhist_in
 integer(IK) :: npt_in
 logical :: is_constrained_loc
-logical :: lbx(n)
-logical :: ubx(n)
+logical, allocatable :: lbx(:)
+logical, allocatable :: ubx(:)
 real(RP) :: ctol_in
 real(RP) :: cweight_in
 real(RP) :: eta1_in
@@ -92,7 +92,11 @@ real(RP) :: rhobeg_default
 real(RP) :: rhobeg_in
 real(RP) :: rhoend_default
 real(RP) :: rhoend_in
-real(RP) :: x0_in(n)
+real(RP), allocatable :: x0_in(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (lbx(n))
+allocate (ubx(n))
+allocate (x0_in(n))
 
 ! Preconditions
 if (DEBUGGING) then

@@ -83,7 +83,7 @@ character(len=*), parameter :: srname = 'TRSBOX'
 integer(IK) :: iact
 integer(IK) :: n
 integer(IK) :: npt
-integer(IK) :: xbdi(size(gopt_in))
+integer(IK), allocatable :: xbdi(:)
 integer(IK) :: grid_size
 integer(IK) :: iter
 integer(IK) :: itercg
@@ -98,7 +98,7 @@ real(RP) :: cth
 real(RP) :: delsq
 real(RP) :: dhd
 real(RP) :: dhs
-real(RP) :: dold(size(d))
+real(RP), allocatable :: dold(:)
 real(RP) :: dredg
 real(RP) :: dredsq
 real(RP) :: ds
@@ -106,12 +106,12 @@ real(RP) :: ggsav
 real(RP) :: gredsq
 real(RP) :: hangt
 real(RP) :: hangt_bd
-real(RP) :: hq(size(hq_in, 1), size(hq_in, 2))
-real(RP) :: pq(size(pq_in))
+real(RP), allocatable :: hq(:, :)
+real(RP), allocatable :: pq(:)
 real(RP) :: qred
 real(RP) :: rayleighq
 real(RP) :: resid
-real(RP) :: sbound(size(gopt_in))
+real(RP), allocatable :: sbound(:)
 real(RP) :: sdec
 real(RP) :: shs
 real(RP) :: sqrtd
@@ -120,19 +120,36 @@ real(RP) :: stepsq
 real(RP) :: sth
 real(RP) :: stplen
 real(RP) :: temp
-real(RP) :: xtest(size(xopt))
+real(RP), allocatable :: xtest(:)
 real(RP) :: args(5)
-real(RP) :: dred(size(gopt_in))
-real(RP) :: gnew(size(gopt_in))
-real(RP) :: gopt(size(gopt_in))
-real(RP) :: hdred(size(gopt_in))
-real(RP) :: hs(size(gopt_in))
+real(RP), allocatable :: dred(:)
+real(RP), allocatable :: gnew(:)
+real(RP), allocatable :: gopt(:)
+real(RP), allocatable :: hdred(:)
+real(RP), allocatable :: hs(:)
 real(RP) :: modscal
-real(RP) :: s(size(gopt_in))
-real(RP) :: sqdscr(size(gopt_in))
-real(RP) :: ssq(size(gopt_in))
-real(RP) :: tanbd(size(gopt_in))
-real(RP) :: xnew(size(gopt_in))
+real(RP), allocatable :: s(:)
+real(RP), allocatable :: sqdscr(:)
+real(RP), allocatable :: ssq(:)
+real(RP), allocatable :: tanbd(:)
+real(RP), allocatable :: xnew(:)
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (xbdi(size(gopt_in)))
+allocate (dold(size(d)))
+allocate (hq(size(hq_in, 1), size(hq_in, 2)))
+allocate (pq(size(pq_in)))
+allocate (sbound(size(gopt_in)))
+allocate (xtest(size(xopt)))
+allocate (dred(size(gopt_in)))
+allocate (gnew(size(gopt_in)))
+allocate (gopt(size(gopt_in)))
+allocate (hdred(size(gopt_in)))
+allocate (hs(size(gopt_in)))
+allocate (s(size(gopt_in)))
+allocate (sqdscr(size(gopt_in)))
+allocate (ssq(size(gopt_in)))
+allocate (tanbd(size(gopt_in)))
+allocate (xnew(size(gopt_in)))
 
 ! Sizes
 n = int(size(gopt_in), kind(n))

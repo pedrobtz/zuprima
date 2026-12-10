@@ -89,37 +89,53 @@ integer(IK) :: n
 integer(IK) :: ngetact_loc
 integer(IK) :: npt
 logical :: newact
-real(RP) :: ad(size(amat, 2))
+real(RP), allocatable :: ad(:)
 real(RP) :: alpha
 real(RP) :: alphm
 real(RP) :: alpht
 real(RP) :: beta
-real(RP) :: d(size(gopt_in))
+real(RP), allocatable :: d(:)
 real(RP) :: dd
 real(RP) :: delsq
 real(RP) :: dg
 real(RP) :: dhd
-real(RP) :: dproj(size(gopt_in))
+real(RP), allocatable :: dproj(:)
 real(RP) :: ds
-real(RP) :: frac(size(amat, 2))
-real(RP) :: g(size(gopt_in))
+real(RP), allocatable :: frac(:)
+real(RP), allocatable :: g(:)
 real(RP) :: gamma
-real(RP) :: gopt(size(gopt_in))
-real(RP) :: hd(size(gopt_in))
-real(RP) :: hq(size(hq_in, 1), size(hq_in, 2))
+real(RP), allocatable :: gopt(:)
+real(RP), allocatable :: hd(:)
+real(RP), allocatable :: hq(:, :)
 real(RP) :: modscal
 real(RP) :: orthtol
-real(RP) :: pg(size(gopt_in))
-real(RP) :: pq(size(pq_in))
-real(RP) :: psd(size(gopt_in))
+real(RP), allocatable :: pg(:)
+real(RP), allocatable :: pq(:)
+real(RP), allocatable :: psd(:)
 real(RP) :: reduct
-real(RP) :: resact(size(amat, 2))
+real(RP), allocatable :: resact(:)
 real(RP) :: resid
-real(RP) :: resnew(size(amat, 2))
-real(RP) :: restmp(size(amat, 2))
-real(RP) :: sold(size(s))
+real(RP), allocatable :: resnew(:)
+real(RP), allocatable :: restmp(:)
+real(RP), allocatable :: sold(:)
 real(RP) :: sqrtd
 real(RP) :: ss
+! zuprima: allocatable, not automatic, so that flang keeps them off the C stack (tools/patches/0004).
+allocate (ad(size(amat, 2)))
+allocate (d(size(gopt_in)))
+allocate (dproj(size(gopt_in)))
+allocate (frac(size(amat, 2)))
+allocate (g(size(gopt_in)))
+allocate (gopt(size(gopt_in)))
+allocate (hd(size(gopt_in)))
+allocate (hq(size(hq_in, 1), size(hq_in, 2)))
+allocate (pg(size(gopt_in)))
+allocate (pq(size(pq_in)))
+allocate (psd(size(gopt_in)))
+allocate (resact(size(amat, 2)))
+allocate (resnew(size(amat, 2)))
+allocate (restmp(size(amat, 2)))
+allocate (sold(size(s)))
 
 ! Sizes.
 m = int(size(amat, 2), kind(m))
