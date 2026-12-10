@@ -321,7 +321,7 @@ test_that(
   quick_expectations({
     bad <- list(
       rhobeg = list(0, -1, NA, NaN, Inf, "1", c(1, 2), TRUE),
-      rhoend = list(-1e-6, NA, NaN, Inf, "1e-6", NULL, c(1, 2)),
+      rhoend = list(-1e-6, NA, NaN, Inf, "1e-6", c(1, 2)),
       maxfun = list(0, -1, 1.5, NA, Inf, 2^31, "100", c(10, 20)),
       ftarget = list(NA, NaN, "0", NULL, c(0, 1)),
       npt = list(0, -1, 2.5, NA, Inf, 2^31, "5", c(5, 6)),
@@ -703,6 +703,13 @@ test_that(
     for (method in names(ok)) {
       expect_null(call_minimize(ok[[method]])$invalid, label = method)
     }
+    # Rows whose squares are just inside the largest double (#43).
+    for (row in list(c(1.3e154, 0), c(9e153, 9e153))) {
+      args <- ok$lincoa
+      args$A_ineq <- c(1, 1, row)
+      args$maxfun <- 20L
+      expect_null(call_minimize(args)$invalid, label = deparse(row))
+    }
     # Each a change that makes the arguments invalid for every solver...
     common <- list(
       list(fn = 1),
@@ -770,6 +777,9 @@ test_that(
       list(A_ineq = c(1, 1), b_ineq = 1:2^31),
       list(A_ineq = c(1, 1), b_ineq = NULL),
       list(A_eq = c(0, 0), b_eq = 0),
+      # Squares past the largest double (#43): one entry, and a sum.
+      list(A_ineq = c(1.4e154, 0), b_ineq = 1),
+      list(A_eq = c(1e154, 1e154), b_eq = 0),
       list(A_eq = c(1, NaN), b_eq = 0),
       list(A_eq = c(1, 1), b_eq = NA_real_),
       list(A_eq = NULL, b_eq = 0)
@@ -900,5 +910,195 @@ test_that(
       expect_true(startsWith(conditionMessage(err), report[[2]]), label = label)
       expect_identical(err$result$evaluations, out$evaluations, label = label)
     }
+  })
+)
+
+test_that(
+  "a refused start and an errstop reach the result from a real run (#50)",
+  quick_expectations({
+    # PRIMA refuses to start: with the C check skipped once, an algorithm
+    # that is none of PRIMA's, for which prima.c returns PRIMA_INVALID_INPUT
+    # (100) before it evaluates anything. The result's x is x0, not the
+    # buffer PRIMA never wrote.
+    .Call(zpr_validate_test_skip)
+    out <- call_minimize(c_args(algorithm = 7L, x0 = c(0.3, 0.7), npt = 5L))
+    expect_identical(out$rc, 100L)
+    expect_identical(out$status, 100L)
+    expect_identical(out$x, c(0.3, 0.7))
+    expect_identical(out$evaluations, 0L)
+    expect_null(out$errstop)
+    err <- tryCatch(
+      zpr_finish(out, "newuoa", NULL),
+      zuprima_internal_error = function(e) e
+    )
+    expect_identical(conditionMessage(err), "PRIMA refused to start (code 100).")
+    expect_identical(err$result$x, c(0.3, 0.7))
+    # The skip lasts one run: the next is checked again.
+    expect_true(is.character(call_minimize(c_args(algorithm = 7L))$invalid))
+    # An errstop in the run's record, as PRIMA's validate() makes it: its
+    # text reaches the internal error, with the result.
+    l <- logged(function(x) {
+      if (length(l$log$x) == 3) {
+        prima_report(
+          "errstop",
+          "NEWUOA",
+          paste("VALIDATE: report", length(l$log$x))
+        )
+      }
+      sphere(x)
+    })
+    err <- tryCatch(
+      prima_minimize(l$fn, c(1, 1), control = list(maxfun = 10)),
+      zuprima_internal_error = function(e) e
+    )
+    expect_identical(
+      conditionMessage(err),
+      "PRIMA stopped with an error: NEWUOA: VALIDATE: report 3"
+    )
+    expect_identical(err$result$evaluations, 10L)
+    expect_identical(err$result$value, min(unlist(l$log$f)))
+    expect_no_run_left()
+  })
+)
+
+test_that(
+  "control is checked however it was made, and a function is refused (#44)",
+  quick_expectations({
+    f <- function(x) sum((x - 0.5)^2)
+    # Changed after prima_control() made it: checked as a list is.
+    ctl <- prima_control()
+    ctl$maxfun <- 1e5
+    result <- prima_minimize(f, c(0, 0), control = ctl)
+    expect_identical(result$status, "small_trust_region")
+    ctl <- prima_control()
+    ctl$rhoend <- NULL
+    expect_identical(
+      prima_minimize(f, c(0, 0), control = ctl)$x,
+      prima_minimize(f, c(0, 0))$x
+    )
+    for (change in list(
+      list(maxfun = 0.5),
+      list(maxfun = 2^31),
+      list(rhoend = "a"),
+      list(npt = NA),
+      list(history = NA),
+      list(ftarget = NULL),
+      list(unknown = 1)
+    )) {
+      ctl <- prima_control()
+      ctl[names(change)] <- change
+      cnd <- invalid_refusal(prima_minimize(f, c(0, 0), control = ctl))
+      expect_identical(
+        conditionCall(cnd),
+        quote(prima_minimize(f, c(0, 0), control = ctl)),
+        label = deparse(change)
+      )
+    }
+    # A function is not options: prima_control itself, a natural slip, and
+    # anything else.
+    cnd <- invalid_refusal(
+      prima_minimize(f, c(0.5, 0.5), control = prima_control)
+    )
+    expect_true(grepl("prima_control()", conditionMessage(cnd), fixed = TRUE))
+    expect_refused(prima_minimize(
+      f,
+      c(0, 0),
+      control = function(x0, bounds) prima_control()
+    ))
+  })
+)
+
+test_that(
+  "a refusal names the call as written, not prima_control()'s body (#28)",
+  quick_expectations({
+    f <- function(x) sum((x - 0.5)^2)
+    cnd <- invalid_refusal(
+      prima_minimize(f, c(0, 0), control = list(maxfun = 0))
+    )
+    expect_identical(
+      conditionCall(cnd),
+      quote(prima_minimize(f, c(0, 0), control = list(maxfun = 0)))
+    )
+    # Through do.call() with the function itself, whose call would deparse
+    # as its whole body and every value: its name, and the arguments' names
+    # for values that are not one number or string.
+    cnd <- invalid_refusal(
+      do.call(prima_minimize, list(f, c(0, 0), control = list(maxfun = 0)))
+    )
+    expect_identical(
+      conditionCall(cnd),
+      quote(prima_minimize(fn = fn, x0 = x0, control = control))
+    )
+    cnd <- invalid_refusal(
+      do.call(prima_minimize, list(f, 1, method = "nope"))
+    )
+    expect_identical(
+      conditionCall(cnd),
+      quote(prima_minimize(fn = fn, x0 = 1, method = "nope"))
+    )
+    # lme4 calls its optimizer so (optwrap()): a warning names the adapter.
+    w <- tryCatch(
+      do.call(
+        prima_lme4_bobyqa,
+        list(
+          fn = f,
+          par = c(1, 2),
+          lower = 0,
+          upper = 4,
+          control = list(unknown = 1)
+        )
+      ),
+      zuprima_unused_control = function(w) w
+    )
+    expect_s3_class(w, "zuprima_unused_control")
+    expect_identical(
+      conditionCall(w),
+      quote(prima_lme4_bobyqa(
+        par = par,
+        fn = fn,
+        lower = 0,
+        upper = 4,
+        control = control
+      ))
+    )
+    cnd <- invalid_refusal(
+      do.call(bobyqa, list(c(1, 2), f, control = list(maxfun = "a")))
+    )
+    expect_identical(
+      conditionCall(cnd),
+      quote(bobyqa(par = par, fn = fn, control = control))
+    )
+  })
+)
+
+test_that(
+  "maxfun and npt are counts up to .Machine$integer.max (#53)",
+  quick_expectations({
+    # zpr_is_count()'s upper end, straddled for each (m_nonlinear's is in
+    # "m_nonlinear takes every count R can hold").
+    int_max <- .Machine$integer.max
+    for (name in c("maxfun", "npt")) {
+      for (value in c(int_max - 1, int_max)) {
+        ctl <- do.call(prima_control, stats::setNames(list(value), name))
+        expect_identical(ctl[[name]], as.integer(value), label = name)
+      }
+      expect_refused(
+        do.call(prima_control, stats::setNames(list(int_max + 1), name))
+      )
+      expect_refused(prima_minimize(
+        never,
+        c(1, 1),
+        control = stats::setNames(list(int_max + 1), name)
+      ))
+    }
+    # A run may be given the largest maxfun; it ends long before it.
+    for (maxfun in c(int_max - 1, int_max)) {
+      result <- prima_minimize(sphere, c(1, 1), control = list(maxfun = maxfun))
+      expect_identical(result$status, "small_trust_region")
+    }
+    expect_identical(
+      bobyqa(c(1, 1), sphere, lower = 0, upper = 2, control = list(maxfun = int_max))$ierr,
+      0L
+    )
   })
 )

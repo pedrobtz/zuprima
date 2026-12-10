@@ -49,9 +49,13 @@
 #' | 4 | `"no_space_between_bounds"`, never | bounds closer than `2 * rhobeg`: `rhobeg` is cut to fit |
 #' | 5 | `"damaging_rounding"` | too much cancellation in a denominator |
 #' | 6 | `"nan_inf_x"` | (none) `x` became `NaN` or infinite |
-#' | 7 | `"nan_inf_f"` | (none) `fn` became `NaN` or `+Inf` |
+#' | 7 | `"nan_inf_f"` | (none) every value of `fn` was `NaN`, `NA`, `+Inf` or at least \eqn{10^{30}}, PRIMA's cap; `minqa`, which caps nothing, minimises such an `fn` |
 #' | 8 | `"nan_inf_model"` | (none) the quadratic model became `NaN` or infinite |
 #' | 9 | `"terminated"` | (none) the run was stopped |
+#'
+#' PRIMA caps `fn`'s values at \eqn{10^{30}} and takes `NaN` and `NA` as
+#' that cap (see [prima_minimize()]): `fval` is then the cap, and an `fn`
+#' that is never below it gives `ierr` 7.
 #'
 #' `"ftarget_reached"` and `"terminated"` are not returned by these
 #' functions, which set no target and take no callback; and an error or
@@ -97,7 +101,7 @@ bobyqa <- function(par, fn, lower = -Inf, upper = Inf, control = list(), ...) {
     upper,
     control,
     function(x) fn(x, ...),
-    sys.call()
+    zpr_user_call(sys.call(), "bobyqa", sys.function())
   )
 }
 
@@ -112,7 +116,7 @@ newuoa <- function(par, fn, control = list(), ...) {
     NULL,
     control,
     function(x) fn(x, ...),
-    sys.call()
+    zpr_user_call(sys.call(), "newuoa", sys.function())
   )
 }
 
@@ -127,7 +131,7 @@ uobyqa <- function(par, fn, control = list(), ...) {
     NULL,
     control,
     function(x) fn(x, ...),
-    sys.call()
+    zpr_user_call(sys.call(), "uobyqa", sys.function())
   )
 }
 
@@ -187,7 +191,7 @@ prima_lme4_bobyqa <- function(par, fn, lower, upper, control = list(), ...) {
     upper,
     control,
     function(x) fn(x, ...),
-    sys.call(),
+    zpr_user_call(sys.call(), "prima_lme4_bobyqa", sys.function()),
     name = "prima_lme4_bobyqa"
   )
   list(
@@ -251,7 +255,7 @@ zpr_minqa <- function(
     method = method,
     lower = lower,
     upper = upper,
-    control = function(x0, bounds) {
+    settings = function(x0, bounds) {
       zpr_minqa_settings(given, x0, bounds, method, call)
     },
     call = call,
@@ -322,19 +326,6 @@ zpr_minqa_control <- function(control, name, call) {
     call
   )
   given
-}
-
-# expr, with the call of a zuprima_invalid_argument it raises replaced by
-# the front end's: prima_control()'s own, through do.call(), would print as
-# the whole function.
-zpr_with_call <- function(expr, call) {
-  tryCatch(
-    expr,
-    zuprima_invalid_argument = function(cnd) {
-      cnd$call <- call
-      stop(cnd)
-    }
-  )
 }
 
 # prima_control() with minqa's settings for this par and these bounds

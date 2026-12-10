@@ -620,12 +620,20 @@ test_that(
 )
 
 test_that(
-  "real runs give the table's normal, maxfun and model rows",
+  "real runs give the table's normal, maxfun, model and capped rows",
   quick_expectations({
     # -1e300 times a square: the values overflow the quadratic model, which
     # PRIMA reports as "nan_inf_model".
     downhill <- function(x) -1e300 * sum(x^2)
+    # Every value at or above PRIMA's cap, 1e30: "nan_inf_f" (#42, D29),
+    # where minqa, which caps nothing, minimises.
+    capped <- function(x) 1e30 * (1 + sum((x - 1)^2))
     for (method in minqa_methods) {
+      expect_identical(
+        front_end(method, c(1, 2), capped)$ierr,
+        7L,
+        label = method
+      )
       expect_identical(front_end(method, c(1, 2), fr)$ierr, 0L, label = method)
       expect_identical(
         front_end(method, c(1, 2), fr, control = list(maxfun = 50))$ierr,

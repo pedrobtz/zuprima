@@ -4,7 +4,7 @@
 \name{zuprima-package}
 \alias{zuprima}
 \alias{zuprima-package}
-\title{zuprima: Powell's Derivative-Free Optimisation Solvers through 'PRIMA'}
+\title{zuprima: Powell's Derivative-Free Optimisation Solvers Through 'PRIMA'}
 \description{
 Minimises a function of several variables from its values alone, without derivatives, through 'PRIMA', Zaikun Zhang's modern 'Fortran' implementation of M. J. D. Powell's five solvers: UOBYQA, NEWUOA, BOBYQA, LINCOA and COBYLA \url{https://github.com/libprima/prima}. One entry point handles bounds and linear and nonlinear constraints, with front ends compatible with 'minqa' and an optimiser for 'lme4'.
 }

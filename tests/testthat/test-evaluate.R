@@ -119,6 +119,78 @@ test_that(
 )
 
 test_that(
+  "a run that saw only capped values is nan_inf_f, not a success (#42)",
+  quick_expectations({
+    # PRIMA replaces NaN and any value at or above 1e30 with 1e30 (FUNCMAX,
+    # evaluate.f90's moderatef()), so a run that saw nothing else sees a
+    # flat function and ends as if it had converged.
+    h <- function(x) 1e29 * (1 + sum((x - 1)^2))
+    capped <- list(
+      nan = function(x) NaN,
+      na = function(x) NA,
+      inf = function(x) Inf,
+      huge = function(x) 1e300,
+      scaled = h
+    )
+    args <- list(
+      newuoa = list(),
+      uobyqa = list(),
+      bobyqa = list(lower = -10, upper = 10),
+      lincoa = list(A_ineq = matrix(c(1, 1), 1), b_ineq = 30),
+      cobyla = list(nonlinear = function(x) sum(x) - 30)
+    )
+    for (method in names(args)) {
+      for (name in names(capped)) {
+        label <- paste(method, name)
+        result <- do.call(
+          prima_minimize,
+          c(
+            list(capped[[name]], c(5, 5), method = method),
+            args[[method]],
+            list(control = prima_control(history = TRUE))
+          )
+        )
+        expect_identical(result$status, "nan_inf_f", label = label)
+        expect_false(result$success, label = label)
+        # value is the cap, PRIMA's; the history keeps what fn returned.
+        expect_identical(result$value, 1e30, label = label)
+        expect_true(all(result$history$f >= 1e30 | is.na(result$history$f)))
+        expect_true(grepl("1e30", result$message, fixed = TRUE), label = label)
+      }
+    }
+    # One value below the cap is a value: the run is PRIMA's as it was.
+    below <- function(x) if (identical(x, c(5, 5))) 1e29 else NaN
+    result <- prima_minimize(below, c(5, 5), method = "newuoa")
+    expect_identical(result$value, 1e29)
+    expect_identical(result$status, "small_trust_region")
+    expect_true(result$success)
+    # A target at or above the cap is reached, and a callback's stop is a
+    # stop: neither is changed.
+    result <- prima_minimize(
+      function(x) NaN,
+      c(5, 5),
+      control = prima_control(ftarget = Inf)
+    )
+    expect_identical(result$status, "ftarget_reached")
+    expect_true(result$success)
+    result <- prima_minimize(
+      function(x) NaN,
+      c(5, 5),
+      callback = function(...) TRUE
+    )
+    expect_identical(result$status, "terminated")
+    expect_false(result$success)
+    # minqa's front ends and lme4's adapter report it as ierr (conv) 7.
+    expect_identical(zuprima::bobyqa(c(5, 5), h)$ierr, 7L)
+    expect_identical(zuprima::newuoa(c(5, 5), function(x) NaN)$ierr, 7L)
+    expect_identical(zuprima::uobyqa(c(5, 5), function(x) Inf)$ierr, 7L)
+    fit <- prima_lme4_bobyqa(c(5, 5), function(x) NaN, -Inf, Inf)
+    expect_identical(fit$conv, 7L)
+    expect_identical(fit$fval, 1e30)
+  })
+)
+
+test_that(
   "an integer value is accepted as a number",
   quick_expectations({
     result <- prima_minimize(
@@ -191,6 +263,33 @@ test_that(
     expect_identical(result$evaluations, 7L)
     expect_identical(result$value, min(f))
     expect_identical(result$x, l$log$x[[which.min(f)]])
+    expect_no_run_left()
+  })
+)
+
+test_that(
+  "a real SIGINT is taken at the next evaluation's poll (#49)",
+  quick_expectations({
+    # Not signalCondition(): a signal, which R only records, and which
+    # R_CheckUserInterrupt() at the start of the next evaluation's guard
+    # turns into the interrupt (design D17). Without that poll PRIMA would
+    # go on, and the interrupt be lost or taken evaluations later.
+    skip_on_os("windows")
+    l <- logged(function(x) {
+      if (length(l$log$x) == 5) {
+        tools::pskill(Sys.getpid(), tools::SIGINT)
+      }
+      sphere(x)
+    })
+    cnd <- tryCatch(
+      prima_minimize(l$fn, c(1, 1), method = "bobyqa", lower = -2, upper = 2),
+      interrupt = function(cnd) cnd
+    )
+    expect_s3_class(cnd, "interrupt")
+    expect_s3_class(cnd$result, "zuprima_result")
+    expect_length(l$log$x, 5)
+    expect_identical(cnd$result$evaluations, 5L)
+    expect_identical(cnd$result$status, "terminated")
     expect_no_run_left()
   })
 )

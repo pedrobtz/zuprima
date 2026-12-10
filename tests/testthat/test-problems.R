@@ -186,8 +186,10 @@ test_that(
     expect_identical(one$x_star, again$x_star)
     expect_identical(one$fn(one$x0), again$fn(again$x0))
     expect_false(identical(one$x_star, other$x_star))
-    # The seed does not change the generator the rest of the suite draws from.
-    set.seed(1)
+    # The seed does not change the generator the rest of the suite draws
+    # from. This test's own seeding is undone when it ends (#48): the
+    # shuffle draws every later file's order from the same generator.
+    withr::local_seed(1)
     before <- stats::runif(1)
     set.seed(1)
     powell_function("trigssqs", 10, seed = 7)

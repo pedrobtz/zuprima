@@ -21,6 +21,8 @@ static const R_CallMethodDef zpr_call_entries[] = {
   {"zpr_memory_test_limit", (DL_FUNC) &zpr_memory_test_limit, 1},
   {"zpr_history_test_limit", (DL_FUNC) &zpr_history_test_limit, 1},
   {"zpr_history_live", (DL_FUNC) &zpr_history_live, 0},
+  {"zpr_validate_test_skip", (DL_FUNC) &zpr_validate_test_skip, 0},
+  {"zpr_prima_test_report", (DL_FUNC) &zpr_prima_test_report, 4},
   {NULL, NULL, 0}
 };
 

@@ -90,11 +90,15 @@ run, and so are \code{par}, \code{fn}, \code{lower} and \code{upper} where
    4 \tab \code{"no_space_between_bounds"}, never \tab bounds closer than \code{2 * rhobeg}: \code{rhobeg} is cut to fit \cr
    5 \tab \code{"damaging_rounding"} \tab too much cancellation in a denominator \cr
    6 \tab \code{"nan_inf_x"} \tab (none) \code{x} became \code{NaN} or infinite \cr
-   7 \tab \code{"nan_inf_f"} \tab (none) \code{fn} became \code{NaN} or \code{+Inf} \cr
+   7 \tab \code{"nan_inf_f"} \tab (none) every value of \code{fn} was \code{NaN}, \code{NA}, \code{+Inf} or at least \eqn{10^{30}}, PRIMA's cap; \code{minqa}, which caps nothing, minimises such an \code{fn} \cr
    8 \tab \code{"nan_inf_model"} \tab (none) the quadratic model became \code{NaN} or infinite \cr
    9 \tab \code{"terminated"} \tab (none) the run was stopped \cr
 }
 
+
+PRIMA caps \code{fn}'s values at \eqn{10^{30}} and takes \code{NaN} and \code{NA} as
+that cap (see \code{\link[=prima_minimize]{prima_minimize()}}): \code{fval} is then the cap, and an \code{fn}
+that is never below it gives \code{ierr} 7.
 
 \code{"ftarget_reached"} and \code{"terminated"} are not returned by these
 functions, which set no target and take no callback; and an error or

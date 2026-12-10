@@ -538,6 +538,11 @@ static const double *zpr_doubles(SEXP x) {
   return Rf_isNull(x) ? NULL : REAL(x);
 }
 
+/* For tests (zpr_validate_test_skip()): the next run skips zpr_validate(),
+ * so that what PRIMA reports when it refuses to start reaches zpr_result()
+ * from a real run (#50). */
+static int zpr_validate_skip = 0;
+
 SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
                   SEXP names, SEXP lower, SEXP upper, SEXP a_ineq,
                   SEXP b_ineq, SEXP a_eq, SEXP b_eq, SEXP m_nonlinear,
@@ -555,7 +560,8 @@ SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
   SEXP keep, classes, ptr, result;
   int n, ran = 1;
 
-  why = zpr_validate(&args);
+  why = zpr_validate_skip ? NULL : zpr_validate(&args);
+  zpr_validate_skip = 0;
   if (why != NULL) {
     return zpr_result_invalid(why);
   }
@@ -689,6 +695,32 @@ SEXP zpr_history_live(void) {
 /* For tests: the pre-check's limit, in bytes; Inf removes it. */
 SEXP zpr_memory_test_limit(SEXP bytes) {
   zpr_memory_limit = Rf_asReal(bytes);
+  return R_NilValue;
+}
+
+/* For tests: the next run is not validated (#50). */
+SEXP zpr_validate_test_skip(void) {
+  zpr_validate_skip = 1;
+  return R_NilValue;
+}
+
+/* For tests: what PRIMA's Fortran reports through its patched errstop()
+ * and warning(), count times, into the current record: from inside fn,
+ * the run's own (#38, #50). */
+SEXP zpr_prima_test_report(SEXP kind, SEXP srname, SEXP message,
+                           SEXP count) {
+  const char *name = CHAR(STRING_ELT(srname, 0));
+  const char *text = CHAR(STRING_ELT(message, 0));
+  int n = Rf_asInteger(count);
+
+  for (int i = 0; i < n; i++) {
+    if (strcmp(CHAR(STRING_ELT(kind, 0)), "errstop") == 0) {
+      zpr_prima_errstop(name, (int) strlen(name), text, (int) strlen(text),
+                        102); /* VALIDATION_FAILS, infos.f90 */
+    } else {
+      zpr_prima_warning(name, (int) strlen(name), text, (int) strlen(text));
+    }
+  }
   return R_NilValue;
 }
 

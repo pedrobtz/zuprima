@@ -6,7 +6,7 @@
 \usage{
 prima_control(
   rhobeg = NULL,
-  rhoend = 1e-06,
+  rhoend = NULL,
   maxfun = NULL,
   ftarget = -Inf,
   npt = NULL,
@@ -23,7 +23,10 @@ requires it to be at most half that distance.}
 
 \item{rhoend}{The final trust-region radius: the run ends when the
 radius would shrink below it, so it sets the accuracy of the result.
-At least 0 and at most \code{rhobeg}.}
+At least 0 and at most \code{rhobeg}. \code{NULL} takes PRIMA's default,
+\code{1e-6 * rhobeg} of the \code{rhobeg} used, at most \code{1e-6} and at least
+\code{.Machine$double.eps} (but never above \code{rhobeg}): \code{1e-6} for the
+default \code{rhobeg} of 1.}
 
 \item{maxfun}{The most evaluations of \code{fn}: \code{NULL} for PRIMA's default,
 500 per variable (UOBYQA: at least \eqn{(n + 1)(n + 2) / 2 + 1}). At

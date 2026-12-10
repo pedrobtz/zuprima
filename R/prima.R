@@ -8,9 +8,13 @@
 #'
 #' Each evaluation calls `fn(x, ...)` with `x` a double vector, named as
 #' `x0` is. `fn` returns one number. `NaN`, `NA` and infinite values are
-#' allowed: PRIMA replaces `NaN` with \eqn{10^{30}} and caps larger values
-#' there, so the run steers away from them. Any other value stops the run
-#' with a `zuprima_invalid_value` error.
+#' allowed: PRIMA replaces `NaN` and `NA` with \eqn{10^{30}} and caps
+#' larger values there, so the run steers away from them (unlike `minqa`,
+#' which passes them on). A run in which every value was capped found no
+#' point better than another: its status is `"nan_inf_f"`, `success` is
+#' `FALSE`, and `value` is the cap, \eqn{10^{30}}, while `history` keeps
+#' what `fn` returned. Rescale an `fn` whose values are that large. Any
+#' other value stops the run with a `zuprima_invalid_value` error.
 #'
 #' An error in `fn` stops the run, and the same error is raised again once
 #' PRIMA has returned, with the result so far in its `result` field. An
@@ -73,7 +77,10 @@
 #' constraint, each `b` one finite number per row. A row of zeros is
 #' refused: it is either always or never satisfied. So is a row whose
 #' entries are all so small that their squares are 0 (below about
-#' `1e-162`). Nonlinear constraints are `nonlinear(x, ...) <= 0`, where
+#' `1e-162`), and a row whose squares sum past the largest double (entries
+#' above about `1e154`), which LINCOA would lose without a warning; divide
+#' such a row and its right-hand side by a common factor. Nonlinear
+#' constraints are `nonlinear(x, ...) <= 0`, where
 #' `nonlinear` returns `m_nonlinear` numbers; `NaN`, `NA` and infinite
 #' values are allowed, as for `fn`.
 #'
@@ -84,13 +91,24 @@
 #' values, at `x0` or later, stops with a `zuprima_invalid_value` error;
 #' an error in `nonlinear` stops it as one in `fn` does.
 #'
-#' LINCOA keeps every point it evaluates inside the linear constraints and
-#' bounds; COBYLA may evaluate points outside them. Both start at `x0` as
-#' given, which must be inside the bounds (to rounding error), but need not
-#' satisfy the other constraints. If it does not, LINCOA loosens the
-#' constraints it violates until `x0` satisfies them, and says so with a
-#' `zuprima_solver_warning`; its result may then violate the constraints as
-#' given, which `constraint_violation` and `success` report.
+#' Only BOBYQA never evaluates `fn` outside the bounds. LINCOA's
+#' trust-region steps keep to its linear constraints and bounds, to
+#' rounding error, but its first points (up to `rhobeg` from `x0` along
+#' each axis, and `rhobeg` is 1 by default, whatever the bounds) and its
+#' geometry steps may not; COBYLA's points may be anywhere. So with LINCOA
+#' and COBYLA `fn` must be defined outside the constraints, or return
+#' `NaN` or `Inf` there.
+#'
+#' LINCOA and COBYLA start at `x0` as given, which must be inside the
+#' bounds (to rounding error), but need not satisfy the other
+#' constraints. If it does not, LINCOA loosens the constraints it violates
+#' until `x0` satisfies them, says so with a `zuprima_solver_warning`, and
+#' minimises over the looser set. Its result may then violate the
+#' constraints as given, which `constraint_violation` and `success`
+#' report; or it may satisfy them, as a `success`, and yet be far from
+#' their minimum, the best of the few feasible points LINCOA evaluated.
+#' `success` says the point is feasible, not that it is optimal: start
+#' LINCOA from a feasible `x0`, or use COBYLA.
 #'
 #' @section Where BOBYQA starts:
 #' BOBYQA starts at `x0` unless a coordinate is within `rhobeg` of a bound.
@@ -145,7 +163,7 @@
 #'   learn it from the first evaluation, at `x0`, or a whole number from 0
 #'   to `.Machine$integer.max`.
 #' @param control Options, from [prima_control()] or a list of its
-#'   arguments.
+#'   arguments, checked again however they were made.
 #' @param callback `NULL`, or a function called at every iteration with
 #'   the run's progress, which returns `TRUE` to stop the run (see
 #'   "Callback").
@@ -157,9 +175,10 @@
 #'     NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
 #'     can differ in its last bits from the point `fn` was called at, which
 #'     `history` keeps;
-#'   * `value`: `fn` at that best point, as PRIMA kept it (see Details), or
-#'     `NA` if no evaluation completed; `fn(x)` can differ from it by
-#'     rounding, for the reason above;
+#'   * `value`: `fn` at that best point, as PRIMA kept it (see Details:
+#'     \eqn{10^{30}} if every value was capped), or `NA` if no evaluation
+#'     completed; `fn(x)` can differ from it by rounding, for the reason
+#'     above;
 #'   * `status`: why the run ended, a name from the table in "Status";
 #'   * `success`: `TRUE` when the status is `"small_trust_region"` and `x`
 #'     violates the constraints by at most `ctol`, or `"ftarget_reached"`;
@@ -189,7 +208,7 @@
 #' | `"maxtr_reached"` | The most trust-region iterations were made. |
 #' | `"trust_region_subproblem_failed"` | A trust-region step failed to reduce the model. |
 #' | `"nan_inf_x"` | `x` became `NaN` or infinite. |
-#' | `"nan_inf_f"` | `fn` became `NaN` or `+Inf`. |
+#' | `"nan_inf_f"` | Every value of `fn` was `NaN`, `NA`, `+Inf` or at least \eqn{10^{30}}, PRIMA's cap: set by zuprima, see Details. |
 #' | `"nan_inf_model"` | The quadratic model became `NaN` or infinite. |
 #' | `"damaging_rounding"` | Cancellation in a denominator damaged the run. |
 #' | `"terminated"` | A callback returned `TRUE`, or `fn`, `nonlinear` or the callback failed or was interrupted. |
@@ -283,7 +302,7 @@ prima_minimize <- function(
   callback = NULL,
   ...
 ) {
-  call <- sys.call()
+  call <- zpr_user_call(sys.call(), "prima_minimize", sys.function())
   if (!is.function(fn)) {
     zpr_invalid("`fn` must be a function.", call)
   }
@@ -310,10 +329,11 @@ prima_minimize <- function(
 
 # One run, for prima_minimize() and the minqa front ends (R/minqa.R):
 # objective and constraints are functions of x alone, `...` already bound.
-# control is a zuprima_control, a list of prima_control()'s arguments, or
-# a function of x0 and the bounds, once both are valid, that returns a
-# zuprima_control. x0_name names x0 in messages; announce_start = FALSE
-# leaves BOBYQA's move of x0 unsignalled.
+# control is a zuprima_control or a list of prima_control()'s arguments,
+# checked either way (#44); or, for the front ends, settings is a function
+# of x0 and the bounds, called once both are valid, that returns a
+# zuprima_control, and control is not used. x0_name names x0 in messages;
+# announce_start = FALSE leaves BOBYQA's move of x0 unsignalled.
 zpr_solve <- function(
   objective,
   constraints,
@@ -330,7 +350,8 @@ zpr_solve <- function(
   callback = NULL,
   call = NULL,
   x0_name = "x0",
-  announce_start = TRUE
+  announce_start = TRUE,
+  settings = NULL
 ) {
   if (!is.null(m_nonlinear)) {
     if (is.null(constraints)) {
@@ -357,7 +378,7 @@ zpr_solve <- function(
   if (!is.null(callback) && !is.function(callback)) {
     zpr_invalid("`callback` must be NULL or a function.", call)
   }
-  if (!is.function(control)) {
+  if (is.null(settings)) {
     control <- zpr_as_control(control, call)
   }
   x0_names <- names(x0)
@@ -365,8 +386,8 @@ zpr_solve <- function(
   n <- length(x0)
   bounds <- zpr_bounds(lower, upper, n, call)
   zpr_check_inside(x0, bounds, call, x0_name)
-  if (is.function(control)) {
-    control <- control(x0, bounds)
+  if (!is.null(settings)) {
+    control <- settings(x0, bounds)
   }
   ineq <- zpr_linear(A_ineq, b_ineq, "A_ineq", "b_ineq", n, call)
   eq <- zpr_linear(A_eq, b_eq, "A_eq", "b_eq", n, call)
@@ -431,7 +452,10 @@ zpr_solve <- function(
 #'   requires it to be at most half that distance.
 #' @param rhoend The final trust-region radius: the run ends when the
 #'   radius would shrink below it, so it sets the accuracy of the result.
-#'   At least 0 and at most `rhobeg`.
+#'   At least 0 and at most `rhobeg`. `NULL` takes PRIMA's default,
+#'   `1e-6 * rhobeg` of the `rhobeg` used, at most `1e-6` and at least
+#'   `.Machine$double.eps` (but never above `rhobeg`): `1e-6` for the
+#'   default `rhobeg` of 1.
 #' @param maxfun The most evaluations of `fn`: `NULL` for PRIMA's default,
 #'   500 per variable (UOBYQA: at least \eqn{(n + 1)(n + 2) / 2 + 1}). At
 #'   least the number of variables plus 3 (COBYLA: plus 2; UOBYQA:
@@ -457,19 +481,22 @@ zpr_solve <- function(
 #' prima_control(rhoend = 1e-8, maxfun = 2000)
 prima_control <- function(
   rhobeg = NULL,
-  rhoend = 1e-6,
+  rhoend = NULL,
   maxfun = NULL,
   ftarget = -Inf,
   npt = NULL,
   ctol = NULL,
   history = FALSE
 ) {
-  call <- sys.call()
+  call <- zpr_user_call(sys.call(), "prima_control", sys.function())
   if (!is.null(rhobeg) && !zpr_is_number(rhobeg, rhobeg > 0)) {
     zpr_invalid("`rhobeg` must be NULL or one positive finite number.", call)
   }
-  if (!zpr_is_number(rhoend, rhoend >= 0)) {
-    zpr_invalid("`rhoend` must be one non-negative finite number.", call)
+  if (!is.null(rhoend) && !zpr_is_number(rhoend, rhoend >= 0)) {
+    zpr_invalid(
+      "`rhoend` must be NULL or one non-negative finite number.",
+      call
+    )
   }
   if (!is.null(maxfun) && !zpr_is_count(maxfun)) {
     zpr_invalid("`maxfun` must be NULL or one positive whole number.", call)
@@ -492,7 +519,7 @@ prima_control <- function(
   structure(
     list(
       rhobeg = if (is.null(rhobeg)) NULL else as.double(rhobeg),
-      rhoend = as.double(rhoend),
+      rhoend = if (is.null(rhoend)) NULL else as.double(rhoend),
       maxfun = if (is.null(maxfun)) NULL else as.integer(maxfun),
       ftarget = as.double(ftarget),
       npt = if (is.null(npt)) NULL else as.integer(npt),
@@ -518,6 +545,18 @@ zpr_large_n <- 2000L
 
 # preproc.f90 computes (n + 1)(n + 2) in 32-bit integers.
 zpr_max_n <- 46339L
+
+# PRIMA's FUNCMAX (consts.f90, 10^30 in double precision): NaN and every
+# value of fn at or above it reach the solver as FUNCMAX (evaluate.f90,
+# moderatef()). ctest/run-test.c checks that a run that sees only NaN
+# returns exactly this value.
+zpr_funcmax <- 1e30
+
+zpr_capped_message <- paste0(
+  "Every value of `fn` the solver saw was NaN, NA, +Inf or at least 1e30, ",
+  "PRIMA's cap, so it found no point better than another; rescale `fn` if ",
+  "its values are that large."
+)
 
 zpr_status_names <- c(
   "0" = "small_trust_region",
@@ -598,9 +637,18 @@ zpr_method <- function(method, nonlinear, linear, bounds, call) {
   method
 }
 
+# control as prima_control() makes it, from a zuprima_control or a list of
+# prima_control()'s arguments: checked again however it was made, since a
+# zuprima_control may have been changed since (#44).
 zpr_as_control <- function(control, call) {
-  if (inherits(control, "zuprima_control")) {
-    return(control)
+  if (is.function(control)) {
+    zpr_invalid(
+      paste0(
+        "`control` must be options, not a function: call prima_control(), ",
+        "or give a list of its arguments."
+      ),
+      call
+    )
   }
   if (!is.list(control)) {
     zpr_invalid(
@@ -608,6 +656,7 @@ zpr_as_control <- function(control, call) {
       call
     )
   }
+  control <- unclass(control)
   known <- names(formals(prima_control))
   given <- names(control)
   if (
@@ -623,7 +672,7 @@ zpr_as_control <- function(control, call) {
       call
     )
   }
-  do.call(prima_control, control)
+  zpr_with_call(do.call(prima_control, control), call)
 }
 
 zpr_x0 <- function(x0, call, name = "x0") {
@@ -791,8 +840,26 @@ zpr_linear <- function(A, b, A_name, b_name, n, call) {
   }
   # LINCOA ignores a constraint whose gradient has norm 0, with a warning
   # (lincoa.f90): it computes the norm as sqrt(sum(A^2)), which is 0 when
-  # every square underflows.
-  zero <- rowSums(A * A) == 0
+  # every square underflows. Past the largest double the norm is Inf, and
+  # LINCOA divides the row and its b by it: the constraint is lost, with no
+  # warning (#43).
+  squares <- rowSums(A * A)
+  zero <- squares == 0
+  if (any(!is.finite(squares))) {
+    zpr_invalid(
+      paste0(
+        "Row ",
+        which(!is.finite(squares))[[1]],
+        " of `",
+        A_name,
+        "` has entries so large that the sum of their squares overflows ",
+        "(above about 1e154); divide the row and its value of `",
+        b_name,
+        "` by a common factor."
+      ),
+      call
+    )
+  }
   if (any(zero)) {
     zpr_invalid(
       paste0(
@@ -821,7 +888,7 @@ zpr_options <- function(control, n, bounds, method, call) {
   if (default_rhobeg) {
     rhobeg <- if (bobyqa) {
       max(.Machine$double.eps, min(1, minwidth / 4))
-    } else if (rhoend > 0) {
+    } else if (!is.null(rhoend) && rhoend > 0) {
       max(10 * rhoend, 1)
     } else {
       1
@@ -839,7 +906,14 @@ zpr_options <- function(control, n, bounds, method, call) {
       call
     )
   }
-  if (rhoend > rhobeg) {
+  if (is.null(rhoend)) {
+    # Each solver's own default when RHOEND is absent (bobyqa.f90:340 and
+    # the others'), of the rhobeg passed; preproc.f90:293's for BOBYQA's
+    # default rhobeg. Never above rhobeg, so that a default is never
+    # refused (D16): PRIMA itself would revise it only for a rhobeg below
+    # EPS (#47).
+    rhoend <- min(rhobeg, max(.Machine$double.eps, min(1e-6 * rhobeg, 1e-6)))
+  } else if (rhoend > rhobeg) {
     zpr_invalid(
       paste0(
         "`rhoend` (",
@@ -972,13 +1046,33 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   usable <- out$completed - (state == "invalid")
   status <- zpr_status_names[as.character(out$status)]
   stopped <- state != "ok"
+  # Every value PRIMA saw was capped (design D29): it saw a flat function
+  # and reports an end that is not one. A target reached or a callback's
+  # stop is what it says.
+  capped <- !stopped &&
+    usable > 0 &&
+    !is.na(status) &&
+    !status %in% c("ftarget_reached", "terminated") &&
+    isTRUE(out$f >= zpr_funcmax)
   result <- structure(
     list(
       x = out$x,
       value = if (usable > 0) out$f else NA_real_,
-      status = if (stopped) "terminated" else unname(status),
-      success = if (stopped) FALSE else out$success,
-      message = if (stopped) zpr_stop_message(out) else out$message,
+      status = if (stopped) {
+        "terminated"
+      } else if (capped) {
+        "nan_inf_f"
+      } else {
+        unname(status)
+      },
+      success = if (stopped || capped) FALSE else out$success,
+      message = if (stopped) {
+        zpr_stop_message(out)
+      } else if (capped) {
+        zpr_capped_message
+      } else {
+        out$message
+      },
       evaluations = out$evaluations,
       constraint_violation = if (usable > 0) out$cstrv else NA_real_,
       nonlinear = if (usable > 0 || !out$has_nonlinear) out$nlconstr,
@@ -1004,7 +1098,12 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (more > 0) {
     zpr_warn(
       "zuprima_solver_warning",
-      paste0("PRIMA gave ", more, " more warnings than zuprima keeps."),
+      paste0(
+        "PRIMA gave ",
+        more,
+        if (more == 1) " more warning" else " more warnings",
+        " than zuprima keeps."
+      ),
       solver = method,
       call = call
     )
