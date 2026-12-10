@@ -20,7 +20,7 @@ one sub-issue per stage.
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | [#32](https://github.com/pedrobtz/zuprima/pull/32) | 2026-12-10 |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | [#36](https://github.com/pedrobtz/zuprima/pull/36) | 2026-12-10 |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuprima/issues/11) | [#39](https://github.com/pedrobtz/zuprima/pull/39) | 2026-12-10 |
-| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuprima/issues/12) | | |
+| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuprima/issues/12) | [#40](https://github.com/pedrobtz/zuprima/pull/40) | 2026-12-10 |
 | 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuprima/issues/13) | | |
 
 Stage 1 is a go/no-go: if the patched Fortran cannot be made clean under
@@ -603,6 +603,14 @@ returns found #34, fixed here with its test. The rest is #35, under
   build does; without it BOBYQA overflows an 8 MB stack from about 255
   variables (design D19, #18).
 - `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
+
+**Done 2026-12-10.** `devtools::check(args = "--as-cran")` with
+`_R_CHECK_CRAN_INCOMING_=TRUE` showed one NOTE beyond "New submission",
+which CI's runs (incoming off) cannot show: the Title was not in title
+case ("through" for "Through"). Fixed. `url_check()` and
+`spell_check_package()` were clean; every pkgdown link resolves. The
+README's coverage badge is a 404 until a coverage run on `main` writes
+`badges/coverage.svg` to `gh-pages` (the weekly run, or a dispatch).
 
 **Tests.**
 
