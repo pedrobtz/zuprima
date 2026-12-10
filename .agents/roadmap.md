@@ -20,7 +20,7 @@ one sub-issue per stage.
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | [#32](https://github.com/pedrobtz/zuprima/pull/32) | 2026-12-10 |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | [#36](https://github.com/pedrobtz/zuprima/pull/36) | 2026-12-10 |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuprima/issues/11) | [#39](https://github.com/pedrobtz/zuprima/pull/39) | 2026-12-10 |
-| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuprima/issues/12) | PR_PLACEHOLDER | 2026-12-10 |
+| 10 | [v0.1.0 readiness](#stage-10--v010-readiness) | full | [#12](https://github.com/pedrobtz/zuprima/issues/12) | [#40](https://github.com/pedrobtz/zuprima/pull/40) | 2026-12-10 |
 | 11 | [Review](#stage-11--review) | full | [#13](https://github.com/pedrobtz/zuprima/issues/13) | | |
 
 Stage 1 is a go/no-go: if the patched Fortran cannot be made clean under
