@@ -14,7 +14,9 @@
 
 \item{digits}{The significant digits for numbers.}
 
-\item{...}{Ignored.}
+\item{...}{For \code{print()}, passed on to \code{format()}, so that
+\code{print(x, digits = 3)} shows three digits; any other argument is
+ignored.}
 }
 \value{
 \code{format()}: a character vector, one element per line.
