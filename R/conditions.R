@@ -34,7 +34,7 @@ zpr_num <- function(x) {
 
 # The call a condition names: the caller's own, as written, unless the
 # function was called through do.call() with the function itself (as lme4
-# calls its optimizer), whose call would deparse as the whole function and
+# calls its optimiser), whose call would deparse as the whole function and
 # the value of every argument (#28). Then the function's name, and each
 # argument that is not a name or one number or string by its own name.
 zpr_user_call <- function(call, name, fun) {

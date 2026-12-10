@@ -54,7 +54,7 @@ First release.
   overflow (entries above about `1e154`), which LINCOA would silently
   lose, is refused (#43, #44). A refusal or warning names the call as
   written, or the function's name when it was called through `do.call()`,
-  as `lme4` calls its optimizer (#28).
+  as `lme4` calls its optimiser (#28).
 * Before PRIMA starts, `prima_minimize()` checks that the memory the
   solver may need can be allocated, and refuses a run that cannot have it
   with a `zuprima_cannot_allocate` error (fields `solver` and `bytes`),
@@ -70,7 +70,7 @@ First release.
   `minqa`'s 10000, is raised to the least the solver takes where that is
   more, so `uobyqa()` runs from 140 variables instead of refusing a
   `maxfun` nobody gave (#55).
-* `prima_lme4_bobyqa()` is an optimizer for `lme4`:
+* `prima_lme4_bobyqa()` is an optimiser for `lme4`:
   `lmerControl(optimizer = "prima_lme4_bobyqa")`, with zuprima attached,
   fits with PRIMA's BOBYQA, and `refit()` and `summary()` work on the fit.
 * `zuprima_info()` reports the zuprima version, the PRIMA commit, release

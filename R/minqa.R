@@ -142,7 +142,7 @@ uobyqa <- function(par, fn, control = list(), ...) {
   )
 }
 
-#' BOBYQA as an optimizer for lme4
+#' BOBYQA as an optimiser for lme4
 #'
 #' `prima_lme4_bobyqa()` lets `lme4` fit a mixed model with PRIMA's BOBYQA:
 #' name it in `lmerControl()` or `glmerControl()`, with zuprima attached.

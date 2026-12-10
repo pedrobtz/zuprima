@@ -2,7 +2,7 @@
 % Please edit documentation in R/minqa.R
 \name{prima_lme4_bobyqa}
 \alias{prima_lme4_bobyqa}
-\title{BOBYQA as an optimizer for lme4}
+\title{BOBYQA as an optimiser for lme4}
 \usage{
 prima_lme4_bobyqa(par, fn, lower, upper, control = list(), ...)
 }
