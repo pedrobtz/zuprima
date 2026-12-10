@@ -1,10 +1,12 @@
 BOBYQA
+BOBYQA's
 CMD
 COBYLA
 COBYLA's
 Garbow
 Hillstrom
 LINCOA
+LINCOA's
 LLVM
 NEWUOA
 Nonlinear
@@ -16,6 +18,7 @@ Rosenbrock’s
 UOBYQA
 UOBYQA's
 bobyqa
+doi
 flang
 gfortran
 lme
@@ -25,4 +28,6 @@ nonlinear
 pkgdown
 prima
 run's
+start's
+vendored
 ’s
