@@ -462,6 +462,28 @@ performance targets are measured.
 **Design.** [§13](design.md#13-testing),
 [§14](design.md#14-performance-targets).
 
+Done 2026-12-10: the problem sets are D25, the benchmark's interface D26,
+the suite's time D27 (all in design §15). 40 instances of the 35 MGH
+functions and 11 of Powell's, from their sources, with the minimum each
+publishes; the results against design §14's targets are in §14: the
+evaluations target is met, the wall-time target is not (5.6 to 14 times
+`minqa` on objectives of 20 microseconds, 1.4 at 230;
+[#29](https://github.com/pedrobtz/zuprima/issues/29)). Deviations from the
+work list: `nloptr` is in `tools/run-benchmarks` but not in
+`test-problems.R`, where it applies to no instance of the MGH set (its
+first problem aborts R) and to four of Powell's; Powell's COBYLA and
+LINCOA problems (1994, 2013) were not available, so the Hock and
+Schittkowski problems of `test-solvers.R` stay their oracle; and the
+PENALTY2, PENALTY3, SPHRPTS and "points in square" problems, Chebyquad at
+10 and Watson at 12 have no agreed published minimum and are left out. The
+CRAN-visible suite went from 19.2 s to 10.7 s (`test-symbols.R`, whose
+`nm` runs are not in `R CMD check`, not counted): `test-validate.R` 5.4 to
+0.7, `test-solvers.R` 2.4 to 1.1, `test-minqa.R` 2.6 to 1.6,
+`test-bobyqa.R` 1.0 to 0.6, `test-callback.R` 1.2 to 0.8,
+`test-history.R` 1.3 to 1.1, `test-constraints.R` 0.8 to 0.6,
+`test-evaluate.R` 0.7 to 0.6, `test-limits.R` 0.6 to 0.4, `test-method.R`
+0.5 to 0.2, the others unchanged. `R CMD check` on the branch's full profile (dispatched, run 48452060807): `Running testthat.R` 14 s on Windows R release and 13 s on R-devel (19 to 21 s, a stage before this one's additions), 11 s on Ubuntu, 11 to 12 s on macOS arm64; the margin on Windows is about a second, so `tools/test-times.R` stays the guard.
+
 ## Stage 7 — Documentation
 
 **Issue.** [#9](https://github.com/pedrobtz/zuprima/issues/9), sub-issue of
