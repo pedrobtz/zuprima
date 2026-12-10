@@ -1,0 +1,52 @@
+# Powell's test problems (design section 13): the objective functions of M. J. D.
+# Powell's own papers on NEWUOA and BOBYQA, with the starting points,
+# rhobeg and rhoend he used and the numbers of evaluations he published.
+# Written 2026-12-10 (Stage 6). The functions are code, helper-mgh.R's
+# powell_function() and powell_trig().
+#
+# Sources, read in full: M. J. D. Powell, "The NEWUOA software for
+# unconstrained optimization without derivatives", DAMTP 2004/NA05 (in
+# Large-Scale Nonlinear Optimization, Springer, 2006), section 8: ARWHEAD
+# (8.9), CHROSEN (8.10), PENALTY1 (8.11), TRIGSSQS (8.5) with Table 2,
+# TRIGSABS (8.6) with Table 3, and Table 5 (evaluations of NEWUOA with
+# m = 2n + 1, rhoend 1e-6); and "The BOBYQA algorithm for bound constrained
+# optimization without derivatives", DAMTP 2009/NA06, section 7, the sum of
+# squares (7.1) with Table 1 (bounds -1e60 and 1e60, rhobeg 0.1, rhoend 1e-6).
+#
+# What is published and what is not. ARWHEAD and CHROSEN have F* = 0 and the
+# paper reports them "completed successfully" with ||x_fin - x*|| at most
+# 6.1e-6: the minima are the ones in this file's f_star and x_star. TRIGSSQS,
+# TRIGSABS and (7.1) are random: the paper says how (the comments at
+# powell_trig()), not with which numbers, so an instance here is made from a
+# seed, and the optimum is F(x*) = 0 by construction, as the papers say. Their
+# published evaluation counts are means or ranges over five instances, so they
+# are recorded as context, not compared. PENALTY1's optimum value is NOT in
+# the paper (nor is PENALTY2's, PENALTY3's or SPHRPTS's); PENALTY1 is More,
+# Garbow and Hillstrom's penalty I, whose published minima at n = 4 and 10 this
+# repository's functions reproduce, so its F* here is computed, by the
+# one-variable reduction in the row's note. PENALTY2, PENALTY3, SPHRPTS and
+# "points in square" are left out: no optimum is published or derived.
+# Powell's COBYLA and LINCOA test problems are not here: the Hock and
+# Schittkowski problems in test-solvers.R cover them (helper-problems.R).
+#
+# Columns as in problems-mgh.csv (minqa lists the solvers minqa is run with: all
+# of the row's, minqa's BOBYQA on CHROSEN at n = 40 excepted, which ours does not
+# reach). check_x: yes, no, or sharp (TRIGSABS's
+# minimum is a kink, F growing with |x - x*|: the tests then require
+# ||x - x*|| at most 1000 rhoend, Powell's Table 3 having distances near
+# rhoend, BOBYQA's here up to 17 rhoend on macOS x86_64 and 162 rhoend
+# (TRIGSABS at n = 10) on Ubuntu x86_64 with fused multiply-add, and compare
+# no value).
+# published_nf: Powell's evaluation count for the row's size.
+id,family,name,n,m,seed,x0,f_star,x_star,check_x,other_minima,solvers,minqa,minqa_stalls,rhobeg,rhoend,maxfun,lower,upper,published_nf,source,note
+arwhead_20,powell,arwhead,20,,,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1,0,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.5,1e-6,100000,-1e4,1e4,newuoa 404,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.9), Table 5","x0 = e; the minimum is F = 0 at (1, ..., 1, 0)"
+arwhead_40,powell,arwhead,40,,,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1,0,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0,yes,,newuoa bobyqa,newuoa bobyqa,,0.5,1e-6,100000,-1e4,1e4,newuoa 1497,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.9), Table 5","x0 = e; the minimum is F = 0 at (1, ..., 1, 0); UOBYQA at n = 40 is left out, its O(n^4) work taking 7 s"
+chrosen_20,powell,chrosen,20,,,-1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1,0,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.5,1e-6,100000,-1e4,1e4,newuoa 845,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.10), Table 5",x0 = -e
+chrosen_40,powell,chrosen,40,,,-1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1,0,1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1,yes,,,newuoa,,0.5,1e-6,100000,-1e4,1e4,newuoa 1876,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.10), Table 5","x0 = -e; BOBYQA at n = 40 ends at the local minimum with F = 3.628 (x_40 = -0.784: zero gradient, positive definite Hessian) where minqa's BOBYQA reaches F = 6.9e-10, another path; UOBYQA at n = 40 is left out, its O(n^4) work taking 22 s; NEWUOA reaches the minimum on macOS x86_64 and ends at the same local minimum, F = 3.628, on Ubuntu x86_64 with fused multiply-add (coverage native job, 2026-12-10), so no solver is run on it: kept as data, minqa still is"
+penalty1_20,powell,penalty1,20,,,1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20,0.000157777062804697,0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027 0.111812279694027,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-6,100000,-1e4,1e4,newuoa 7476,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.11), Table 5","The paper gives no optimum value: F* is computed, from the symmetric point x_i = c, where c solves 2e-5 n (c - 1) + 4 n c (n c^2 - 1/4) = 0 (one variable, checked against the same problem's published values 2.24997e-5 at n = 4 and 7.08765e-5 at n = 10 of More, Garbow and Hillstrom's penalty I, which is this function)"
+trigssqs_10,powell,trigssqs,10,,20261220,,0,,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.1,1e-6,100000,-1e4,1e4,,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.5), Table 2",Random instance from seed: F(x*) = 0 by construction
+trigssqs_20,powell,trigssqs,20,,20261230,,0,,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.1,1e-6,100000,-1e4,1e4,"newuoa 931 (mean of five instances, m = 2n+1)","Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.5), Table 2",Random instance from seed: F(x*) = 0 by construction
+trigsabs_10,powell,trigsabs,10,,20261220,,0,,sharp,,newuoa bobyqa,newuoa bobyqa,,0.1,1e-8,100000,-1e4,1e4,,"Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.6), Table 3","Random instance from seed: F(x*) = 0 by construction; the minimum is sharp (the objective is not smooth there), so UOBYQA, whose model is quadratic, is not asked"
+trigsabs_20,powell,trigsabs,20,,20261230,,0,,sharp,,newuoa bobyqa,newuoa bobyqa,,0.1,1e-8,100000,-1e4,1e4,"newuoa 1454 (mean of five instances, m = 2n+1)","Powell 2006 (DAMTP 2004/NA05) section 8, equation (8.6), Table 3","Random instance from seed: F(x*) = 0 by construction; the minimum is sharp (the objective is not smooth there), so UOBYQA, whose model is quadratic, is not asked"
+bobyqa71_10,powell,bobyqa71,10,,20261220,,0,,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.1,1e-6,100000,-1e60,1e60,"bobyqa 302-427 (five instances, m = 2n+1)","Powell 2009 (DAMTP 2009/NA06) section 7, equation (7.1), Table 1",Random instance from seed: F(x*) = 0 by construction; Powell's bounds are -1e60 and 1e60
+bobyqa71_20,powell,bobyqa71,20,,20261230,,0,,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.1,1e-6,100000,-1e60,1e60,"bobyqa 691-927 (five instances, m = 2n+1)","Powell 2009 (DAMTP 2009/NA06) section 7, equation (7.1), Table 1",Random instance from seed: F(x*) = 0 by construction; Powell's bounds are -1e60 and 1e60

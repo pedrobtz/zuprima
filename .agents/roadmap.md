@@ -16,7 +16,7 @@ one sub-issue per stage.
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | [#20](https://github.com/pedrobtz/zuprima/pull/20) | 2026-12-09 |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | [#26](https://github.com/pedrobtz/zuprima/pull/26) | 2026-12-09 |
 | 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | [#27](https://github.com/pedrobtz/zuprima/pull/27) | 2026-12-10 |
-| 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | | |
+| 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | [#30](https://github.com/pedrobtz/zuprima/pull/30) | 2026-12-10 |
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | | |
 | 9 | [Full CI](#stage-9--full-ci) | full | [#11](https://github.com/pedrobtz/zuprima/issues/11) | | |
@@ -461,6 +461,33 @@ performance targets are measured.
 
 **Design.** [§13](design.md#13-testing),
 [§14](design.md#14-performance-targets).
+
+Done 2026-12-10: the problem sets are D25, the benchmark's interface D26,
+the suite's time D27 (all in design §15). 40 instances of the 35 MGH
+functions and 11 of Powell's, from their sources, with the minimum each
+publishes; the results against design §14's targets are in §14: the
+evaluations target is met, the wall-time target is not (5.7 to 18 times
+`minqa` on objectives of 20 microseconds, 1.4 to 1.55 at 230;
+[#29](https://github.com/pedrobtz/zuprima/issues/29)). Deviations from the
+work list: `nloptr` is in `tools/run-benchmarks` but not in
+`test-problems.R`, where it applies to no instance of the MGH set (its
+first problem aborts R) and to four of Powell's; Powell's COBYLA and
+LINCOA problems (1994, 2013) were not available, so the Hock and
+Schittkowski problems of `test-solvers.R` stay their oracle; and the
+PENALTY2, PENALTY3, SPHRPTS and "points in square" problems, Chebyquad at
+10 and Watson at 12 have no agreed published minimum and are left out. The
+CRAN-visible suite went from 19.2 s to 9.4 s (`test-symbols.R`, whose
+`nm` runs are not in `R CMD check`, not counted): `test-validate.R` 5.4 to
+0.3, `test-minqa.R` 2.6 to 1.2, `test-solvers.R` 2.4 to 0.9,
+`test-callback.R` 1.2 to 0.7, `test-history.R` 1.3 to 1.0,
+`test-bobyqa.R` 1.0 to 0.6, `test-constraints.R` 0.8 to 0.6,
+`test-evaluate.R` 0.7 to 0.6, `test-result.R` 0.6 to 0.4, `test-limits.R`
+0.6 to 0.3, `test-method.R` 0.5 to 0.2, `test-lme4.R` 1.5 to 1.5, the new
+`test-problems.R` and `test-helpers.R` 0.8. `R CMD check`'s test step, on
+the branch's full profile (run 48459761865): 8.3 s on Windows R release and
+R-devel, 7.3 s on Ubuntu, 6.6 s on macOS arm64 (14 and 16 s on Windows R
+release, 13 and 18 s on R-devel, before the last change: a Windows runner's
+speed varies by half). `tools/test-times.R` stays the guard.
 
 ## Stage 7 — Documentation
 

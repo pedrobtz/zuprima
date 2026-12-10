@@ -178,9 +178,17 @@ fixture_status <- function(code) {
 # sqrt(rhoend) in x. Measured on the fixture problems (2026-12-09): a
 # build with fused multiply-add and minqa::bobyqa() land 2e-5 and 1e-4
 # from the fixtures' x, and within 4e-9 of f_star.
-expect_optimum <- function(x, value, x_star, f_star, rhoend) {
-  expect_lte(abs(value - f_star), rhoend * max(1, abs(f_star)))
-  expect_lte(max(abs(x - x_star)), sqrt(rhoend))
+expect_optimum <- function(x, value, x_star, f_star, rhoend, label = NULL) {
+  expect_lte(
+    abs(value - f_star),
+    rhoend * max(1, abs(f_star)),
+    label = if (!is.null(label)) paste(label, "- |f - f*|")
+  )
+  expect_lte(
+    max(abs(x - x_star)),
+    sqrt(rhoend),
+    label = if (!is.null(label)) paste(label, "- max|x - x*|")
+  )
 }
 
 # Where a fixture run's minimum is, for the runs that converged (status 0):
@@ -239,6 +247,26 @@ expect_known_minimum <- function(x, value, problem, rhoend, label = problem) {
   expect_true(
     any(vapply(minima, at, logical(1))),
     label = paste0(label, ", with value ", format(value, digits = 10), ",")
+  )
+}
+
+# The runs the tests that are not bit for bit make: each fixture's runs,
+# without the long ones unless the heavy set is asked for (design section
+# 13, the CRAN budget): n = 10, and any that took 1500 evaluations or more
+# upstream (COBYLA's, cut at its maxfun). What they check, the other runs
+# check at less cost: the chained Rosenbrock problem at n = 6 has every
+# solver and every constraint kind the n = 10 run has, COBYLA's cut-off run
+# of "rosen2" is the same kind, and its nonlinear constraint is reached to
+# a published optimum by HS43 (test-solvers.R). The bit-for-bit tests, on
+# the builds that can make them, keep all of the runs.
+fixture_runs <- function(solver) {
+  runs <- read_fixtures(solver)
+  if (heavy_tests()) {
+    return(runs)
+  }
+  Filter(
+    function(run) as.integer(run$n) <= 6L && as.numeric(run$nf) < 1500,
+    runs
   )
 }
 

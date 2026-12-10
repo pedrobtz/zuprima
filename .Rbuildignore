@@ -30,3 +30,5 @@
 ^tools/vendor-verify$
 ^tools/alloc-exercise\.R$
 ^tools/valgrind\.supp$
+^tools/run-benchmarks$
+^tools/test-times\.R$

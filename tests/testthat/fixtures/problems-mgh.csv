@@ -1,0 +1,94 @@
+# More-Garbow-Hillstrom test problems (design section 13): 40 instances of the
+# 35 unconstrained least-squares functions of J. J. More, B. S. Garbow and
+# K. E. Hillstrom, "Testing unconstrained optimization software", ACM
+# Transactions on Mathematical Software 7(1), 1981, 17-41, section 3, each
+# f(x) = sum of the squares of the paper's f_i(x). The functions are code,
+# helper-mgh.R's mgh_residuals(); this file is each instance's data and the
+# minimum the paper publishes. Written 2026-12-10 (Stage 6).
+#
+# Where the numbers come from. The paper itself was not available to read, so
+# each published value and point is the paper's, as quoted in three places that
+# agree: the documentation of funconstrain 0.1.1 (Melville, MIT licence;
+# the "Minima" line of each function's help page), the "*LO SOLTN" lines of
+# the CUTEst SIF files in github.com/ralna/SIF (Toint's transcriptions of the
+# same functions, with the same starting points), and, for Meyer,
+# Kowalik-Osborne and Osborne 1, the certified residual sums of squares of
+# NIST's Statistical Reference Datasets MGH10 (87.945855171), MGH09
+# (3.0750560385e-4) and MGH17 (5.4648946975e-5), which are the same functions
+# on the same data. Where they differ:
+#   - Brown and Dennis starts at (25, 5, -5, -1) in the SIF file and in MINPACK;
+#     funconstrain's (25, 5, -5, 1) is not the paper's, and is not used.
+#   - Box 3D starts at (0, 10, 20), as funconstrain; the SIF file's
+#     "original starting point" is (1, 10, 20).
+#   - Chebyquad at n = 10 and Watson at n = 12 are left out: the paper's
+#     6.50395e-3 and 4.72238e-10 are local minima, and CUTEst's SIF files give
+#     lower values (4.772713e-3, 2.27559922e-9), so which is "the" minimum
+#     depends on the source.
+#   - Biggs EXP6's zero is exact and in the SIF file; the paper's 5.65565e-3 is
+#     a local minimum.
+# Checked in this repository's own code (2026-12-10): every function agrees with
+# funconstrain's to 1e-15 relative at the starting point and at random points
+# near it (35 functions, 40 instances), the sole disagreement being Brown and
+# Dennis's starting point above; and each published value was reproduced by a
+# Levenberg-Marquardt polish of the function started from a solver's result,
+# to the digits the paper prints (and, for Kowalik-Osborne and Osborne 1, to
+# NIST's 11 digits).
+#
+# Columns. id: name, then n where the function takes several. family: mgh.
+# n, m: variables, residuals. seed: empty (Powell's random problems have
+# one). x0: the paper's starting point, explicit. f_star: the minimum value the
+# solvers are expected to reach from x0, as the paper prints it (the digits
+# matter: the tests allow one unit in the last, the paper having rounded or
+# truncated; "a/b" is a quotient, exact). x_star: the minimum's point where
+# the paper prints one, empty where it gives the value only. check_x: yes when
+# the tests compare x with x_star, no when the minimum is not at a single point
+# or x is determined much less well than f. other_minima: published minima the
+# solvers do not reach from x0, "f|x" separated by ";" (checked by evaluation
+# only). solvers, rhobeg, rhoend, maxfun, lower, upper: how each solver is
+# called; the bounds (BOBYQA) are zuprima's own, wide enough to hold the start
+# and the minimum, the paper giving none. minqa: the solvers minqa is run with
+# (it aborts R, or does not return, on some instances: those are left empty and
+# say so in the note); minqa_stalls: of those, the ones that end elsewhere,
+# recorded and not asserted. published_nf: empty. source, note: provenance and
+# why a setting is not the default.
+id,family,name,n,m,seed,x0,f_star,x_star,check_x,other_minima,solvers,minqa,minqa_stalls,rhobeg,rhoend,maxfun,lower,upper,published_nf,source,note
+rosen,mgh,rosen,2,2,,-1.2 1,0,1 1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 1,
+freud_roth,mgh,freud_roth,2,2,,0.5 -2,48.9842,11.41 -0.8968,yes,0|5 4,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 2,From the standard start every solver ends at the paper's local minimum (f = 48.9842); the zero minimum is in other_minima
+powell_bs,mgh,powell_bs,2,2,,0 1,0,1.098e-5 9.106,no,,newuoa uobyqa bobyqa,newuoa bobyqa,,10,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 3,"rhobeg 10: with rhobeg 1 NEWUOA and BOBYQA stall at f of about 5e-3 (minqa does too); x2 is determined only to about 1e-1 by a value of 1e-6; minqa's UOBYQA does not converge in 20000 evaluations (ierr 1; PRIMA's takes 529), so it is not run"
+brown_bs,mgh,brown_bs,2,3,,1 1,0,1e6 2e-6,yes,,uobyqa,newuoa uobyqa bobyqa,newuoa bobyqa,1,1e-6,100000,-2000000,2000000,,MGH 1981 section 3 function 4,"rhoend 1e-6: at 1e-8 NEWUOA ends at f = 3.4e-7 whatever rhoend (minqa's NEWUOA at 6.6e9), x2 = 2e-6 needing 1e-14 for a value of 1e-12; the bounds are zuprima's own, wide enough for x1 = 1e6; NEWUOA and BOBYQA reach the minimum on macOS x86_64 but not on Ubuntu x86_64 with fused multiply-add (coverage native job, 2026-12-10: f - f* = 1594.5 and 0.0198), the badly scaled valley deciding by rounding, so only UOBYQA is run"
+beale,mgh,beale,2,3,,1 1,0,3 0.5,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 5,
+jenn_samp,mgh,jenn_samp,2,10,,0.3 0.4,124.362,0.2578 0.2578,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 6,m = 10; the published value is for m = 10
+helical,mgh,helical,3,3,,-1 0 0,0,1 0 0,yes,,newuoa uobyqa bobyqa,,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 7,"minqa is not run: its NEWUOA aborts R with a C++ exception (non-finite x values not allowed in calfun), its UOBYQA does not return and its BOBYQA ends at f = 1.3e3"
+bard,mgh,bard,3,15,,1 1 1,8.21487e-3,,no,17.4286|,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 8,"The paper gives the value only; its other minimum, 17.4286, is at x1 = 0.8406 and the others at minus infinity"
+gauss,mgh,gauss,3,15,,0.4 1 0,1.12793e-8,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 9,The paper gives the value only
+meyer,mgh,meyer,3,16,,0.02 4000 250,87.9458,,no,,uobyqa,uobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 10,"Only UOBYQA reaches the minimum from the standard start: NEWUOA and BOBYQA stall at f of about 6e4 with any rhobeg or npt tried, and minqa's NEWUOA and BOBYQA do too (its UOBYQA reaches 87.9459 as ours does); the paper gives the value only"
+gulf,mgh,gulf,3,99,,5 2.5 0.15,0,50 25 1.5,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 11,"m = 99, in the paper's range 3 to 100"
+box_3d,mgh,box_3d,3,10,,0 10 20,0,1 10 1,no,0|10 1 -1,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 12,"m = 10; f = 0 on three sets of points ((1, 10, 1), (10, 1, -1) and x1 = x2 with x3 = 0), and a solver may end on any of them, so only the value is checked"
+powell_s,mgh,powell_s,4,4,,3 -1 0 1,0,0 0 0 0,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 13,"The Hessian is singular at the minimum, so x converges only as the fourth root of the value; the value is checked"
+wood,mgh,wood,4,6,,-3 -1 -3 -1,0,1 1 1 1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 14,
+kow_osb,mgh,kow_osb,4,11,,0.25 0.39 0.415 0.39,3.07505e-4,,no,1.02734e-3|,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 15,"The paper gives the value only; its other minimum, 1.02734e-3, is at (infinity, -14.07, -infinity, -infinity)"
+brown_den,mgh,brown_den,4,20,,25 5 -5 -1,85822.2,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 16,m = 20; the published value is for m = 20; the paper gives the value only
+osborne_1,mgh,osborne_1,5,33,,0.5 1.5 -1 0.01 0.02,5.46489e-5,,no,,newuoa uobyqa,,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 17,"The paper gives the value only; BOBYQA stops at 5.54e-5 (1.4 percent above the minimum, in a long flat valley) with rhoend 1e-8, and minqa's BOBYQA at 5.52e-5 after 1e5 evaluations, so BOBYQA is not asked; minqa is not run: its NEWUOA aborts R with the same exception as on Helical valley and its UOBYQA does not return"
+biggs_exp6,mgh,biggs_exp6,6,13,,1 2 1 1 1 1,0,1 10 1 5 4 3,no,5.65565e-3|,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 18,"m = 13; the zero is exact (the data are generated at (1, 10, 1, 5, 4, 3), and at (4, 10, 3, 5, 1, 1) by symmetry) but not in the paper, which gives the local minimum 5.65565e-3; every solver reaches the zero"
+osborne_2,mgh,osborne_2,11,65,,1.3 0.65 0.65 0.7 0.6 3 5 7 2 4.5 5.5,4.01377e-2,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 19,The paper gives the value only
+watson_6,mgh,watson,6,31,,0 0 0 0 0 0,2.28767e-3,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 20,n = 6
+watson_9,mgh,watson,9,31,,0 0 0 0 0 0 0 0 0,1.39976e-6,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 20,n = 9
+ex_rosen_6,mgh,ex_rosen,6,6,,-1.2 1 -1.2 1 -1.2 1,0,1 1 1 1 1 1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 21,n = 6
+ex_powell_8,mgh,ex_powell,8,8,,3 -1 0 1 3 -1 0 1,0,0 0 0 0 0 0 0 0,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 22,"n = 8; singular Hessian at the minimum, the value is checked"
+penalty_1_4,mgh,penalty_1,4,5,,1 2 3 4,2.24997e-5,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 23,n = 4
+penalty_1_10,mgh,penalty_1,10,11,,1 2 3 4 5 6 7 8 9 10,7.08765e-5,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 23,n = 10
+penalty_2_4,mgh,penalty_2,4,8,,0.5 0.5 0.5 0.5,9.37629e-6,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 24,n = 4
+penalty_2_10,mgh,penalty_2,10,20,,0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5,2.93660e-4,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 24,n = 10
+var_dim_6,mgh,var_dim,6,8,,0.833333333333333 0.666666666666667 0.5 0.333333333333333 0.166666666666667 0,0,1 1 1 1 1 1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 25,n = 6
+trigon_5,mgh,trigon,5,5,,0.2 0.2 0.2 0.2 0.2,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,0.1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 26,"n = 5; many local minima (f = 1.773376e-3 is one): with rhobeg 1 UOBYQA ends there, with 0.1 all three reach zero"
+brown_al_5,mgh,brown_al,5,5,,0.5 0.5 0.5 0.5 0.5,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 27,"n = 5; the zero is at (a, ..., a, a^(1 - n)) for each root a of n a^n - (n + 1) a^(n - 1) + 1, and a = 1 is one, so only the value is checked"
+disc_bv_6,mgh,disc_bv,6,6,,-0.122448979591837 -0.204081632653061 -0.244897959183673 -0.244897959183673 -0.204081632653061 -0.122448979591837,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 28,n = 6
+disc_ie_6,mgh,disc_ie,6,6,,-0.122448979591837 -0.204081632653061 -0.244897959183673 -0.244897959183673 -0.204081632653061 -0.122448979591837,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 29,n = 6
+broyden_tri_6,mgh,broyden_tri,6,6,,-1 -1 -1 -1 -1 -1,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 30,n = 6
+broyden_band_7,mgh,broyden_band,7,7,,-1 -1 -1 -1 -1 -1 -1,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 31,n = 7
+linfun_fr_5,mgh,linfun_fr,5,10,,1 1 1 1 1,5,-1 -1 -1 -1 -1,yes,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 32,"n = 5, m = 10; f = m - n"
+linfun_r1_5,mgh,linfun_r1,5,10,,1 1 1 1 1,90/42,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 33,"n = 5, m = 10; f = m (m - 1) / (2 (2 m + 1)) on a whole hyperplane, so only the value is checked"
+linfun_r1z_5,mgh,linfun_r1z,5,10,,1 1 1 1 1,124/34,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 34,"n = 5, m = 10; f = (m^2 + 3 m - 6) / (2 (2 m - 3)) on a whole hyperplane, so only the value is checked"
+chebyquad_5,mgh,chebyquad,5,5,,0.166666666666667 0.333333333333333 0.5 0.666666666666667 0.833333333333333,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 35,n = 5
+chebyquad_8,mgh,chebyquad,8,8,,0.111111111111111 0.222222222222222 0.333333333333333 0.444444444444444 0.555555555555556 0.666666666666667 0.777777777777778 0.888888888888889,3.51687e-3,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 35,n = 8
+chebyquad_9,mgh,chebyquad,9,9,,0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9,0,,no,,newuoa uobyqa bobyqa,newuoa uobyqa bobyqa,,1,1e-8,100000,-10000,10000,,MGH 1981 section 3 function 35,n = 9

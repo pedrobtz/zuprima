@@ -1,0 +1,386 @@
+#!/usr/bin/env Rscript
+# Design section 14's performance targets, measured: zuprima against minqa
+# (and nloptr's Powell-derived solvers) on the problem sets of the tests,
+# More-Garbow-Hillstrom and Powell's own (tests/testthat/fixtures/).
+#
+#   Rscript tools/run-benchmarks [--set mgh|powell|all] [--reps N]
+#                                [--out FILE.csv] [--no-time]
+#
+# Run it from the package root after `R CMD INSTALL .`. It needs the
+# installed zuprima, and minqa and nloptr when present (Suggests); testthat
+# and withr, which the problem sets' helper uses.
+#
+# What is measured, and through which interface. The comparison with minqa
+# is made through zuprima's minqa front ends, newuoa(), uobyqa() and bobyqa(),
+# called as minqa is: the same function, the same arguments, the same
+# `control` list, so a user moving from minqa changes the package name and
+# nothing else (design D23). The control is explicit and the same for both:
+# the problem's rhobeg (the fixtures'), rhoend = 1e-6 (the target's), npt =
+# 2n + 1 (PRIMA's own default, which differs from minqa's n + 2 and would
+# otherwise be compared across), maxfun 100000. Run with explicit settings,
+# the two packages differ only in the algorithm's implementation (PRIMA's
+# modern Fortran against Powell's Fortran 77) and in the R-to-Fortran
+# evaluation path. A second table runs prima_minimize() with PRIMA's own
+# defaults (rhobeg and npt left to PRIMA; rhoend = 1e-6), which is what a
+# new user of zuprima gets and not a comparison with minqa. Both are
+# reported: the targets are about the first.
+#
+# A problem counts in a comparison only where both solvers reach the
+# published optimum to rhoend (expect_published(), the tests' own check):
+# evaluations "to rhoend" of a run that did not get there are not evaluations
+# to rhoend. Wall time is the median over the problems of the ratio of the
+# two packages' times for the same run, each time the best of `reps` runs
+# (the objectives are cheap: a few microseconds of R).
+suppressMessages({
+  library(zuprima)
+  library(testthat)
+})
+args <- commandArgs(trailingOnly = TRUE)
+option <- function(name, default) {
+  at <- match(name, args)
+  if (is.na(at) || at == length(args)) default else args[[at + 1]]
+}
+sets <- switch(
+  option("--set", "all"),
+  mgh = "problems-mgh.csv",
+  powell = "problems-powell.csv",
+  all = c("problems-mgh.csv", "problems-powell.csv"),
+  stop("--set is mgh, powell or all")
+)
+reps <- as.integer(option("--reps", "5"))
+out <- option("--out", NA_character_)
+timed <- !("--no-time" %in% args)
+has_minqa <- requireNamespace("minqa", quietly = TRUE)
+has_nloptr <- requireNamespace("nloptr", quietly = TRUE)
+
+file_arg <- grep("^--file=", commandArgs(FALSE), value = TRUE)
+root <- if (length(file_arg) > 0) {
+  normalizePath(file.path(dirname(sub("^--file=", "", file_arg[[1]])), ".."))
+} else {
+  getwd()
+}
+test_path <- function(...) file.path(root, "tests", "testthat", ...)
+source(test_path("helper-fixtures.R"), local = TRUE)
+source(test_path("helper-mgh.R"), local = TRUE)
+
+reached <- function(problem, x, value) {
+  tryCatch(
+    {
+      expect_published(x, value, problem, 1e-6)
+      TRUE
+    },
+    error = function(e) FALSE
+  )
+}
+
+# Seconds for one run, the best of `reps` repeats; the repeats of a run
+# shorter than 50 ms are batched so the clock sees at least that.
+seconds <- function(run) {
+  if (!timed) {
+    return(NA_real_)
+  }
+  once <- system.time(run())[["elapsed"]]
+  batch <- max(1L, as.integer(ceiling(0.05 / max(once, 1e-4))))
+  best <- Inf
+  for (r in seq_len(reps)) {
+    best <- min(
+      best,
+      system.time(for (b in seq_len(batch)) run())[["elapsed"]] / batch
+    )
+  }
+  best
+}
+
+# One solver on one problem through one interface: a list of the run's
+# value, x and evaluations, from a function of no arguments.
+control_for <- function(problem, solver) {
+  control <- list(
+    rhobeg = problem$rhobeg,
+    rhoend = 1e-6,
+    maxfun = problem$maxfun
+  )
+  if (solver != "uobyqa") {
+    control$npt <- 2L * problem$n + 1L
+  }
+  control
+}
+
+zuprima_front_end <- function(problem, solver) {
+  control <- control_for(problem, solver)
+  function() {
+    r <- switch(
+      solver,
+      newuoa = newuoa(problem$x0, problem$fn, control = control),
+      uobyqa = uobyqa(problem$x0, problem$fn, control = control),
+      bobyqa = bobyqa(
+        problem$x0,
+        problem$fn,
+        lower = problem$lower,
+        upper = problem$upper,
+        control = control
+      )
+    )
+    list(x = r$par, value = r$fval, evaluations = r$feval)
+  }
+}
+
+minqa_front_end <- function(problem, solver) {
+  control <- control_for(problem, solver)
+  function() {
+    r <- switch(
+      solver,
+      newuoa = minqa::newuoa(problem$x0, problem$fn, control = control),
+      uobyqa = minqa::uobyqa(problem$x0, problem$fn, control = control),
+      bobyqa = minqa::bobyqa(
+        problem$x0,
+        problem$fn,
+        lower = rep(problem$lower, problem$n),
+        upper = rep(problem$upper, problem$n),
+        control = control
+      )
+    )
+    list(x = r$par, value = r$fval, evaluations = r$feval)
+  }
+}
+
+prima_defaults <- function(problem, solver) {
+  function() {
+    r <- prima_minimize(
+      problem$fn,
+      problem$x0,
+      method = solver,
+      lower = if (solver == "bobyqa") problem$lower,
+      upper = if (solver == "bobyqa") problem$upper,
+      control = prima_control(rhoend = 1e-6, maxfun = problem$maxfun)
+    )
+    list(x = r$x, value = r$value, evaluations = r$evaluations)
+  }
+}
+
+# nloptr's BOBYQA takes its first step from the bounds, a quarter of their
+# width, and nloptr offers no way to set it: on the Powell set, whose
+# starts are near the minima, it copes where the bounds are not too wide,
+# and fails on the random trigonometric problems; on the More-Garbow-
+# Hillstrom set it was not run, the first one tried (Helical valley)
+# aborting R through a C++ exception, and its NEWUOA (NLOPT_LN_NEWUOA_BOUND)
+# is not run for the same reason. minqa's NEWUOA aborts R on Helical valley
+# too ("non-finite x values not allowed in calfun"), so the MGH comparison
+# with minqa leaves that problem out of minqa's list (fixtures).
+nloptr_solver <- function(problem, solver) {
+  algorithm <- "NLOPT_LN_BOBYQA"
+  function() {
+    r <- nloptr::nloptr(
+      problem$x0,
+      problem$fn,
+      lb = rep(problem$lower, problem$n),
+      ub = rep(problem$upper, problem$n),
+      opts = list(
+        algorithm = algorithm,
+        xtol_rel = 1e-8,
+        maxeval = problem$maxfun,
+        maxtime = 30
+      )
+    )
+    list(x = r$solution, value = r$objective, evaluations = r$iterations)
+  }
+}
+
+interfaces <- list(
+  list(name = "zuprima front end", make = zuprima_front_end, on = TRUE),
+  list(name = "minqa", make = minqa_front_end, on = has_minqa),
+  list(name = "prima_minimize defaults", make = prima_defaults, on = TRUE),
+  list(
+    name = "nloptr",
+    make = nloptr_solver,
+    on = has_nloptr,
+    solvers = "bobyqa",
+    sets = "problems-powell.csv"
+  )
+)
+
+rows <- list()
+for (file in sets) {
+  for (problem in problem_instances(file)) {
+    for (iface in interfaces) {
+      if (!iface$on || !(file %in% (if (is.null(iface$sets)) file else iface$sets))) {
+        next
+      }
+      solvers <- intersect(
+        problem$solvers,
+        if (is.null(iface$solvers)) problem$solvers else iface$solvers
+      )
+      # minqa aborts R, or hangs, on some problems: the fixtures list the
+      # solvers it can be run on.
+      if (iface$name == "minqa") {
+        solvers <- intersect(solvers, problem$minqa)
+      }
+      for (solver in solvers) {
+        run <- iface$make(problem, solver)
+        result <- tryCatch(run(), error = function(e) NULL)
+        if (is.null(result)) {
+          next
+        }
+        ok <- reached(problem, result$x, result$value)
+        time <- if (ok) seconds(run) else NA_real_
+        rows[[length(rows) + 1]] <- data.frame(
+          set = sub("^problems-(.*)[.]csv$", "\\1", file),
+          problem = problem$id,
+          n = problem$n,
+          solver = solver,
+          interface = iface$name,
+          reached = ok,
+          value = result$value,
+          evaluations = result$evaluations,
+          seconds = time,
+          published = problem$published_nf,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+    message(sprintf("%-16s done", problem$id))
+  }
+}
+results <- do.call(rbind, rows)
+if (!is.na(out)) {
+  utils::write.csv(results, out, row.names = FALSE)
+}
+
+info <- function(expr) tryCatch(expr, error = function(e) "unknown")
+cat("\nMachine and software\n")
+cat("  date:     ", format(Sys.time(), "%Y-%m-%d"), "\n")
+cat("  R:        ", R.version.string, "\n")
+cat("  platform: ", R.version$platform, "\n")
+cat(
+  "  cpu:      ",
+  info({
+    if (Sys.info()[["sysname"]] == "Darwin") {
+      system("sysctl -n machdep.cpu.brand_string", intern = TRUE)
+    } else {
+      sub(
+        "^[^:]*: *",
+        "",
+        grep("model name", readLines("/proc/cpuinfo"), value = TRUE)[[1]]
+      )
+    }
+  }),
+  "\n"
+)
+cat("  zuprima:  ", as.character(utils::packageVersion("zuprima")), "\n")
+if (has_minqa) {
+  cat("  minqa:    ", as.character(utils::packageVersion("minqa")), "\n")
+}
+if (has_nloptr) {
+  cat("  nloptr:   ", as.character(utils::packageVersion("nloptr")), "\n")
+}
+build <- info(zuprima:::zpr_build())
+if (is.list(build)) {
+  cat("  Fortran:  ", build$fortran, "\n")
+}
+
+# Comparison with minqa: the problems both solvers reach, per solver.
+summarise <- function(a, b) {
+  both <- merge(
+    results[results$interface == a & results$reached, ],
+    results[results$interface == b & results$reached, ],
+    by = c("set", "problem", "n", "solver"),
+    suffixes = c(".a", ".b")
+  )
+  both
+}
+cat("\nzuprima front end against minqa, rhoend = 1e-6, explicit settings\n")
+cat("(problems both reach the published optimum on)\n")
+cat(sprintf(
+  "  %-8s %-7s %5s %9s %9s %12s %9s %12s\n",
+  "set",
+  "solver",
+  "n_prob",
+  "med nf z",
+  "med nf m",
+  "med nf ratio",
+  "<= minqa",
+  "med t ratio"
+))
+for (set in unique(results$set)) {
+  for (solver in c("newuoa", "uobyqa", "bobyqa")) {
+    both <- summarise("zuprima front end", "minqa")
+    both <- both[both$set == set & both$solver == solver, ]
+    if (nrow(both) == 0) {
+      next
+    }
+    cat(sprintf(
+      "  %-8s %-7s %5d %9.0f %9.0f %12.2f %5d/%-3d %12s\n",
+      set,
+      solver,
+      nrow(both),
+      stats::median(both$evaluations.a),
+      stats::median(both$evaluations.b),
+      stats::median(both$evaluations.a / both$evaluations.b),
+      sum(both$evaluations.a <= both$evaluations.b),
+      nrow(both),
+      if (timed) {
+        sprintf("%.2f", stats::median(both$seconds.a / both$seconds.b))
+      } else {
+        "-"
+      }
+    ))
+  }
+}
+# Wall time against what an evaluation costs: one problem (Rosenbrock's
+# extended function, n = 6, NEWUOA), its objective padded with a loop of R
+# arithmetic to cost about `us` microseconds a call. The two packages make
+# the same evaluations; the ratio is the cost zuprima adds to each call
+# (the trampoline's guards, design D17) against the call's own.
+if (timed && has_minqa) {
+  cat("\nWall time against the cost of an evaluation (NEWUOA, ex_rosen_6)\n")
+  base <- problem_instances("problems-mgh.csv")
+  base <- base[[which(vapply(base, function(p) p$id == "ex_rosen_6", TRUE))]]
+  spin <- function(k) {
+    force(k)
+    function(x) {
+      s <- 0
+      for (i in seq_len(k)) s <- s + i
+      base$fn(x)
+    }
+  }
+  cat(sprintf("  %-16s %-9s %-9s %-9s %-9s\n", "objective (us)", "evals z", "evals m", "z (ms)", "ratio z/m"))
+  for (k in c(0L, 1000L, 10000L, 100000L)) {
+    problem <- base
+    problem$fn <- spin(k)
+    cost <- system.time(for (i in 1:2000) problem$fn(problem$x0))[["elapsed"]] / 2000 * 1e6
+    z <- zuprima_front_end(problem, "newuoa")
+    m <- minqa_front_end(problem, "newuoa")
+    cat(sprintf(
+      "  %-16.1f %-9d %-9d %-9.2f %-9.2f\n",
+      cost, z()$evaluations, m()$evaluations, 1e3 * seconds(z), seconds(z) / seconds(m)
+    ))
+  }
+}
+
+cat("\nNot reached by one of them (published optimum, rhoend = 1e-6)\n")
+for (name in unique(results$interface)) {
+  bad <- results[results$interface == name & !results$reached, ]
+  if (nrow(bad) > 0) {
+    cat(sprintf(
+      "  %s: %s\n",
+      name,
+      paste(paste0(bad$problem, "/", bad$solver), collapse = ", ")
+    ))
+  }
+}
+cat("\nPer interface: problems run, reached the optimum, median evaluations\n")
+cat(sprintf("  %-24s %-7s %-7s %4s %7s %9s\n", "interface", "set", "solver", "run", "reached", "median nf"))
+for (name in unique(results$interface)) {
+  for (set in unique(results$set)) {
+    for (solver in c("newuoa", "uobyqa", "bobyqa")) {
+      r <- results[results$interface == name & results$set == set & results$solver == solver, ]
+      if (nrow(r) > 0) {
+        cat(sprintf(
+          "  %-24s %-7s %-7s %4d %7d %9.0f\n",
+          name, set, solver, nrow(r), sum(r$reached),
+          stats::median(r$evaluations[r$reached])
+        ))
+      }
+    }
+  }
+}
+invisible(results)

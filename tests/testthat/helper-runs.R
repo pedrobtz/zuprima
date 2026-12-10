@@ -33,9 +33,21 @@ never <- function(x) {
   0
 }
 
-# Refused in R, before PRIMA runs.
+# Refused in R, before PRIMA runs: the condition's class is the oracle, and
+# the condition is returned for tests that read its message or call. Caught
+# by tryCatch() and checked as a class: expect_error(class =) costs about
+# 6 ms a call, which the tests of random arguments multiply by hundreds
+# (the CRAN suite's budget is 15 s, design section 13). Any other error is
+# not caught, so it ends the test as it does under expect_error().
+invalid_refusal <- function(expr) {
+  cnd <- tryCatch(expr, zuprima_invalid_argument = function(cnd) cnd)
+  expect_s3_class(cnd, "zuprima_invalid_argument")
+  invisible(cnd)
+}
+
 expect_refused <- function(expr) {
-  expect_error(expr, class = "zuprima_invalid_argument")
+  invalid_refusal(expr)
+  invisible()
 }
 
 # A quadratic with its minimum, 0, at 0.25 in every coordinate.

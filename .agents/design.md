@@ -648,6 +648,20 @@ its job: PRIMA cannot pass it.
   Objectives are scalar loops in the same operation order in C and R.
 - **Moré–Garbow–Hillstrom** and Powell's own test problems for each
   solver; LINCOA and COBYLA on problems with known constrained optima.
+  Done 2026-12-10 (Stage 6, D25): `tests/testthat/fixtures/problems-mgh.csv`
+  holds 40 instances of the paper's 35 functions and
+  `problems-powell.csv` 11 of Powell's (ARWHEAD, CHROSEN, PENALTY1 and the
+  random trigonometric sums of squares of the NEWUOA and BOBYQA reports),
+  each with its starting point, settings, the minimum its source
+  publishes and a provenance header. `test-problems.R` runs every solver
+  that reaches an instance's minimum on it, to the instance's `rhoend`,
+  behind `skip_heavy()`, with `minqa` on the same instances where it does
+  not abort R; evaluation counts are recorded. Hock and Schittkowski's
+  problems stay in `test-solvers.R` for LINCOA and COBYLA, whose
+  Powell-paper problems (1994, 2013) could not be had. Left out, with the
+  reason in each header: PENALTY2, PENALTY3, SPHRPTS and "points in
+  square" (no published or derivable minimum), Chebyquad at 10 and Watson
+  at 12 (the sources disagree on the minimum).
 - **Robustness**, each a permanent regression: `fn` that errors on the
   third evaluation; `fn` returning `NA`, `Inf`, a vector, a string; an
   interrupt mid-run (simulated); a callback that stops; a nested
@@ -734,6 +748,19 @@ its job: PRIMA cannot pass it.
   Decided 2026-12-09 (Stage 0): it skips unless `ZUPRIMA_HEAVY_TESTS` is
   `true`, so CRAN never runs them; the coverage workflow's native job
   sets it, so CI runs them on every pull request.
+  Measured 2026-12-10 (Stage 6, D27): the suite had grown to 19 s on one
+  core of an i5-8500B (`Rscript tools/test-times.R`) and `R CMD check`
+  reported 13 to 14 s on the quick profile's Linux legs (Windows, which
+  only the full profile runs, 19 to 21 s a stage before). After the stage
+  it is 9.4 s there, and the test step of `R CMD check` takes 8.3 s on
+  Windows (R release and R-devel), 7.3 s on Ubuntu and 6.6 s on macOS arm64
+  (the log's time stamps: `R CMD check` prints a time only above 10 s; the
+  full profile, run 48459761865 on the stage's branch). Two runs a change
+  earlier, with 10.7 s here, gave 14 and 16 s on Windows R release and 13
+  and 18 s on R-devel: a Windows runner's speed varies by half, and 5 s
+  of its time is before the first test. `tools/test-times.R` lists the
+  cost per file and per test; the section "Testing" of `CLAUDE.md` keeps
+  the budget and the command.
 
 ## 14. Performance targets
 
@@ -743,6 +770,79 @@ than `minqa` for BOBYQA and NEWUOA, and wall time within 1.5× of `minqa`
 for cheap objectives (PRIMA's README notes the Fortran 77 code can be
 faster when evaluations cost nothing; for expensive objectives,
 evaluations dominate and fewer is better).
+
+Measured 2026-12-10 (Stage 6, D26) on an Intel Core i5-8500B at 3.0 GHz,
+macOS (Darwin 24.6, x86_64), R 4.6.2, gfortran 14.2, zuprima
+0.0.0.9000, `minqa` 1.2.8, `nloptr` 2.2.1, with
+`Rscript tools/run-benchmarks --reps 3` (about five minutes; the machine
+otherwise idle). The comparison is made through zuprima's `minqa` front
+ends, `newuoa()`, `uobyqa()` and `bobyqa()`, called as `minqa` is: the same
+function, start, bounds and `control`, which is explicit (the instance's
+`rhobeg`, `rhoend = 1e-6`, `npt = 2n + 1` for NEWUOA and BOBYQA, `maxfun`
+100000). A problem counts only where both reach the published optimum to
+`rhoend` (`expect_published()`, the tests' own check). Wall time is the
+median over problems of the ratio of the two packages' times for the same
+run, each the best of three batches of runs. 40 instances of the paper's
+35 functions (`problems-mgh.csv`; `minqa` is not run on Helical valley,
+where it aborts R, nor, for UOBYQA, on Osborne 1, where it does not
+return) and 11 of Powell's (`problems-powell.csv`; CHROSEN at 40 is data
+only, see D25):
+
+| Set | Solver | Problems | Median evaluations, zuprima / `minqa` | Median ratio | zuprima no more than `minqa` | Median wall-time ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| MGH | NEWUOA | 35 | 205 / 209 | 0.94 | 24 of 35 | 9.7 |
+| MGH | UOBYQA | 37 | 176 / 196 | 0.89 | 25 of 37 | 8.6 |
+| MGH | BOBYQA | 34 | 217 / 215 | 0.89 | 27 of 34 | 17.9 |
+| Powell | NEWUOA | 10 | 696 / 772 | 0.99 | 5 of 10 | 9.7 |
+| Powell | UOBYQA | 7 | 680 / 590 | 1.14 | 2 of 7 | 5.7 |
+| Powell | BOBYQA | 10 | 792 / 779 | 0.96 | 6 of 10 | 15.2 |
+
+- **Evaluations: met.** On the MGH set the median per-problem ratio is
+  0.94 for NEWUOA and 0.89 for BOBYQA, and zuprima is no worse on 24 of 35
+  and 27 of 34 problems. (The two medians of the counts side by side
+  differ by under 2%, BOBYQA's two evaluations the wrong way.) On Powell's
+  problems the two packages are even: 0.99 and 0.96; UOBYQA, the
+  one solver for which `minqa` wins on them, is on seven problems
+  (1.14).
+- **Wall time: not met.** On cheap objectives zuprima takes 5.7 to 18
+  times `minqa`'s time on the same evaluations (two runs of the script
+  gave 5.6 to 14 and 5.7 to 18: the machine's run-to-run spread is about
+  a third). The cost of one evaluation decides (NEWUOA, extended
+  Rosenbrock at `n = 6`, 836 evaluations to `minqa`'s 761): ratio 3.6 to
+  5 for an objective of 20 microseconds a call, 2.6 to 3.2 at 40, 1.4 to
+  1.55 at 230 and 1.15 at 2 ms, so the 1.5 holds from about 250
+  microseconds a call. A `sample` of a run on five variables puts 41% of
+  the time under the guard around each evaluation (`R_tryCatch()` inside
+  `R_UnwindProtect()`, D17), about 24 microseconds an evaluation, and 53%
+  in PRIMA's Fortran, about 30 microseconds against about 2.5 for Powell's
+  Fortran 77; the call to `fn` is 3%. Even a free guard would leave about
+  6. Filed as [#29](https://github.com/pedrobtz/zuprima/issues/29); the
+  target stays as written, and the documentation (Stage 7) says which
+  objectives it is for.
+- **Reach.** At `rhoend = 1e-6` and the instance's `rhobeg`, zuprima's
+  front ends reach the published optimum on 36 of 38 (NEWUOA), 40 of 40
+  (UOBYQA) and 35 of 37 (BOBYQA) MGH instances they are run on and on every
+  Powell instance (10, 7, 10); `minqa`'s on 35 of 36, 37 of 37 and 35 of 36
+  and 10, 7 and 10. The ones zuprima stops short of are Osborne 1 (NEWUOA),
+  Watson at 9 (NEWUOA, BOBYQA) and Penalty II at 4 (BOBYQA); `minqa`'s are
+  Watson at 9 (NEWUOA, BOBYQA). The tests ask the published optimum at
+  `rhoend = 1e-8` and list only the solvers that get there, with each
+  exclusion's evidence in the instance's note. These are macOS x86_64
+  results: Ubuntu x86_64 with fused multiply-add sends NEWUOA and BOBYQA on
+  Brown badly scaled and NEWUOA on CHROSEN at 40 elsewhere (D25).
+- **`prima_minimize()` with PRIMA's own defaults** (`rhobeg` and `npt`
+  left to PRIMA, `rhoend = 1e-6`; the "defaults" rows of the script), the
+  interface a new user starts with and not a comparison with `minqa`:
+  median evaluations on MGH 205 (NEWUOA), 185 (UOBYQA) and 222 (BOBYQA)
+  against the front ends' 194, 180 and 209 on the instances each reaches,
+  and 582, 874 and 586 on Powell's against 696, 680 and 792; it reaches 35 of
+  38, 39 of 40 and 34 of 37 MGH instances and 10, 7 and 10 of Powell's.
+- **`nloptr`'s BOBYQA** (`NLOPT_LN_BOBYQA`) on Powell's set only: it takes
+  its first step from the bounds and cannot be told otherwise, and reaches
+  4 of the 10 instances (not the random trigonometric ones, whose bounds
+  are 1e60), median 1676 evaluations. On the MGH set it was not run: its
+  first problem, Helical valley, aborts R through a C++ exception, as
+  `minqa`'s NEWUOA does.
 
 ## 15. Decisions
 
@@ -772,6 +872,9 @@ evaluations dominate and fewer is better).
 | D22 | History | kept by the trampoline, one row per evaluation that returned; a data frame with a matrix `x` (§5, §11) |
 | D23 | `minqa` front ends | `minqa`'s settings, defaults and adjustments; zuprima's refusals and classes; a plain list; `ierr` 6 to 9 for statuses `minqa` lacks (§5, §9) |
 | D24 | `lme4` adapter | `bobyqa()` renamed to D13's fields; no `verbose`; the function never passed (§5) |
+| D25 | Problem sets | data in CSV with the source's printed digits, the functions in code; zuprima is held to the printed digits, not to ours (§13) |
+| D26 | Benchmark interface | the `minqa` front ends with explicit, shared settings against `minqa`; `prima_minimize()`'s defaults as a second table (§14) |
+| D27 | The CRAN suite's time | measured per file; costly cases move behind `skip_heavy()` only where another keeps the oracle; wall time is not the budget's only measure (§13) |
 
 Reasons where they are not in the section cited:
 
@@ -1009,6 +1112,73 @@ Reasons where they are not in the section cited:
   to 5e-7 (8.4e-6 on Ubuntu x86_64, where both are about 73.4717), and
   the default optimizer's fixed effects to 1.2e-5 (measured 2026-12-10,
   macOS x86_64).
+- D25 (2026-12-10, Stage 6): the published minima are the source's
+  digits, which are sometimes rounded and sometimes truncated, so a
+  published value is held to one unit in its last printed digit and, where
+  it is positive, to a thousandth of itself (`expect_published()`); the
+  point only where the source prints it and the minimum is a point
+  (`check_x`), and for the kink of TRIGSABS the distance alone. Where
+  zuprima's functions are checked, the value at the published point
+  reproduces the published value to 1e-12 where the point is exact and
+  to a thousandth where four digits of it are all there is. The 1981
+  paper could not be read; its numbers are quoted from three places that
+  agree and their differences are listed in the header of
+  `problems-mgh.csv`. Instances not worth running a solver on (it stops at
+  a local minimum, or does not converge to the printed digits) are kept
+  out of that solver's list with the evidence in the row, never dropped
+  from the data. Powell's random problems are made from a seed and are not
+  compared with his published counts, which are means over five instances.
+  Hock and Schittkowski's problems stay in `test-solvers.R`, for LINCOA and
+  COBYLA, whose problems in Powell's 1994 and 2013 papers could not be had.
+  The first run on CI (Ubuntu x86_64, whose gcc fuses multiply-adds) found
+  what the macOS runs had not: NEWUOA and BOBYQA on Brown badly scaled end
+  1594.5 and 0.0198 above its minimum and NEWUOA on CHROSEN at 40 at the
+  local minimum F = 3.628 (the one BOBYQA falls into on macOS), and
+  BOBYQA's TRIGSABS at 10 ends 162 `rhoend` from its kink where macOS's 17
+  was the worst. Those solver and instance pairs are no longer run (their
+  rows say so), so the tests do not depend on the rounding of one build,
+  and the kink's tolerance is 1000 `rhoend`, a sixth of the largest
+  distance seen; the data, and `minqa` where it reaches them, stay.
+- D26 (2026-12-10, Stage 6): the targets compare with `minqa`, so the
+  comparison runs both packages with the same settings: with their own
+  defaults `minqa` (`npt = n + 2`, `rhobeg` from `x0`) and PRIMA
+  (`npt = 2n + 1`, `rhobeg = 1`) would differ in the model, not the
+  implementation. The front ends are the interface a `minqa` user changes
+  to (D23); `prima_minimize()` with its defaults is what a new user gets,
+  so it is a second table and not the target's. `nloptr` is in for
+  context, on the problems it can be run on.
+- D27 (2026-12-10, Stage 6): `R CMD check` reported 13 to 14 s on the quick
+  profile's Linux legs after Stage 5, and the Windows legs, which only the
+  full profile runs, 19 to 21 s a stage before, so the budget needed room.
+  A test's cost was found per file and per test (`tools/test-times.R`) and
+  a profile of the suite: much of it was testthat's bookkeeping, not PRIMA.
+  Inside a test, every expectation that passes costs about 1 ms (testthat
+  finds its source line when it is registered), `expect_true()`,
+  `expect_false()`, `expect_null()` and `expect_identical()` 2 to 3 ms (a
+  waldo comparison, with a temporary directory made for the language each
+  time) and `expect_equal()` 10 ms, each `test_that()` about 4 ms; on a
+  Windows run, a fit over the files gave 11 ms a test and 1 ms an
+  expectation, 5.7 of 8.6 s, and the suite makes 3000 expectations in 230
+  tests; the 42,000 evaluations it makes (§14) are about 2.5 s on this
+  machine. So `helper-fast.R` gives `expect_true()`, `expect_false()`,
+  `expect_null()` and `expect_identical()` a fast path (what passes is
+  what testthat passes, tested in `test-helpers.R`) and
+  `quick_expectations()` registers the passes of a test once, every
+  failure, skip and error as it is; loops of hundreds of expectations
+  became one where one says what failed; and the rest moved behind
+  `skip_heavy()` where a cheaper case has the same oracle: random property
+  tests draw fewer cases (`cases()`), and `fixture_runs()` leaves out the
+  n = 10 and the cut-off runs from the tests that are not bit for bit,
+  whose oracle the n = 6 runs, COBYLA's `rosen2` cut-off run and HS43's
+  nonlinear constraint keep. Per file, before and after (seconds, one core
+  of an i5-8500B, without `test-symbols.R`, which `R CMD check` reads from
+  `libs/symbols.rds`): `test-validate.R` 5.4 to 0.3, `test-minqa.R` 2.6 to
+  1.2, `test-solvers.R` 2.4 to 0.9, `test-callback.R` 1.2 to 0.7,
+  `test-history.R` 1.3 to 1.0, `test-bobyqa.R` 1.0 to 0.6,
+  `test-constraints.R` 0.8 to 0.6, `test-evaluate.R` 0.7 to 0.6,
+  `test-result.R` 0.6 to 0.4, `test-limits.R` 0.6 to 0.3, `test-method.R`
+  0.5 to 0.2, `test-lme4.R` 1.5 to 1.5; total 19.2 to 9.4 (the two new
+  files, `test-problems.R` and `test-helpers.R`, are 0.8 of that).
 
 ## 16. Open questions
 

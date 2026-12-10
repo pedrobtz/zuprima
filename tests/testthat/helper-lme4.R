@@ -4,13 +4,26 @@
 sleep_formula <- Reaction ~ Days + (Days | Subject)
 cbpp_formula <- cbind(incidence, size - incidence) ~ period + (1 | herd)
 
+# A fit with the optimizer's own defaults is the same every time (nothing
+# in it draws), and the tests only read it: it is made once per session.
+sleep_fits <- new.env(parent = emptyenv())
+
 fit_sleep <- function(optimizer, ...) {
   skip_if_not_installed("lme4")
-  lme4::lmer(
-    sleep_formula,
-    lme4::sleepstudy,
-    control = lme4::lmerControl(optimizer = optimizer, ...)
-  )
+  fit <- function() {
+    lme4::lmer(
+      sleep_formula,
+      lme4::sleepstudy,
+      control = lme4::lmerControl(optimizer = optimizer, ...)
+    )
+  }
+  if (...length() > 0) {
+    return(fit())
+  }
+  if (is.null(sleep_fits[[optimizer]])) {
+    sleep_fits[[optimizer]] <- fit()
+  }
+  sleep_fits[[optimizer]]
 }
 
 fit_cbpp <- function(optimizer = NULL, ...) {
