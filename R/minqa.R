@@ -101,14 +101,14 @@
 #' str(newuoa(c(1, 2), fr, control = list(maxfun = 50)))
 bobyqa <- function(par, fn, lower = -Inf, upper = Inf, control = list(), ...) {
   zpr_minqa(
-    "bobyqa",
-    par,
-    fn,
-    lower,
-    upper,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "bobyqa", sys.function())
+    method = "bobyqa",
+    par = par,
+    fn = fn,
+    lower = lower,
+    upper = upper,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "bobyqa", sys.function())
   )
 }
 
@@ -116,14 +116,14 @@ bobyqa <- function(par, fn, lower = -Inf, upper = Inf, control = list(), ...) {
 #' @export
 newuoa <- function(par, fn, control = list(), ...) {
   zpr_minqa(
-    "newuoa",
-    par,
-    fn,
-    NULL,
-    NULL,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "newuoa", sys.function())
+    method = "newuoa",
+    par = par,
+    fn = fn,
+    lower = NULL,
+    upper = NULL,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "newuoa", sys.function())
   )
 }
 
@@ -131,14 +131,14 @@ newuoa <- function(par, fn, control = list(), ...) {
 #' @export
 uobyqa <- function(par, fn, control = list(), ...) {
   zpr_minqa(
-    "uobyqa",
-    par,
-    fn,
-    NULL,
-    NULL,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "uobyqa", sys.function())
+    method = "uobyqa",
+    par = par,
+    fn = fn,
+    lower = NULL,
+    upper = NULL,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "uobyqa", sys.function())
   )
 }
 
@@ -191,14 +191,14 @@ uobyqa <- function(par, fn, control = list(), ...) {
 #' str(prima_lme4_bobyqa(c(1, 2), fr, lower = c(0, -Inf), upper = Inf))
 prima_lme4_bobyqa <- function(par, fn, lower, upper, control = list(), ...) {
   result <- zpr_minqa(
-    "bobyqa",
-    par,
-    fn,
-    lower,
-    upper,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "prima_lme4_bobyqa", sys.function()),
+    method = "bobyqa",
+    par = par,
+    fn = fn,
+    lower = lower,
+    upper = upper,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "prima_lme4_bobyqa", sys.function()),
     name = "prima_lme4_bobyqa"
   )
   list(
@@ -288,14 +288,16 @@ zpr_minqa_control <- function(control, name, call) {
   if (!is.list(control)) {
     zpr_invalid("`control` must be a list of named options.", call)
   }
-  names <- names(control)
+  option_names <- names(control)
   if (
     length(control) > 0 &&
-      (is.null(names) || any(!nzchar(names)) || anyDuplicated(names) > 0)
+      (is.null(option_names) ||
+        any(!nzchar(option_names)) ||
+        anyDuplicated(option_names) > 0)
   ) {
     zpr_invalid("`control` must be a list of named options.", call)
   }
-  unused <- setdiff(names, zpr_minqa_names)
+  unused <- setdiff(option_names, zpr_minqa_names)
   if (length(unused) > 0) {
     zpr_warn(
       "zuprima_unused_control",
@@ -309,7 +311,10 @@ zpr_minqa_control <- function(control, name, call) {
       call = call
     )
   }
-  given <- control[intersect(names, c("npt", "rhobeg", "rhoend", "maxfun"))]
+  given <- control[intersect(
+    option_names,
+    c("npt", "rhobeg", "rhoend", "maxfun")
+  )]
   # minqa takes NA as rhobeg's and rhoend's default.
   for (option in c("rhobeg", "rhoend")) {
     value <- given[[option]]
