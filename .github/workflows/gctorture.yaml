@@ -35,6 +35,11 @@ jobs:
       # treats 0 as false.
       test-timeout-minutes: ${{ (github.event_name != 'schedule' && github.event_name != 'workflow_dispatch') && 10 || 0 }}
       timeout-minutes: 240
+      # Widened from r-actions' 500 on 2026-12-10 (Stage 5, #27): loading
+      # lme4 and Matrix for test-lme4.R makes every later collection slower,
+      # and at 500 the run took 9m40s (test-validate.R 92 s before, 226 s
+      # after), past the 10-minute budget. Cost scales as about 1 / step.
+      quick-step: 1000
 
   # A scheduled failure otherwise notifies only whoever last edited the cron
   # line. This keeps one open issue, labelled gctorture, while the scheduled

@@ -2,6 +2,10 @@
 
 S3method(format,zuprima_result)
 S3method(print,zuprima_result)
+export(bobyqa)
+export(newuoa)
 export(prima_control)
+export(prima_lme4_bobyqa)
 export(prima_minimize)
+export(uobyqa)
 useDynLib(zuprima, .registration = TRUE)

@@ -293,5 +293,6 @@ fit
 tail(fit$history, 3)
 }
 \seealso{
-\code{\link[=prima_control]{prima_control()}} for the options.
+\code{\link[=prima_control]{prima_control()}} for the options; \code{\link[=bobyqa]{bobyqa()}}, \code{\link[=newuoa]{newuoa()}} and
+\code{\link[=uobyqa]{uobyqa()}} for \code{minqa}'s interface; \code{\link[=prima_lme4_bobyqa]{prima_lme4_bobyqa()}} for \code{lme4}.
 }

@@ -253,6 +253,28 @@ The `minqa` front ends return `minqa`'s shape (`par`, `fval`, `feval`,
 `ierr`, `msg`) with `ierr` mapped from PRIMA's codes as closely as their
 meanings allow; the mapping is a documented table.
 
+Done 2026-12-10 (Stage 5, D23): the front ends run `prima_minimize()`
+with `method` their name, `minqa` 1.2.8's settings and defaults (`npt`
+`n + 2`, `rhobeg` `min(0.95, 0.2 * max(abs(par)))`, `rhoend`
+`1e-6 * rhobeg`, `maxfun` 10000) and `minqa`'s own adjustments, and
+return a plain list, `par` without names. `ierr` (`?bobyqa` has the
+table):
+
+| `ierr` | `status` | `minqa`'s meaning |
+| --- | --- | --- |
+| 0 | `small_trust_region`, `ftarget_reached` | normal exit |
+| 1 | `maxfun_reached`, `maxtr_reached` | evaluations exhausted |
+| 2 | never (`npt` is kept in range) | `npt` out of range |
+| 3 | `trust_region_subproblem_failed` | a step failed to reduce the model |
+| 4 | `no_space_between_bounds`, never (refused; `rhobeg` cut to fit) | bounds closer than `2 * rhobeg` |
+| 5 | `damaging_rounding` | cancellation in a denominator |
+| 6, 7, 8 | `nan_inf_x`, `nan_inf_f`, `nan_inf_model` | (none) |
+| 9 | `terminated` | (none) |
+
+`msg` is PRIMA's message. Done 2026-12-10 (Stage 5, D24):
+`prima_lme4_bobyqa()` is `bobyqa()` with `ierr` returned as `conv` and
+`msg` as `message`.
+
 ## 6. Return codes
 
 PRIMA's `prima_rc_t` mapped to `status` names: `"small_trust_region"`
@@ -433,6 +455,13 @@ moved as BOBYQA moves it; fields `x0` and `start`),
 `zuprima_solver_warning` (a warning of PRIMA's own that validation
 cannot predict, signalled after the run; fields `solver` and
 `message`) and `zuprima_large_problem` (§10).
+Decided 2026-12-10 (Stage 5, D23): the `minqa` front ends add
+`zuprima_unused_control` (a `control` name `minqa` does not know,
+ignored; field `names`) and `zuprima_control_adjusted` (a `rhobeg`
+given wider than the bounds allow, cut as `minqa` cuts it; fields
+`option`, `given`, `used`), both `zuprima_warning`s; they refuse what
+they cannot run with `zuprima_invalid_argument`, naming `par` where
+`prima_minimize()` names `x0`, and leave `zuprima_x0_adjusted` unsignalled.
 
 ## 10. Limits
 
@@ -741,6 +770,8 @@ evaluations dominate and fewer is better).
 | D20 | Memory | estimated and allocated once before PRIMA starts; refused with `zuprima_cannot_allocate` (§11) |
 | D21 | Callback | by name, inside the evaluations' guards; only `TRUE` stops (§5) |
 | D22 | History | kept by the trampoline, one row per evaluation that returned; a data frame with a matrix `x` (§5, §11) |
+| D23 | `minqa` front ends | `minqa`'s settings, defaults and adjustments; zuprima's refusals and classes; a plain list; `ierr` 6 to 9 for statuses `minqa` lacks (§5, §9) |
+| D24 | `lme4` adapter | `bobyqa()` renamed to D13's fields; no `verbose`; the function never passed (§5) |
 
 Reasons where they are not in the section cited:
 
@@ -905,6 +936,79 @@ Reasons where they are not in the section cited:
   columns, `x` a matrix of one row per evaluation with `x0`'s names as
   column names, so that no name of `x0` can clash with `f` or `cstrv`.
   The buffer and its growth are §11's.
+
+- D23 (2026-12-10, Stage 5): from `minqa` 1.2.8's `R/minqa.R`
+  (`commonArgs()`, `bobyqa()`, `newuoa()`, `uobyqa()`) and its examples,
+  which §18 item 5 makes the acceptance test.
+  - Settings: `minqa`'s defaults, not PRIMA's, so that a call written
+    for `minqa` runs with the same `npt`, `rhobeg`, `rhoend` and
+    `maxfun`, and `minqa`'s silent adjustments, because two of its own
+    examples depend on them: `npt = 1` runs, raised to `n + 2` (any
+    `npt` is kept between `n + 2` and `(n + 1)(n + 2) / 2`, then
+    truncated), and bounds `1e-7` apart run with `rhobeg` cut to a fifth
+    of the smallest width. `minqa` warns of that cut whether `rhobeg`
+    was given or not; zuprima warns only when it was given
+    (`zuprima_control_adjusted`), as it passes its own defaults without a
+    warning (D16). Two deliberate differences: `rhoend`'s default is
+    `1e-6` times the `rhobeg` used, after the cut, where `minqa` takes it
+    from the `rhobeg` before it and so can pass a `rhoend` above
+    `rhobeg` (in the tight-bounds example 8e-7 above 2e-8), which PRIMA
+    would refuse; and an all-zero `par`, whose default `rhobeg` is 0,
+    takes 0.95, `minqa`'s cap, where `minqa` stops with an error.
+    `minqa`'s advice warnings (`npt > 2n + 1`, `maxfun < 10 n²`) are
+    not repeated.
+  - Refusals: zuprima's classes and messages, not `minqa`'s. `minqa`'s
+    are `stopifnot()` texts no caller can match on, and a value it
+    passes to Fortran unchecked has no `minqa` behaviour to keep. What
+    PRIMA cannot take after the adjustments (`maxfun` too small, `rhoend`
+    above `rhobeg`, a value that is not a number) is
+    `zuprima_invalid_argument`, before the run; `par` is named `par`.
+    `NA` for `rhobeg` or `rhoend` is the default, as `minqa`'s
+    `commonArgs()` takes it.
+  - Control names: `minqa` knows `npt`, `rhobeg`, `rhoend`, `iprint`,
+    `maxfun`, `obstop` and `force.start`. The last three are accepted and
+    ignored: PRIMA's printing is patched out (§8.2) and `prima_minimize()`'s
+    `callback` is the way to follow a run; `par` outside the bounds is
+    always refused, as with `minqa`'s default `obstop = TRUE`; and
+    BOBYQA's move of a start within `rhobeg` of a bound, which
+    `force.start` would stop, happens in `minqa`'s Fortran too. Any other
+    name is ignored with `zuprima_unused_control`, as `minqa` warns
+    "unused control arguments ignored".
+  - The start: BOBYQA moves `par` as Powell's original does, which
+    `minqa` runs without a warning, so the front ends do not signal
+    `zuprima_x0_adjusted`.
+  - `...` is bound to `fn` in the front end, not passed through
+    `prima_minimize()`, whose arguments before `...` would take `n`,
+    `m`, `A` or `meth` by partial matching.
+  - Result: `minqa` returns class `c("bobyqa", "minqa")`, printed by
+    `minqa`'s `print.minqa()` when `minqa` is loaded and as a list with
+    its class attribute when not; zuprima cannot register that method
+    without overwriting `minqa`'s, and a `zuprima_result` method would
+    not fit. So a plain list, `par` without names as `minqa` returns it,
+    `feval` and `ierr` integers (`minqa`'s `ierr` is a double when it is
+    not 0). `msg` is PRIMA's message, which names the solver's reason
+    more precisely than `minqa`'s five strings.
+  - `ierr`: `minqa`'s codes where PRIMA's status has the same meaning
+    (`maxtr_reached`, more iterations than PRIMA allows, is a budget run
+    out, as `maxfun_reached`); 6 to 9 for the statuses `minqa` has no
+    code for, positive so that `lme4` reports them (its `.prt.warn()`
+    shows a code only when it is above 0). An error or interrupt in `fn`
+    is raised again as `prima_minimize()` raises it, its `result` a
+    `zuprima_result`.
+- D24 (2026-12-10, Stage 5): from lme4 2.0.6's `optwrap()`,
+  `getOptfun()`, `.optinfo()` and `.prt.warn()`. `getOptfun()` looks a
+  name up with `get()` from lme4's namespace, so it finds
+  `prima_lme4_bobyqa` on the search path only; `optwrap()` takes the
+  name as `optName`, and its `bobyqa` special cases (`iprint` from
+  `verbose`, an all-zero `par` moved to 0.001, `ierr` read as
+  `convergence`) do not apply, so the adapter returns `conv` itself
+  and `lme4` warns "'verbose' not yet passed". Its warnings
+  (`zuprima_unused_control`) reach `lme4`'s list of optimizer warnings.
+  On `sleepstudy` it reaches `minqa`'s REML criterion to 2e-13 in 82
+  evaluations to `minqa`'s 98; on `cbpp` the deviance of `minqa`'s BOBYQA
+  to 5e-7 (8.4e-6 on Ubuntu x86_64, where both are about 73.4717), and
+  the default optimizer's fixed effects to 1.2e-5 (measured 2026-12-10,
+  macOS x86_64).
 
 ## 16. Open questions
 

@@ -29,6 +29,18 @@
   `history` is a data frame of the points (`x`, a matrix), what `fn`
   returned (`f`) and the constraint violation there (`cstrv`), also in
   the result attached to an error.
+* `bobyqa()`, `newuoa()` and `uobyqa()` take `minqa`'s arguments,
+  control names and defaults and return its result (`par`, `fval`,
+  `feval`, `ierr`, `msg`), so code written for `minqa` runs PRIMA's
+  solvers unchanged; `?bobyqa` maps each status to an `ierr`. A
+  `control` name `minqa` does not know is ignored with a
+  `zuprima_unused_control` warning, and a `rhobeg` too wide for the
+  bounds is cut as `minqa` cuts it, with a `zuprima_control_adjusted`
+  warning.
+* `prima_lme4_bobyqa()` is an optimizer for `lme4`:
+  `lmerControl(optimizer = "prima_lme4_bobyqa")`, with zuprima attached,
+  fits with PRIMA's BOBYQA, and `refit()` and `summary()` work on the
+  fit.
 * The result always has a `history` field (`NULL` unless asked for), and
   prints as a short summary (`format()` and `print()` methods).
 * Every argument PRIMA would refuse or change is refused first, as
