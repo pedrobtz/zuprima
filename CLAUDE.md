@@ -152,6 +152,11 @@ To be written as stages land; see `.agents/design.md` §4.
   version, for the tests' `fixtures_exact()`; `zpr_build()$heap_flag`
   says whether configure gave flang its heap flag. In a subdirectory so R
   still links the package as one without top-level Fortran.
+- `R/build.R`: `zpr_build()` (internal) and `zuprima_info()`, the one
+  export that reports the build: the PRIMA commit, release and patches from
+  `R/prima-version.R` (written by `tools/vendor-prima`, checked against
+  `VERSION` by `tools/vendor-verify`), then `zpr_build()`'s compiler, FMA
+  and heap-flag facts (#31).
 - `R/result.R`: `format()` and `print()` for `zuprima_result`: the solver
   and status, then one labelled line per field (numbers through
   `format()`, one at a time, at most 8 of them).

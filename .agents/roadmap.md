@@ -517,6 +517,9 @@ speed varies by half). `tools/test-times.R` stays the guard.
 **Design.** [§5](design.md#5-public-r-api-complete-v010-surface),
 [§6](design.md#6-return-codes).
 
+**After Stage 7 (2026-12-10).** `zuprima_info()`, in design §5 and D9 but
+in no stage, landed as #31.
+
 ## Stage 8 — Assurance
 
 **Issue.** [#10](https://github.com/pedrobtz/zuprima/issues/10), sub-issue of

@@ -14,6 +14,9 @@
   `method = NULL`, the default, it chooses as PRIMA does. The result
   reports `constraint_violation` and the `nonlinear` constraint values
   at `x`.
+* `zuprima_info()` reports the zuprima version, the PRIMA commit, release
+  and local patches inside it, and the Fortran compiler, fused
+  multiply-add and heap-flag facts of the build.
 * An error in `fn` or `nonlinear` stops the run and is raised again with
   the result so far in its `result` field; so is an interrupt. No R
   error, interrupt or other exit from them unwinds through PRIMA's

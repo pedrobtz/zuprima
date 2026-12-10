@@ -203,6 +203,16 @@ prima_lme4_bobyqa(par, fn, lower, upper, control = list(), ...)
 zuprima_info()
 ```
 
+Done 2026-12-10 (#31): `zuprima_info()` is exported and takes no
+arguments. It returns a plain named list, in this order: `version`,
+`prima_commit`, `prima_commit_date`, `prima_release`, `patches` (the patch
+file names), `fortran` (the compiler's version string), `fma` (whether
+the build fuses multiply-adds) and `heap_flag` (whether flang got its heap
+flag). The PRIMA fields are a constant in `R/prima-version.R`, which
+`tools/vendor-prima` writes from the same values as `src/prima/VERSION` and
+`tools/vendor-verify` checks; the last three are `zpr_build()`'s, which
+stays internal.
+
 `method = NULL` follows PRIMA's own rule (`python/prima/__init__.py`):
 nonlinear constraints give COBYLA, else linear constraints give LINCOA,
 else bounds give BOBYQA, else NEWUOA.
@@ -856,7 +866,7 @@ only, see D25):
 | D6 | Default method | PRIMA's automatic rule |
 | D7 | Compatibility | `minqa`-shaped front ends and an `lme4` adapter |
 | D8 | Result shape | shared with `zuqp` |
-| D9 | Info function | `zuprima_info()`, the package name (R1) |
+| D9 | Info function | `zuprima_info()`, the package name (R1). Kept for v0.1.0: every zu* package exports <pkg>_info(), and a bug report needs the PRIMA commit, patches and the build's compiler, FMA and heap-flag facts, which zpr_build() already computes; the roadmap had missed it (#31). Done 2026-12-10 (#31): `version`, `prima_commit`, `prima_commit_date`, `prima_release`, `patches`, `fortran`, `fma`, `heap_flag`. |
 | D10 | PRIMA revision | `main` at `2e786b4`, not tag `v0.7.2` |
 | D11 | Exact oracle | fixtures from upstream PRIMA's own build (§13) |
 | D12 | `flang-new` check | `clang23` plus a `container-makevars` stanza |
