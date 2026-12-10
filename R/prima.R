@@ -199,7 +199,8 @@
 #' * `zuprima_large_problem` (warning): more than 2000 variables, beyond
 #'   what these methods are designed for.
 #'
-#' @seealso [prima_control()] for the options.
+#' @seealso [prima_control()] for the options; [bobyqa()], [newuoa()] and
+#'   [uobyqa()] for `minqa`'s interface; [prima_lme4_bobyqa()] for `lme4`.
 #' @export
 #' @examples
 #' rosenbrock <- function(x) {
@@ -261,8 +262,50 @@ prima_minimize <- function(
   if (!is.null(nonlinear) && !is.function(nonlinear)) {
     zpr_invalid("`nonlinear` must be NULL or a function.", call)
   }
+  zpr_solve(
+    objective = function(x) fn(x, ...),
+    constraints = if (!is.null(nonlinear)) function(x) nonlinear(x, ...),
+    x0 = x0,
+    method = method,
+    lower = lower,
+    upper = upper,
+    A_ineq = A_ineq,
+    b_ineq = b_ineq,
+    A_eq = A_eq,
+    b_eq = b_eq,
+    m_nonlinear = m_nonlinear,
+    control = control,
+    callback = callback,
+    call = call
+  )
+}
+
+# One run, for prima_minimize() and the minqa front ends (R/minqa.R):
+# objective and constraints are functions of x alone, `...` already bound.
+# control is a zuprima_control, a list of prima_control()'s arguments, or
+# a function of x0 and the bounds, once both are valid, that returns a
+# zuprima_control. x0_name names x0 in messages; announce_start = FALSE
+# leaves BOBYQA's move of x0 unsignalled.
+zpr_solve <- function(
+  objective,
+  constraints,
+  x0,
+  method,
+  lower = NULL,
+  upper = NULL,
+  A_ineq = NULL,
+  b_ineq = NULL,
+  A_eq = NULL,
+  b_eq = NULL,
+  m_nonlinear = NULL,
+  control = prima_control(),
+  callback = NULL,
+  call = NULL,
+  x0_name = "x0",
+  announce_start = TRUE
+) {
   if (!is.null(m_nonlinear)) {
-    if (is.null(nonlinear)) {
+    if (is.null(constraints)) {
       zpr_invalid("`m_nonlinear` is given without `nonlinear`.", call)
     }
     if (!zpr_is_count(m_nonlinear, from = 0)) {
@@ -275,7 +318,7 @@ prima_minimize <- function(
   }
   method <- zpr_method(
     method,
-    nonlinear = !is.null(nonlinear),
+    nonlinear = !is.null(constraints),
     linear = !is.null(A_ineq) ||
       !is.null(b_ineq) ||
       !is.null(A_eq) ||
@@ -286,12 +329,17 @@ prima_minimize <- function(
   if (!is.null(callback) && !is.function(callback)) {
     zpr_invalid("`callback` must be NULL or a function.", call)
   }
-  control <- zpr_as_control(control, call)
+  if (!is.function(control)) {
+    control <- zpr_as_control(control, call)
+  }
   x0_names <- names(x0)
-  x0 <- zpr_x0(x0, call)
+  x0 <- zpr_x0(x0, call, x0_name)
   n <- length(x0)
   bounds <- zpr_bounds(lower, upper, n, call)
-  zpr_check_inside(x0, bounds, call)
+  zpr_check_inside(x0, bounds, call, x0_name)
+  if (is.function(control)) {
+    control <- control(x0, bounds)
+  }
   ineq <- zpr_linear(A_ineq, b_ineq, "A_ineq", "b_ineq", n, call)
   eq <- zpr_linear(A_eq, b_eq, "A_eq", "b_eq", n, call)
   options <- zpr_options(control, n, bounds, method, call)
@@ -299,7 +347,7 @@ prima_minimize <- function(
   if (method == "bobyqa") {
     start <- zpr_bobyqa_start(x0, bounds$xl, bounds$xu, options$rhobeg)
   }
-  if (any(start != x0)) {
+  if (announce_start && any(start != x0)) {
     moved <- which(start != x0)
     zpr_warn(
       "zuprima_x0_adjusted",
@@ -319,8 +367,6 @@ prima_minimize <- function(
     )
   }
 
-  objective <- function(x) fn(x, ...)
-  constraints <- if (!is.null(nonlinear)) function(x) nonlinear(x, ...)
   bounded <- method %in% c("bobyqa", "lincoa", "cobyla")
   out <- .Call(
     zpr_minimize,
@@ -552,14 +598,19 @@ zpr_as_control <- function(control, call) {
   do.call(prima_control, control)
 }
 
-zpr_x0 <- function(x0, call) {
+zpr_x0 <- function(x0, call, name = "x0") {
   if (!is.numeric(x0) || !is.null(dim(x0)) || length(x0) < 1) {
-    zpr_invalid("`x0` must be a numeric vector with at least one value.", call)
+    zpr_invalid(
+      paste0("`", name, "` must be a numeric vector with at least one value."),
+      call
+    )
   }
   if (length(x0) > zpr_max_n) {
     zpr_invalid(
       paste0(
-        "`x0` has ",
+        "`",
+        name,
+        "` has ",
         length(x0),
         " values; PRIMA's integer arithmetic ",
         "allows at most ",
@@ -570,7 +621,7 @@ zpr_x0 <- function(x0, call) {
     )
   }
   if (!all(is.finite(x0))) {
-    zpr_invalid("`x0` must be finite.", call)
+    zpr_invalid(paste0("`", name, "` must be finite."), call)
   }
   if (length(x0) > zpr_large_n) {
     zpr_warn(
@@ -652,14 +703,14 @@ zpr_bound <- function(bound, none, name, n, call) {
 
 # x0 may be outside the bounds by rounding error only: PRIMA's own measure
 # of "essentially equal" to a bound (preproc.f90).
-zpr_check_inside <- function(x0, bounds, call) {
+zpr_check_inside <- function(x0, bounds, call, name = "x0") {
   tol <- function(b) .Machine$double.eps * pmax(1, abs(b))
   below <- x0 < bounds$lower - tol(bounds$lower)
   above <- x0 > bounds$upper + tol(bounds$upper)
   if (any(below | above)) {
     i <- which(below | above)[[1]]
     zpr_invalid(
-      paste0("`x0` is outside the bounds for variable ", i, "."),
+      paste0("`", name, "` is outside the bounds for variable ", i, "."),
       call
     )
   }
