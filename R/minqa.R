@@ -299,13 +299,11 @@ zpr_minqa_control <- function(control, name, call) {
   if (length(unused) > 0) {
     zpr_warn(
       "zuprima_unused_control",
-      paste0(
-        "`control` has ",
-        if (length(unused) == 1) "an option " else "options ",
+      sprintf(
+        "`control` has %s %s() does not use, ignored: %s.",
+        if (length(unused) == 1) "an option" else "options",
         name,
-        "() does not use, ignored: ",
-        paste0("`", unused, "`", collapse = ", "),
-        "."
+        paste0("`", unused, "`", collapse = ", ")
       ),
       names = unused,
       call = call
@@ -359,13 +357,10 @@ zpr_minqa_settings <- function(given, x0, bounds, method, call) {
       if (chosen) {
         zpr_warn(
           "zuprima_control_adjusted",
-          paste0(
-            "`rhobeg` (",
+          sprintf(
+            "`rhobeg` (%s) is more than half the smallest distance between the bounds; it is cut to a fifth of that (%s), as minqa cuts it.",
             zpr_num(rhobeg),
-            ") is more than half the smallest distance between the ",
-            "bounds; it is cut to a fifth of that (",
-            zpr_num(0.2 * width),
-            "), as minqa cuts it."
+            zpr_num(0.2 * width)
           ),
           option = "rhobeg",
           given = rhobeg,

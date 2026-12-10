@@ -406,15 +406,12 @@ zpr_solve <- function(
     moved <- which(start != x0)
     zpr_warn(
       "zuprima_x0_adjusted",
-      paste0(
-        "BOBYQA starts at x0 with coordinate",
-        if (length(moved) > 1) "s",
-        " ",
+      sprintf(
+        "BOBYQA starts at x0 with coordinate%s %s%s moved onto or %s (rhobeg) away from a bound.",
+        if (length(moved) > 1) "s" else "",
         paste(utils::head(moved, 5), collapse = ", "),
-        if (length(moved) > 5) ", ...",
-        " moved onto or ",
-        zpr_num(options$rhobeg),
-        " (rhobeg) away from a bound."
+        if (length(moved) > 5) ", ..." else "",
+        zpr_num(options$rhobeg)
       ),
       x0 = stats::setNames(x0, x0_names),
       start = stats::setNames(start, x0_names),
@@ -558,11 +555,7 @@ zpr_max_n <- 46339L
 # returns exactly this value.
 zpr_funcmax <- 1e30
 
-zpr_capped_message <- paste0(
-  "Every value of `fn` the solver saw was NaN, NA, +Inf or at least 1e30, ",
-  "PRIMA's cap, so it found no point better than another; rescale `fn` if ",
-  "its values are that large."
-)
+zpr_capped_message <- "Every value of `fn` the solver saw was NaN, NA, +Inf or at least 1e30, PRIMA's cap, so it found no point better than another; rescale `fn` if its values are that large."
 
 zpr_status_names <- c(
   "0" = "small_trust_region",
@@ -613,22 +606,19 @@ zpr_method <- function(method, nonlinear, linear, bounds, call) {
   }
   if (!method %in% names(zpr_algorithm)) {
     zpr_invalid(
-      paste0(
-        "`method` must be NULL or one of \"",
-        paste(names(zpr_algorithm), collapse = "\", \""),
-        "\"."
+      sprintf(
+        "`method` must be NULL or one of %s.",
+        paste0('"', names(zpr_algorithm), '"', collapse = ", ")
       ),
       call
     )
   }
   takes <- function(what, solvers) {
-    paste0(
+    sprintf(
+      "%s does not take %s; %s or `method = NULL` would.",
       toupper(method),
-      " does not take ",
       what,
-      "; ",
-      solvers,
-      " or `method = NULL` would."
+      solvers
     )
   }
   if (nonlinear && method != "cobyla") {
@@ -649,10 +639,7 @@ zpr_method <- function(method, nonlinear, linear, bounds, call) {
 zpr_as_control <- function(control, call) {
   if (is.function(control)) {
     zpr_invalid(
-      paste0(
-        "`control` must be options, not a function: call prima_control(), ",
-        "or give a list of its arguments."
-      ),
+      "`control` must be options, not a function: call prima_control(), or give a list of its arguments.",
       call
     )
   }
@@ -674,7 +661,7 @@ zpr_as_control <- function(control, call) {
   unknown <- setdiff(given, known)
   if (length(unknown) > 0) {
     zpr_invalid(
-      paste0("`control` has an unknown option: `", unknown[[1]], "`."),
+      sprintf("`control` has an unknown option: `%s`.", unknown[[1]]),
       call
     )
   }
@@ -684,38 +671,31 @@ zpr_as_control <- function(control, call) {
 zpr_x0 <- function(x0, call, name = "x0") {
   if (!is.numeric(x0) || !is.null(dim(x0)) || length(x0) < 1) {
     zpr_invalid(
-      paste0("`", name, "` must be a numeric vector with at least one value."),
+      sprintf("`%s` must be a numeric vector with at least one value.", name),
       call
     )
   }
   if (length(x0) > zpr_max_n) {
     zpr_invalid(
-      paste0(
-        "`",
+      sprintf(
+        "`%s` has %s values; PRIMA's integer arithmetic allows at most %s.",
         name,
-        "` has ",
         length(x0),
-        " values; PRIMA's integer arithmetic ",
-        "allows at most ",
-        zpr_max_n,
-        "."
+        zpr_max_n
       ),
       call
     )
   }
   if (!all(is.finite(x0))) {
-    zpr_invalid(paste0("`", name, "` must be finite."), call)
+    zpr_invalid(sprintf("`%s` must be finite.", name), call)
   }
   if (length(x0) > zpr_large_n) {
     zpr_warn(
       "zuprima_large_problem",
-      paste0(
+      sprintf(
+        "%s variables is more than these methods are designed for (%s): each iteration needs memory and time that grow with the square of the number of variables.",
         length(x0),
-        " variables is more than these methods are designed ",
-        "for (",
-        zpr_large_n,
-        "): each iteration needs memory and time ",
-        "that grow with the square of the number of variables."
+        zpr_large_n
       ),
       n = length(x0),
       call = call
@@ -738,7 +718,7 @@ zpr_bounds <- function(lower, upper, n, call) {
   if (any(lower > upper)) {
     i <- which(lower > upper)[[1]]
     zpr_invalid(
-      paste0("`lower` exceeds `upper` for variable ", i, "."),
+      sprintf("`lower` exceeds `upper` for variable %s.", i),
       call
     )
   }
@@ -749,11 +729,9 @@ zpr_bounds <- function(lower, upper, n, call) {
   if (any(xu - xl < 2 * .Machine$double.eps)) {
     i <- which(xu - xl < 2 * .Machine$double.eps)[[1]]
     zpr_invalid(
-      paste0(
-        "The bounds leave no space for variable ",
-        i,
-        ": `upper` must ",
-        "exceed `lower` by at least 2 * .Machine$double.eps."
+      sprintf(
+        "The bounds leave no space for variable %s: `upper` must exceed `lower` by at least 2 * .Machine$double.eps.",
+        i
       ),
       call
     )
@@ -769,17 +747,15 @@ zpr_bound <- function(bound, none, name, n, call) {
     !is.numeric(bound) || !is.null(dim(bound)) || !length(bound) %in% c(1, n)
   ) {
     zpr_invalid(
-      paste0(
-        "`",
-        name,
-        "` must be NULL, one number, or one number per ",
-        "variable."
+      sprintf(
+        "`%s` must be NULL, one number, or one number per variable.",
+        name
       ),
       call
     )
   }
   if (anyNA(bound)) {
-    zpr_invalid(paste0("`", name, "` must not be NA."), call)
+    zpr_invalid(sprintf("`%s` must not be NA.", name), call)
   }
   rep_len(as.double(bound), n)
 }
@@ -793,7 +769,7 @@ zpr_check_inside <- function(x0, bounds, call, name = "x0") {
   if (any(below | above)) {
     i <- which(below | above)[[1]]
     zpr_invalid(
-      paste0("`", name, "` is outside the bounds for variable ", i, "."),
+      sprintf("`%s` is outside the bounds for variable %s.", name, i),
       call
     )
   }
@@ -807,42 +783,36 @@ zpr_linear <- function(A, b, A_name, b_name, n, call) {
   }
   if (is.null(A) || is.null(b)) {
     zpr_invalid(
-      paste0("`", A_name, "` and `", b_name, "` go together."),
+      sprintf("`%s` and `%s` go together.", A_name, b_name),
       call
     )
   }
   if (!is.matrix(A) || !is.numeric(A) || ncol(A) != n || nrow(A) < 1) {
     zpr_invalid(
-      paste0(
-        "`",
+      sprintf(
+        "`%s` must be a numeric matrix with one column per variable (%s) and at least one row.",
         A_name,
-        "` must be a numeric matrix with one column per ",
-        "variable (",
-        n,
-        ") and at least one row."
+        n
       ),
       call
     )
   }
   if (!all(is.finite(A))) {
-    zpr_invalid(paste0("`", A_name, "` must be finite."), call)
+    zpr_invalid(sprintf("`%s` must be finite.", A_name), call)
   }
   if (!is.numeric(b) || !is.null(dim(b)) || length(b) != nrow(A)) {
     zpr_invalid(
-      paste0(
-        "`",
+      sprintf(
+        "`%s` must be a numeric vector with one value per row of `%s` (%s).",
         b_name,
-        "` must be a numeric vector with one value per row of `",
         A_name,
-        "` (",
-        nrow(A),
-        ")."
+        nrow(A)
       ),
       call
     )
   }
   if (!all(is.finite(b))) {
-    zpr_invalid(paste0("`", b_name, "` must be finite."), call)
+    zpr_invalid(sprintf("`%s` must be finite.", b_name), call)
   }
   # LINCOA ignores a constraint whose gradient has norm 0, with a warning
   # (lincoa.f90): it computes the norm as sqrt(sum(A^2)), which is 0 when
@@ -853,28 +823,21 @@ zpr_linear <- function(A, b, A_name, b_name, n, call) {
   zero <- squares == 0
   if (any(!is.finite(squares))) {
     zpr_invalid(
-      paste0(
-        "Row ",
+      sprintf(
+        "Row %s of `%s` has entries so large that the sum of their squares overflows (above about 1e154); divide the row and its value of `%s` by a common factor.",
         which(!is.finite(squares))[[1]],
-        " of `",
         A_name,
-        "` has entries so large that the sum of their squares overflows ",
-        "(above about 1e154); divide the row and its value of `",
-        b_name,
-        "` by a common factor."
+        b_name
       ),
       call
     )
   }
   if (any(zero)) {
     zpr_invalid(
-      paste0(
-        "Row ",
+      sprintf(
+        "Row %s of `%s` is all zeros: the constraint is always or never satisfied.",
         which(zero)[[1]],
-        " of `",
-        A_name,
-        "` is all zeros: the ",
-        "constraint is always or never satisfied."
+        A_name
       ),
       call
     )
@@ -901,13 +864,10 @@ zpr_options <- function(control, n, bounds, method, call) {
     }
   } else if (bobyqa && rhobeg > minwidth / 2) {
     zpr_invalid(
-      paste0(
-        "`rhobeg` (",
+      sprintf(
+        "`rhobeg` (%s) must be at most half the smallest distance between the bounds (%s).",
         zpr_num(rhobeg),
-        ") must be at most half the ",
-        "smallest distance between the bounds (",
-        zpr_num(minwidth / 2),
-        ")."
+        zpr_num(minwidth / 2)
       ),
       call
     )
@@ -921,13 +881,11 @@ zpr_options <- function(control, n, bounds, method, call) {
     rhoend <- min(rhobeg, max(.Machine$double.eps, min(1e-6 * rhobeg, 1e-6)))
   } else if (rhoend > rhobeg) {
     zpr_invalid(
-      paste0(
-        "`rhoend` (",
+      sprintf(
+        "`rhoend` (%s) must be at most `rhobeg` (%s%s).",
         zpr_num(rhoend),
-        ") must be at most `rhobeg` (",
         zpr_num(rhobeg),
-        if (default_rhobeg) ", the default for these bounds",
-        ")."
+        if (default_rhobeg) ", the default for these bounds" else ""
       ),
       call
     )
@@ -943,19 +901,16 @@ zpr_options <- function(control, n, bounds, method, call) {
     maxfun <- as.integer(min(max(500 * n, least), .Machine$integer.max))
   } else if (maxfun < least) {
     zpr_invalid(
-      paste0(
-        "`maxfun` (",
+      sprintf(
+        "`maxfun` (%s) must be at least %s (%s).",
         maxfun,
-        ") must be at least ",
         switch(
           method,
           uobyqa = "(n + 1)(n + 2) / 2 + 1",
           cobyla = "the number of variables plus 2",
           "the number of variables plus 3"
         ),
-        " (",
-        zpr_num(least),
-        ")."
+        zpr_num(least)
       ),
       call
     )
@@ -969,17 +924,12 @@ zpr_options <- function(control, n, bounds, method, call) {
       npt < n + 2 || npt >= maxfun || 2 * as.double(npt) > (n + 1) * (n + 2)
     ) {
       zpr_invalid(
-        paste0(
-          "`npt` (",
+        sprintf(
+          "`npt` (%s) must be at least the number of variables plus 2 (%s), at most (n + 1)(n + 2) / 2 (%s), and less than `maxfun` (%s).",
           npt,
-          ") must be at least the number of variables plus ",
-          "2 (",
           n + 2,
-          "), at most (n + 1)(n + 2) / 2 (",
           zpr_num((n + 1) * (n + 2) / 2),
-          "), and less than `maxfun` (",
-          maxfun,
-          ")."
+          maxfun
         ),
         call
       )
@@ -1024,12 +974,10 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (!is.null(out$memory)) {
     zpr_abort(
       "zuprima_cannot_allocate",
-      paste0(
+      sprintf(
+        "%s's work arrays may need %s for this problem, and zuprima cannot allocate that much; the run was not started.",
         toupper(method),
-        "'s work arrays may need ",
-        zpr_bytes(out$memory),
-        " for this problem, and zuprima cannot allocate that much; the ",
-        "run was not started."
+        zpr_bytes(out$memory)
       ),
       solver = method,
       bytes = out$memory,
@@ -1039,11 +987,9 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (!is.null(out$invalid)) {
     zpr_abort(
       "zuprima_internal_error",
-      paste0(
-        "zuprima's validation let through an argument PRIMA would ",
-        "change: ",
-        out$invalid,
-        "."
+      sprintf(
+        "zuprima's validation let through an argument PRIMA would change: %s.",
+        out$invalid
       ),
       call = call
     )
@@ -1104,11 +1050,10 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (more > 0) {
     zpr_warn(
       "zuprima_solver_warning",
-      paste0(
-        "PRIMA gave ",
+      sprintf(
+        "PRIMA gave %s more warning%s than zuprima keeps.",
         more,
-        if (more == 1) " more warning" else " more warnings",
-        " than zuprima keeps."
+        if (more == 1) "" else "s"
       ),
       solver = method,
       call = call
@@ -1130,12 +1075,10 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
   if (state == "memory") {
     zpr_abort(
       "zuprima_cannot_allocate",
-      paste0(
-        "The history of evaluations needs ",
+      sprintf(
+        "The history of evaluations needs %s, and zuprima cannot allocate that much; the run stopped after %s evaluations.",
         zpr_bytes(out$history_bytes),
-        ", and zuprima cannot allocate that much; the run stopped after ",
-        out$evaluations,
-        " evaluations."
+        out$evaluations
       ),
       solver = method,
       bytes = out$history_bytes,
@@ -1147,16 +1090,12 @@ zpr_finish <- function(out, method, call, m_given = FALSE) {
     fun <- out$fun
     zpr_abort(
       "zuprima_invalid_value",
-      paste0(
-        "`",
+      sprintf(
+        "`%s` must return %s; at evaluation %s it returned %s.",
         fun,
-        "` must return ",
         zpr_expected(fun, out$m_nonlinear, m_given),
-        "; at evaluation ",
         out$evaluations,
-        " it returned ",
-        zpr_describe(out$invalid_type, out$invalid_length),
-        "."
+        zpr_describe(out$invalid_type, out$invalid_length)
       ),
       result = result,
       fun = fun,
@@ -1184,10 +1123,10 @@ zpr_expected <- function(fun, m, m_given) {
   } else if (m < 0) {
     "numbers"
   } else {
-    paste0(
+    sprintf(
+      "%s number%s%s",
       zpr_num(m),
-      " number",
-      if (m != 1) "s",
+      if (m != 1) "s" else "",
       if (m_given) " (m_nonlinear)" else ", as it did at x0"
     )
   }
@@ -1195,9 +1134,9 @@ zpr_expected <- function(fun, m, m_given) {
 
 zpr_describe <- function(type, length) {
   if (length == 1) {
-    paste0("a ", type)
+    sprintf("a %s", type)
   } else {
-    paste0("a ", type, " of length ", zpr_num(length))
+    sprintf("a %s of length %s", type, zpr_num(length))
   }
 }
 
@@ -1205,24 +1144,19 @@ zpr_stop_message <- function(out) {
   at <- out$evaluations
   switch(
     out$state,
-    error = paste0(
-      "`",
+    error = sprintf(
+      "`%s` signalled an error %s evaluation %s.",
       out$fun,
-      "` signalled an error ",
       if (out$fun == "callback") "after" else "at",
-      " evaluation ",
-      at,
-      "."
+      at
     ),
-    interrupt = paste0("Interrupted after ", at, " evaluations."),
-    invalid = paste0(
-      "`",
+    interrupt = sprintf("Interrupted after %s evaluations.", at),
+    invalid = sprintf(
+      "`%s` returned something other than numbers at evaluation %s.",
       out$fun,
-      "` returned something other than numbers at evaluation ",
-      at,
-      "."
+      at
     ),
-    memory = paste0("The history could not grow after ", at, " evaluations.")
+    memory = sprintf("The history could not grow after %s evaluations.", at)
   )
 }
 
@@ -1244,18 +1178,16 @@ zpr_internal_message <- function(out, status) {
     return("PRIMA cannot allocate memory for the result.")
   }
   if (out$rc != 0L) {
-    return(paste0("PRIMA refused to start (code ", out$rc, ")."))
+    return(sprintf("PRIMA refused to start (code %s).", out$rc))
   }
   if (!is.null(out$errstop)) {
-    return(paste0("PRIMA stopped with an error: ", out$errstop))
+    return(sprintf("PRIMA stopped with an error: %s", out$errstop))
   }
   if (is.na(status) || out$status >= 100L) {
-    return(paste0(
-      "PRIMA returned status ",
+    return(sprintf(
+      "PRIMA returned status %s (%s): %s",
       out$status,
-      " (",
       if (is.na(status)) "unknown" else status,
-      "): ",
       out$message
     ))
   }
