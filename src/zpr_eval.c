@@ -627,27 +627,30 @@ SEXP zpr_minimize(SEXP fn, SEXP nonlinear, SEXP algorithm, SEXP x0,
       R_ContinueUnwind(VECTOR_ELT(keep, ZPR_KEEP_TOKEN));
     }
     if (ev.state == ZPR_EVAL_OK) {
-      double *c0 = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
-
-      zpr_eval_copy(VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0), c0, ev.m);
-      SET_VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0, R_NilValue);
       run.m_nlcon = ev.m;
       run.f0 = ev.f;
-      run.nlconstr0 = c0;
-      run.nlconstr = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
     } else {
       ran = 0;
     }
   }
 
   if (ran) {
-    /* Every size is known now, COBYLA's m_nlcon too. */
+    /* Every size is known now, COBYLA's m_nlcon too, and nothing of a size
+     * the problem decides is allocated before this check (#34). */
     double need = zpr_run_memory(&run);
 
     if (!zpr_memory_available(need)) {
       zpr_history_free(ptr);
       UNPROTECT(1);
       return zpr_result_memory(need);
+    }
+    if (!Rf_isNull(nonlinear)) {
+      double *c0 = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
+
+      zpr_eval_copy(VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0), c0, ev.m);
+      SET_VECTOR_ELT(keep, ZPR_KEEP_NLCONSTR0, R_NilValue);
+      run.nlconstr0 = c0;
+      run.nlconstr = (double *) R_alloc((size_t) ev.m + 1, sizeof(double));
     }
     rc = zpr_run_minimize(&run);
   } else {

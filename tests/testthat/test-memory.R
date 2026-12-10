@@ -98,6 +98,35 @@ test_that(
 )
 
 test_that(
+  "the estimate counts a bound only inside PRIMA's BOUNDMAX",
+  quick_expectations({
+    # preproc.f90: a bound at or beyond 0.25 * huge in magnitude is none, and
+    # LINCOA and COBYLA keep one linear constraint per bound there is.
+    bytes <- function(lower, upper) {
+      local_memory_limit(0)
+      refusal(prima_minimize(
+        chrosen,
+        c(0.5, 0.5),
+        method = "lincoa",
+        lower = lower,
+        upper = upper,
+        A_ineq = matrix(1, 1, 2),
+        b_ineq = 9
+      ))$bytes
+    }
+    boundmax <- 0.25 * .Machine$double.xmax
+    inside <- boundmax * (1 - .Machine$double.eps)
+    none <- bytes(-Inf, Inf)
+    expect_identical(bytes(-boundmax, Inf), none)
+    expect_identical(bytes(-Inf, boundmax), none)
+    expect_identical(bytes(-2 * boundmax, 2 * boundmax), none)
+    expect_gt(bytes(-inside, Inf), none)
+    expect_identical(bytes(-inside, Inf), bytes(-Inf, inside))
+    expect_identical(bytes(-inside, inside), bytes(-1, 1))
+  })
+)
+
+test_that(
   "COBYLA's estimate counts the values nonlinear returns",
   quick_expectations({
     local_memory_limit(0)

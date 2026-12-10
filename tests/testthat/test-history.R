@@ -251,7 +251,8 @@ test_that(
 test_that(
   "cstrv is NA where nonlinear returned NA or NaN, as it returned them",
   quick_expectations({
-    for (bad in list(NA, NaN, NA_integer_)) {
+    # Doubles, integers and logical NAs, each read as its own type.
+    for (bad in list(c(NA, 0), c(NaN, 0), c(NA_integer_, 0L), c(NA, NA))) {
       calls <- 0L
       result <- prima_minimize(
         function(x) {
@@ -260,13 +261,63 @@ test_that(
         },
         c(-1, -1),
         nonlinear = function(x) {
-          if (calls == 3) c(bad, 0) else c(sum(x^2) - 4, -1)
+          if (calls == 3) bad else c(sum(x^2) - 4, -1)
         },
         control = with_history(list(maxfun = 20))
       )
       h <- result$history
       expect_identical(h$cstrv[[3]], NA_real_, label = deparse(bad))
       expect_false(anyNA(h$cstrv[-3]))
+    }
+  })
+)
+
+test_that(
+  "cstrv counts the bounds, both kinds of linear row and integer constraints",
+  quick_expectations({
+    lower <- c(-2, -0.5)
+    upper <- c(1.5, 2)
+    A_ineq <- matrix(c(1, 1), 1)
+    A_eq <- matrix(c(1, -2), 1)
+    # Integers, which the trampoline reads as they are.
+    nonlinear <- function(x) c(as.integer(sum(x^2) > 3), -1L)
+    # The oracle: the result's constraint_violation as ?prima_minimize
+    # documents it, recomputed in R at each row's x.
+    cstrv <- function(x, nonlinear) {
+      max(
+        0,
+        lower - x,
+        x - upper,
+        A_ineq %*% x - 1.8,
+        abs(A_eq %*% x + 0.5),
+        if (!is.null(nonlinear)) nonlinear(x)
+      )
+    }
+    for (method in c("lincoa", "cobyla")) {
+      nl <- if (method == "cobyla") nonlinear
+      result <- prima_minimize(
+        chrosen,
+        c(0, 0.25),
+        method = method,
+        lower = lower,
+        upper = upper,
+        A_ineq = A_ineq,
+        b_ineq = 1.8,
+        A_eq = A_eq,
+        b_eq = -0.5,
+        nonlinear = nl,
+        control = with_history(list(maxfun = 40))
+      )
+      h <- result$history
+      expect_equal(
+        h$cstrv,
+        apply(h$x, 1, cstrv, nonlinear = nl),
+        tolerance = 1e-14,
+        label = method
+      )
+      # The equality row is violated along the way, so the comparison
+      # sees it.
+      expect_true(any(h$cstrv > 1e-3), label = method)
     }
   })
 )

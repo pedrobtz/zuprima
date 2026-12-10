@@ -215,6 +215,18 @@ test_that(
     expect_identical(err$result$x, c(-1, -1))
     expect_no_run_left()
 
+    # Without m_nonlinear, x0's evaluation counts the values, and more than
+    # .Machine$integer.max of them is no count: a compact sequence, so
+    # nothing is allocated.
+    err <- expect_error(
+      prima_minimize(chrosen, c(-1, -1), nonlinear = function(x) 1:2^31),
+      class = "zuprima_invalid_value"
+    )
+    expect_identical(err$fun, "nonlinear")
+    expect_identical(err$length, 2^31)
+    expect_identical(err$result$evaluations, 1L)
+    expect_no_run_left()
+
     # Later, inside PRIMA: the fifth evaluation returns two values.
     g <- logged(function(x) if (length(g$log$x) == 5) c(1, 2) else ball(x))
     f <- logged(chrosen)
@@ -228,6 +240,32 @@ test_that(
     # The best of the four evaluations before it, all of them complete.
     expect_true(any(vapply(f$log$x[1:4], identical, logical(1), err$result$x)))
     expect_true(err$result$value %in% unlist(f$log$f[1:4]))
+    expect_no_run_left()
+  })
+)
+
+test_that(
+  "#34: .Machine$integer.max values at x0 meet the memory check first",
+  quick_expectations({
+    # The memory check refuses COBYLA's arrays for 2^31 - 1 constraint
+    # values (a test-only limit, as where the allocator refuses them)
+    # before anything of a size m decides is allocated. R's vector heap is
+    # capped here, so a regression fails with R's own error rather than
+    # allocating 2 x 16 GB.
+    local_memory_limit(0)
+    used <- sum(gc()[, 2])
+    mem.maxVSize(used + 1024)
+    withr::defer(mem.maxVSize(Inf))
+    err <- tryCatch(
+      prima_minimize(
+        chrosen,
+        c(-1, -1),
+        nonlinear = function(x) 1:(2^31 - 1)
+      ),
+      error = function(e) e
+    )
+    expect_s3_class(err, "zuprima_cannot_allocate")
+    expect_gt(err$bytes, 16 * 2^30)
     expect_no_run_left()
   })
 )

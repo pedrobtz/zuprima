@@ -53,8 +53,10 @@
 * Before PRIMA starts, `prima_minimize()` checks that the memory the
   solver may need can be allocated, and refuses a run that cannot have
   it with a `zuprima_cannot_allocate` error (fields `solver` and
-  `bytes`), where PRIMA would have ended R (#19). The check cannot
-  promise the memory: see "Memory" in `?prima_minimize`.
+  `bytes`), where PRIMA would have ended R (#19). For COBYLA it comes
+  before zuprima allocates anything of the size `nonlinear`'s values
+  decide (#34). The check cannot promise the memory: see "Memory" in
+  `?prima_minimize`.
 * Built with LLVM `flang-new`, PRIMA's automatic arrays are on the heap:
   `configure` gives flang `-mmlir -fdynamic-heap-array`, without which
   BOBYQA overflowed the C stack from about 255 variables (#18).

@@ -556,6 +556,10 @@ checks a run's memory before PRIMA starts:
   AddressSanitizer's ends the process rather than return `NULL`. It comes after COBYLA's evaluation at `x0`
   (D18), which tells it how many values `nonlinear` returns; nothing of
   PRIMA's has run, so the R error unwinds no Fortran frame.
+  Decided 2026-12-10 (#34, Stage 8): nothing whose size the problem
+  decides is allocated before the check, COBYLA's copies of those
+  values (`nlconstr0`, `nlconstr`) included; a compact `1:(2^31 - 1)`
+  had asked R for 32 GB before the check could refuse the run.
 - The oracle is `ctest/heap-test.c` (`make heap-check`, glibc): over a
   grid of 102 runs (each solver, 1 to 30 variables, `npt` from `n + 2`
   to `(n + 1)(n + 2) / 2` up to `n = 20`, up to 500 linear and 200,000
