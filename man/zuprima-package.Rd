@@ -6,7 +6,7 @@
 \alias{zuprima-package}
 \title{zuprima: Powell's Derivative-Free Optimisation Solvers Through 'PRIMA'}
 \description{
-Minimises a function of several variables from its values alone, without derivatives, through 'PRIMA', Zaikun Zhang's modern 'Fortran' implementation of M. J. D. Powell's five solvers: UOBYQA, NEWUOA, BOBYQA, LINCOA and COBYLA \url{https://github.com/libprima/prima}. One entry point handles bounds and linear and nonlinear constraints, with front ends compatible with 'minqa' and an optimiser for 'lme4'.
+Minimises a function of several variables from its values alone, without derivatives, through 'PRIMA' \url{https://github.com/libprima/prima}, Zaikun Zhang's modern 'Fortran' implementation of M. J. D. Powell's five solvers: UOBYQA (unconstrained optimisation by quadratic approximation, Powell (2002) \doi{10.1007/s101070100290}), NEWUOA (new unconstrained optimisation algorithm, Powell (2006) \doi{10.1007/0-387-30065-1_16}), BOBYQA (bound optimisation by quadratic approximation, Powell (2009) \url{https://www.damtp.cam.ac.uk/user/na/NA_papers/NA2009_06.pdf}), LINCOA (linearly constrained optimisation algorithm, Powell (2015) \doi{10.1007/s12532-015-0084-4}) and COBYLA (constrained optimisation by linear approximations, Powell (1994) \doi{10.1007/978-94-015-8330-5_4}). One entry point handles bounds and linear and nonlinear constraints, with front ends compatible with 'minqa' and an optimiser for 'lme4'.
 }
 \details{
 \code{\link[=prima_minimize]{prima_minimize()}} is the entry point: it takes a function and a starting

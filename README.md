@@ -23,7 +23,13 @@ with Powell’s five derivative-free solvers as
 
 ## Installation
 
-zuprima is not on CRAN yet. Install the development version with:
+Install the released version from CRAN with:
+
+``` r
+install.packages("zuprima")
+```
+
+Or the development version from GitHub with:
 
 ``` r
 # install.packages("pak")
