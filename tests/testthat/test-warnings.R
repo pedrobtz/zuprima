@@ -346,3 +346,36 @@ test_that(
     expect_match(warnings, "MAXFILT is reduced from 2000 to 1999", fixed = TRUE)
   })
 )
+
+test_that(
+  "PRIMA's warnings past the 32 zuprima keeps are counted in one more",
+  quick_expectations({
+    # No run reaches 32 (each site fires at most once, design D16): the
+    # record's cap is straddled in ctest/run-test.c ("record"), and here
+    # what zpr_finish() makes of the count it reports.
+    out <- call_minimize(c_args(algorithm = 1L, npt = 5L))
+    seen <- function(kept, count) {
+      out$warnings <- sprintf("NEWUOA: warning %d", seq_len(kept))
+      out$warning_count <- as.integer(count)
+      messages <- character(0)
+      withCallingHandlers(
+        zpr_finish(out, "newuoa", NULL),
+        zuprima_solver_warning = function(w) {
+          messages <<- c(messages, conditionMessage(w))
+          invokeRestart("muffleWarning")
+        }
+      )
+      messages
+    }
+    expect_identical(seen(0, 0), character(0))
+    expect_identical(seen(31, 31), sprintf("NEWUOA: warning %d", 1:31))
+    expect_identical(seen(32, 32), sprintf("NEWUOA: warning %d", 1:32))
+    expect_identical(
+      seen(32, 33),
+      c(
+        sprintf("NEWUOA: warning %d", 1:32),
+        "PRIMA gave 1 more warnings than zuprima keeps."
+      )
+    )
+  })
+)

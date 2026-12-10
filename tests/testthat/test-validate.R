@@ -711,7 +711,11 @@ test_that(
       list(algorithm = 2),
       list(algorithm = NA_integer_),
       list(x0 = c(0.5, NA)),
+      list(x0 = c(1L, 1L)),
+      list(x0 = numeric(0)),
+      list(x0 = rep(0.5, 46340)),
       list(names = "a"),
+      list(names = 1:2),
       list(m_nonlinear = -1L),
       list(m_nonlinear = NA_integer_),
       list(m_nonlinear = 1),
@@ -722,9 +726,11 @@ test_that(
       list(rhoend = 2),
       list(rhoend = -1),
       list(rhoend = NaN),
+      list(rhoend = 1L),
       list(maxfun = 3L),
       list(maxfun = NA_integer_),
       list(maxfun = 100),
+      list(npt = 5),
       list(ftarget = NaN),
       list(ftarget = 1L),
       list(ctol = -1),
@@ -744,7 +750,9 @@ test_that(
       list(lower = c(NaN, 0)),
       list(lower = c(Inf, 0)),
       list(lower = 0),
+      list(lower = c(0L, 0L)),
       list(upper = c(1, NaN)),
+      list(upper = 1),
       list(upper = c(-Inf, 1)),
       list(upper = c(0, 1)),
       list(upper = NULL)
@@ -764,17 +772,36 @@ test_that(
       list(A_eq = c(1, 1), b_eq = NA_real_),
       list(A_eq = NULL, b_eq = 0)
     )
-    unbounded <- list(list(lower = c(0, 0), upper = c(1, 1)))
-    unconstrained <- list(list(A_ineq = c(1, 1), b_ineq = 2))
+    unbounded <- list(
+      list(lower = c(0, 0), upper = c(1, 1)),
+      list(upper = c(1, 1))
+    )
+    unconstrained <- list(
+      list(A_ineq = c(1, 1), b_ineq = 2),
+      list(b_ineq = 2),
+      list(A_eq = c(1, 1)),
+      list(b_eq = 0)
+    )
     no_nonlinear <- list(list(nonlinear = function(x) 0))
-    npt <- list(list(npt = 3L), list(npt = 7L), list(npt = NA_integer_))
+    npt <- list(
+      list(npt = 3L),
+      list(npt = 7L),
+      list(npt = NA_integer_),
+      list(maxfun = 5L)
+    )
     broken <- list(
       bobyqa = c(
         bounds,
         unconstrained,
         no_nonlinear,
         npt,
-        list(list(rhobeg = 0.6), list(maxfun = 4L), list(x0 = c(0.5, 0.95)))
+        list(
+          list(rhobeg = 0.6),
+          list(maxfun = 4L),
+          list(x0 = c(0.5, 0.95)),
+          list(x0 = c(0.5, 1.5)),
+          list(x0 = c(-0.5, 0.5))
+        )
       ),
       newuoa = c(
         unbounded,
@@ -794,7 +821,11 @@ test_that(
         linear,
         no_nonlinear,
         npt,
-        list(list(maxfun = 4L), list(x0 = c(0.5, 1 + 1e-15)))
+        list(
+          list(maxfun = 4L),
+          list(x0 = c(0.5, 1 + 1e-15)),
+          list(x0 = c(0.5, -1e-15))
+        )
       ),
       cobyla = c(
         bounds,
@@ -802,7 +833,8 @@ test_that(
         list(
           list(nonlinear = NULL),
           list(npt = 5L),
-          list(x0 = c(0.5, 1 + 1e-15))
+          list(x0 = c(0.5, 1 + 1e-15)),
+          list(x0 = c(0.5, -1e-15))
         )
       )
     )
@@ -827,5 +859,37 @@ test_that(
       zpr_finish(call_minimize(args), "bobyqa", NULL),
       class = "zuprima_internal_error"
     )
+  })
+)
+
+test_that(
+  "what PRIMA should never report is zuprima_internal_error, with the result",
+  quick_expectations({
+    # A real run's answer from C, then each report zuprima's validation
+    # makes impossible put into it, as zpr_finish() would receive it.
+    out <- call_minimize(c_args(algorithm = 1L, npt = 5L))
+    expect_s3_class(zpr_finish(out, "newuoa", NULL), "zuprima_result")
+    reports <- list(
+      list(rc = 103L, "PRIMA cannot allocate memory for the result."),
+      list(rc = 1L, "PRIMA refused to start (code 1)."),
+      list(
+        errstop = "NEWUOA: VALIDATE: X0 is not finite",
+        "PRIMA stopped with an error: NEWUOA: VALIDATE: X0 is not finite"
+      ),
+      list(status = 100L, "PRIMA returned status 100 (invalid_input): "),
+      list(status = 42L, "PRIMA returned status 42 (unknown): ")
+    )
+    for (report in reports) {
+      changed <- out
+      changed[names(report)[[1]]] <- report[1]
+      err <- tryCatch(
+        zpr_finish(changed, "newuoa", NULL),
+        zuprima_internal_error = function(e) e
+      )
+      label <- deparse(report[1])
+      expect_s3_class(err, "zuprima_internal_error")
+      expect_true(startsWith(conditionMessage(err), report[[2]]), label = label)
+      expect_identical(err$result$evaluations, out$evaluations, label = label)
+    }
   })
 )
