@@ -50,7 +50,13 @@ Stage 6 added the standard problem sets (More-Garbow-Hillstrom, Powell's
 own; D25), `tools/run-benchmarks` (D26) and the CRAN suite's time budget
 (D27). Stage 9 (full CI) turned on the `nosuggests` and `nold` legs and
 took the result's `value` as the `f` of an evaluation within rounding of
-`x` (D28).
+`x` (D28). Stage 10 (2026-12-10) set `Version: 0.1.0`, wrote `NEWS.md`'s
+first-release entry and `cran-comments.md` (its test environments are the
+full profile's legs; its NOTEs are "New submission" and, on flang builds
+only, the non-portable `-mmlir`), and found the Title not in title case,
+the one extra NOTE `_R_CHECK_CRAN_INCOMING_=TRUE` shows that CI's runs
+leave off. Nothing is submitted, tagged or released; the version stays
+0.1.0 until `pkg-submit`.
 The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
