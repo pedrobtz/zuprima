@@ -10,7 +10,9 @@
 #'
 #' @param x A `zuprima_result`, from [prima_minimize()].
 #' @param digits The significant digits for numbers.
-#' @param ... Ignored.
+#' @param ... For `print()`, passed on to `format()`, so that
+#'   `print(x, digits = 3)` shows three digits; any other argument is
+#'   ignored.
 #'
 #' @returns `format()`: a character vector, one element per line.
 #'   `print()`: `x`, invisibly.

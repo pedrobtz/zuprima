@@ -210,6 +210,78 @@ test_that(
 )
 
 test_that(
+  "the default maxfun is at least the least the solver takes (#55)",
+  quick_expectations({
+    # minqa's 10000, raised to UOBYQA's least, (n + 1)(n + 2) / 2 + 1, from
+    # n = 140 (10012), and to NEWUOA's and BOBYQA's, npt + 1, for an npt
+    # that needs it. 139 is the last n where 10000 is enough (9871).
+    settings_maxfun <- function(method, n, given = list()) {
+      zpr_minqa_settings(
+        given,
+        rep(1, n),
+        list(lower = rep(-Inf, n), upper = rep(Inf, n)),
+        method,
+        NULL
+      )$maxfun
+    }
+    expect_identical(settings_maxfun("uobyqa", 139), 10000L)
+    expect_identical(settings_maxfun("uobyqa", 140), 10012L)
+    expect_identical(settings_maxfun("uobyqa", 141), 10154L)
+    for (method in c("newuoa", "bobyqa")) {
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 9999)),
+        10000L,
+        label = method
+      )
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 10000)),
+        10001L,
+        label = method
+      )
+      expect_identical(
+        settings_maxfun(method, 140, list(npt = 10011)),
+        10012L,
+        label = method
+      )
+    }
+    # A maxfun given is kept, and below the least it is refused.
+    expect_identical(
+      settings_maxfun("uobyqa", 140, list(maxfun = 20000)),
+      20000L
+    )
+    # The call itself runs at n = 140, up to the memory check, which a test
+    # limit of 0 bytes refuses: no zuprima_invalid_argument before it. A
+    # maxfun given below the least is refused before it.
+    local_memory_limit(0)
+    expect_refused(
+      uobyqa(rep(1, 140), function(x) sum(x^2), control = list(maxfun = 10011))
+    )
+    for (n in c(139, 140)) {
+      expect_s3_class(
+        refusal(uobyqa(rep(1, n), function(x) sum(x^2))),
+        "zuprima_cannot_allocate"
+      )
+    }
+  })
+)
+
+test_that("minqa_settings() fails, not skips, without minqa's commonArgs() (#57)", {
+  expect_error(
+    minqa_settings(c(1, 2), ns = new.env()),
+    "minqa has no commonArgs()",
+    fixed = TRUE
+  )
+  ns <- new.env()
+  ns$commonArgs <- function(par, fn, ctrl, rho) {
+    list(npt = 4L, rhobeg = 0.4, rhoend = 4e-7, maxfun = 10000L)
+  }
+  expect_identical(
+    minqa_settings(c(1, 2), ns = ns),
+    list(npt = 4L, rhobeg = 0.4, rhoend = 4e-7, maxfun = 10000L)
+  )
+})
+
+test_that(
   "npt, rhobeg, rhoend and maxfun reach prima_control()",
   quick_expectations({
     control <- list(npt = 6, rhobeg = 0.3, rhoend = 1e-5, maxfun = 300)
@@ -509,6 +581,82 @@ test_that(
 )
 
 test_that(
+  "prima_minimize()'s own argument names reach fn through the front ends (#54)",
+  quick_expectations({
+    # The front ends bind ... to fn themselves, so none of these is taken by
+    # prima_minimize() (design D30). bobyqa()'s own lower and upper are left
+    # out: they are its bounds, as in minqa.
+    extras <- list(
+      method = "m",
+      A_ineq = 1,
+      b_eq = 2,
+      nonlinear = 3,
+      m_nonlinear = 4L,
+      callback = 5,
+      x0 = 6
+    )
+    seen <- list()
+    f <- function(
+      p,
+      method,
+      A_ineq,
+      b_eq,
+      nonlinear,
+      m_nonlinear,
+      callback,
+      x0
+    ) {
+      seen[[length(seen) + 1]] <<- list(
+        method = method,
+        A_ineq = A_ineq,
+        b_eq = b_eq,
+        nonlinear = nonlinear,
+        m_nonlinear = m_nonlinear,
+        callback = callback,
+        x0 = x0
+      )
+      sum((p - 0.25)^2)
+    }
+    runs <- list(
+      bobyqa = function() do.call(bobyqa, c(list(c(1, 2), f, 0, 4), extras)),
+      newuoa = function() do.call(newuoa, c(list(c(1, 2), f), extras)),
+      uobyqa = function() do.call(uobyqa, c(list(c(1, 2), f), extras)),
+      prima_lme4_bobyqa = function() {
+        do.call(prima_lme4_bobyqa, c(list(c(1, 2), f, 0, 4), extras))
+      }
+    )
+    for (name in names(runs)) {
+      seen <- list()
+      result <- runs[[name]]()
+      expect_equal(result$par, c(0.25, 0.25), tolerance = 1e-5, label = name)
+      expect_true(
+        length(seen) > 0 && all(vapply(seen, identical, logical(1), extras)),
+        label = name
+      )
+    }
+  })
+)
+
+test_that(
+  "a front end partially matches its own arguments as minqa does (#54)",
+  quick_expectations({
+    # minqa's signatures are kept (design D30): up = 3 is bobyqa()'s upper,
+    # in minqa as here, and con = is control.
+    shifted <- function(x, up = 0) sum((x - up)^2)
+    ours <- bobyqa(c(1, 1), shifted, up = 3)
+    expect_equal(ours$par, c(0, 0), tolerance = 1e-5)
+    expect_identical(ours, bobyqa(c(1, 1), shifted, upper = 3))
+    expect_identical(
+      newuoa(c(1, 2), fr, con = list(maxfun = 50)),
+      newuoa(c(1, 2), fr, control = list(maxfun = 50))
+    )
+    skip_if_not_installed("minqa")
+    theirs <- minqa::bobyqa(c(1, 1), shifted, up = 3)
+    expect_equal(ours$par, theirs$par, tolerance = 1e-5)
+  })
+)
+
+test_that(
   "fn sees par's names, and par comes back without them, as in minqa",
   quick_expectations({
     for (method in minqa_methods) {
@@ -765,14 +913,20 @@ test_that(
 test_that(
   "maxfun is 10000 by default, as minqa's",
   quick_expectations({
-    # UOBYQA needs (n + 1)(n + 2) / 2 + 1 evaluations at least: 10012 for
-    # n = 140, more than the default allows, so the default shows in the
-    # refusal.
-    err <- expect_error(
-      uobyqa(rep(1, 140), never),
-      class = "zuprima_invalid_argument"
-    )
-    expect_match(conditionMessage(err), "`maxfun` (10000)", fixed = TRUE)
+    # Where the solver's least is below it; #55's test has the rest.
+    for (method in minqa_methods) {
+      expect_identical(
+        zpr_minqa_settings(
+          list(),
+          c(1, 2),
+          list(lower = c(0, 0), upper = c(4, 4)),
+          method,
+          NULL
+        )$maxfun,
+        10000L,
+        label = method
+      )
+    }
     expect_identical(minqa_settings(c(1, 2))$maxfun, 10000L)
   })
 )

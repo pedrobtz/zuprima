@@ -86,6 +86,7 @@ One row per limit the package enforces. "Straddled by" is the test of
 | `rhobeg`      | half the smallest bound width              | `test-limits.R`; `ctest/run-test.c` (sites) |
 | `rhoend`      | `rhobeg`                                   | `test-limits.R`; `ctest/run-test.c` (sites) |
 | `maxfun`      | evaluations, each solver's least           | `test-limits.R`, `test-warnings.R`; `ctest/run-test.c` (sites) |
+| front ends' default `maxfun` | evaluations, `minqa`'s 10000 or the solver's least: UOBYQA's `(n + 1)(n + 2) / 2 + 1`, `npt + 1` | `test-minqa.R` (#55: UOBYQA at `n` 139, 140 and 141; `npt` 9999, 10000 and 10011; a call at `n` 140 reaching the memory check) |
 | `maxfun`, `npt` (upper) | counts, `.Machine$integer.max` (`zpr_is_count`) | `test-validate.R` (`INT_MAX - 1` and `INT_MAX` accepted, `maxfun` run at both; `+ 1` refused, each, #53) |
 | linear rows (C check) | rows, `INT_MAX`                    | `test-validate.R` ("the C check...": 2^31 rows refused, not under `R_CHECK_CONSTANTS >= 4`; `INT_MAX` rows not run, 16 GB of `b` alone) |
 | linear-constraint row, from above | the sum of a row's squares, the largest double (one entry above about `1.34e154`) | `test-constraints.R`, `test-validate.R` (R and the C check: `1.3e154` and two of `9e153` accepted, `1.4e154` and two of `1e154` refused, #43); `ctest/run-test.c` (lincoa overflow) |

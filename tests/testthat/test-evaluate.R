@@ -45,6 +45,71 @@ test_that(
 )
 
 test_that(
+  "arguments for fn and nonlinear are not partially matched to prima_minimize()'s (#54)",
+  quick_expectations({
+    # Each name begins one of prima_minimize()'s arguments after x0: up
+    # (upper), low (lower), meth (method), non (nonlinear), m_n
+    # (m_nonlinear), con (control), cal (callback), A_i (A_ineq), b_e (b_eq).
+    # Before #54, up = 3 became upper = 3: BOBYQA, and x at (0, 0).
+    extras <- list(
+      up = 3,
+      low = -1,
+      meth = "m",
+      non = "n",
+      m_n = 4L,
+      con = "c",
+      cal = "k",
+      A_i = 5,
+      b_e = 6
+    )
+    seen <- list()
+    fn <- function(x, up = 0, low, meth, non, m_n, con, cal, A_i, b_e) {
+      seen[[length(seen) + 1]] <<- list(
+        up = up,
+        low = low,
+        meth = meth,
+        non = non,
+        m_n = m_n,
+        con = con,
+        cal = cal,
+        A_i = A_i,
+        b_e = b_e
+      )
+      sum((x - up)^2)
+    }
+    result <- do.call(prima_minimize, c(list(fn, c(1, 1)), extras))
+    expect_identical(result$method, "newuoa")
+    expect_equal(result$x, c(3, 3), tolerance = 1e-5)
+    expect_true(all(vapply(seen, identical, logical(1), extras)))
+    # The same names reach nonlinear, as given, at every evaluation.
+    seen_nl <- list()
+    nl <- function(x, up = 0, low, meth, non, m_n, con, cal, A_i, b_e) {
+      seen_nl[[length(seen_nl) + 1]] <<- list(
+        up = up,
+        low = low,
+        meth = meth,
+        non = non,
+        m_n = m_n,
+        con = con,
+        cal = cal,
+        A_i = A_i,
+        b_e = b_e
+      )
+      sum(x) - 10
+    }
+    seen <- list()
+    result <- do.call(
+      prima_minimize,
+      c(list(fn, c(1, 1), nonlinear = nl, control = list(maxfun = 30)), extras)
+    )
+    expect_identical(result$method, "cobyla")
+    expect_length(seen_nl, result$evaluations)
+    expect_true(all(vapply(seen_nl, identical, logical(1), extras)))
+    expect_true(all(vapply(seen, identical, logical(1), extras)))
+  })
+)
+
+test_that(
   "an error at the third evaluation is raised again with the result",
   quick_expectations({
     l <- logged(function(x) {

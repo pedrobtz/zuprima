@@ -22,7 +22,10 @@
 #'   `zuprima_control_adjusted` warning if `rhobeg` was given.
 #' * `rhoend`: the final trust-region radius, `1e-6 * rhobeg` by default,
 #'   of the `rhobeg` used.
-#' * `maxfun`: the most evaluations of `fn`, 10000 by default.
+#' * `maxfun`: the most evaluations of `fn`, 10000 by default, or the
+#'   least the solver takes where that is more: \eqn{(n + 1)(n + 2) / 2 + 1}
+#'   for `uobyqa()`, from 140 variables, and `npt + 1` for the others.
+#'   `minqa` runs with 10000 there.
 #' * `iprint`, `obstop` and `force.start` are accepted and ignored. Nothing
 #'   is printed during a run (see [prima_minimize()]'s `callback` to follow
 #'   one); `par` outside the bounds is always an error, as with `minqa`'s
@@ -70,7 +73,11 @@
 #' @param lower,upper Bounds on the variables, for `bobyqa()`: one number
 #'   for every variable, or one per variable; `-Inf` and `Inf` are no bound.
 #' @param control A list of options by `minqa`'s names (see "Settings").
-#' @param ... Further arguments to `fn`.
+#' @param ... Further arguments to `fn`. As in `minqa`, an argument whose
+#'   name begins one of the front end's own (`up` for `upper`, `con` for
+#'   `control`) is taken by the front end: name it in full, or set
+#'   `options(warnPartialMatchArgs = TRUE)` to be warned. The names of
+#'   [prima_minimize()]'s arguments reach `fn`.
 #'
 #' @returns A list, as `minqa` returns (but without its class):
 #'   * `par`: the best point found, without names;
@@ -94,14 +101,14 @@
 #' str(newuoa(c(1, 2), fr, control = list(maxfun = 50)))
 bobyqa <- function(par, fn, lower = -Inf, upper = Inf, control = list(), ...) {
   zpr_minqa(
-    "bobyqa",
-    par,
-    fn,
-    lower,
-    upper,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "bobyqa", sys.function())
+    method = "bobyqa",
+    par = par,
+    fn = fn,
+    lower = lower,
+    upper = upper,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "bobyqa", sys.function())
   )
 }
 
@@ -109,14 +116,14 @@ bobyqa <- function(par, fn, lower = -Inf, upper = Inf, control = list(), ...) {
 #' @export
 newuoa <- function(par, fn, control = list(), ...) {
   zpr_minqa(
-    "newuoa",
-    par,
-    fn,
-    NULL,
-    NULL,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "newuoa", sys.function())
+    method = "newuoa",
+    par = par,
+    fn = fn,
+    lower = NULL,
+    upper = NULL,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "newuoa", sys.function())
   )
 }
 
@@ -124,18 +131,18 @@ newuoa <- function(par, fn, control = list(), ...) {
 #' @export
 uobyqa <- function(par, fn, control = list(), ...) {
   zpr_minqa(
-    "uobyqa",
-    par,
-    fn,
-    NULL,
-    NULL,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "uobyqa", sys.function())
+    method = "uobyqa",
+    par = par,
+    fn = fn,
+    lower = NULL,
+    upper = NULL,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "uobyqa", sys.function())
   )
 }
 
-#' BOBYQA as an optimizer for lme4
+#' BOBYQA as an optimiser for lme4
 #'
 #' `prima_lme4_bobyqa()` lets `lme4` fit a mixed model with PRIMA's BOBYQA:
 #' name it in `lmerControl()` or `glmerControl()`, with zuprima attached.
@@ -184,14 +191,14 @@ uobyqa <- function(par, fn, control = list(), ...) {
 #' str(prima_lme4_bobyqa(c(1, 2), fr, lower = c(0, -Inf), upper = Inf))
 prima_lme4_bobyqa <- function(par, fn, lower, upper, control = list(), ...) {
   result <- zpr_minqa(
-    "bobyqa",
-    par,
-    fn,
-    lower,
-    upper,
-    control,
-    function(x) fn(x, ...),
-    zpr_user_call(sys.call(), "prima_lme4_bobyqa", sys.function()),
+    method = "bobyqa",
+    par = par,
+    fn = fn,
+    lower = lower,
+    upper = upper,
+    control = control,
+    objective = function(x) fn(x, ...),
+    call = zpr_user_call(sys.call(), "prima_lme4_bobyqa", sys.function()),
     name = "prima_lme4_bobyqa"
   )
   list(
@@ -281,30 +288,33 @@ zpr_minqa_control <- function(control, name, call) {
   if (!is.list(control)) {
     zpr_invalid("`control` must be a list of named options.", call)
   }
-  names <- names(control)
+  option_names <- names(control)
   if (
     length(control) > 0 &&
-      (is.null(names) || any(!nzchar(names)) || anyDuplicated(names) > 0)
+      (is.null(option_names) ||
+        any(!nzchar(option_names)) ||
+        anyDuplicated(option_names) > 0)
   ) {
     zpr_invalid("`control` must be a list of named options.", call)
   }
-  unused <- setdiff(names, zpr_minqa_names)
+  unused <- setdiff(option_names, zpr_minqa_names)
   if (length(unused) > 0) {
     zpr_warn(
       "zuprima_unused_control",
-      paste0(
-        "`control` has ",
-        if (length(unused) == 1) "an option " else "options ",
+      sprintf(
+        "`control` has %s %s() does not use, ignored: %s.",
+        if (length(unused) == 1) "an option" else "options",
         name,
-        "() does not use, ignored: ",
-        paste0("`", unused, "`", collapse = ", "),
-        "."
+        paste0("`", unused, "`", collapse = ", ")
       ),
       names = unused,
       call = call
     )
   }
-  given <- control[intersect(names, c("npt", "rhobeg", "rhoend", "maxfun"))]
+  given <- control[intersect(
+    option_names,
+    c("npt", "rhobeg", "rhoend", "maxfun")
+  )]
   # minqa takes NA as rhobeg's and rhoend's default.
   for (option in c("rhobeg", "rhoend")) {
     value <- given[[option]]
@@ -352,13 +362,10 @@ zpr_minqa_settings <- function(given, x0, bounds, method, call) {
       if (chosen) {
         zpr_warn(
           "zuprima_control_adjusted",
-          paste0(
-            "`rhobeg` (",
+          sprintf(
+            "`rhobeg` (%s) is more than half the smallest distance between the bounds; it is cut to a fifth of that (%s), as minqa cuts it.",
             zpr_num(rhobeg),
-            ") is more than half the smallest distance between the ",
-            "bounds; it is cut to a fifth of that (",
-            zpr_num(0.2 * width),
-            "), as minqa cuts it."
+            zpr_num(0.2 * width)
           ),
           option = "rhobeg",
           given = rhobeg,
@@ -373,13 +380,15 @@ zpr_minqa_settings <- function(given, x0, bounds, method, call) {
   if (is.null(rhoend)) {
     rhoend <- 1e-6 * rhobeg
   }
+  maxfun <- given$maxfun
+  if (is.null(maxfun)) {
+    # minqa's 10000, or the least the solver takes where that is more
+    # (#55): UOBYQA's from n = 140, and npt + 1 for an npt of 10000 or more.
+    least <- if (method == "uobyqa") (n + 1) * (n + 2) / 2 + 1 else npt + 1
+    maxfun <- as.integer(min(max(10000, least), .Machine$integer.max))
+  }
   zpr_with_call(
-    prima_control(
-      rhobeg = rhobeg,
-      rhoend = rhoend,
-      maxfun = if (is.null(given$maxfun)) 10000L else given$maxfun,
-      npt = npt
-    ),
+    prima_control(rhobeg = rhobeg, rhoend = rhoend, maxfun = maxfun, npt = npt),
     call
   )
 }

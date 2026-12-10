@@ -142,6 +142,13 @@ test_that(
       utils::capture.output(print(result, digits = 3)),
       format(result, digits = 3)
     )
+    # Any other argument in ... is ignored by format(), through print() too
+    # (#63): nsmall would add decimals to every number.
+    expect_identical(format(result, nsmall = 5), format(result))
+    expect_identical(
+      utils::capture.output(print(result, nsmall = 5)),
+      format(result)
+    )
     # The default is R's digits option less 3, as print.lm() shows numbers.
     withr::local_options(digits = 10)
     expect_identical(

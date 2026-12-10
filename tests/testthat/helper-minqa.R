@@ -33,10 +33,20 @@ expect_minqa_shape <- function(result, n) {
 # The settings minqa itself takes from par and control before it calls its
 # Fortran: minqa's own commonArgs() (minqa 1.2.8, R/minqa.R), then, for
 # bobyqa(), its cut of rhobeg to a fifth of the smallest bound width.
-minqa_settings <- function(par, control = list(), width = Inf) {
-  skip_if_not_installed("minqa")
-  common <- get0("commonArgs", asNamespace("minqa"), inherits = FALSE)
-  skip_if(is.null(common), "minqa has no commonArgs()")
+# Skipped without minqa; with minqa but no commonArgs(), an error, so that a
+# minqa that renamed its internal fails the oracle rather than skipping it
+# (#57).
+minqa_settings <- function(par, control = list(), width = Inf, ns = NULL) {
+  if (is.null(ns)) {
+    skip_if_not_installed("minqa")
+    ns <- asNamespace("minqa")
+  }
+  common <- get0("commonArgs", ns, inherits = FALSE)
+  if (!is.function(common)) {
+    stop(
+      "minqa has no commonArgs(), the settings oracle: update minqa_settings()"
+    )
+  }
   ctrl <- suppressWarnings(common(par, fr, control, new.env()))
   rhobeg <- ctrl$rhobeg
   if (width < 2 * rhobeg) {

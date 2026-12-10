@@ -26,5 +26,9 @@ jobs:
       # off CRAN.
       native: true
       native-run: ZUPRIMA_HEAVY_TESTS=true Rscript tools/ci-run-tests.R
+      # covr's figure, R and C together, was 82.6% at a8542cc: a change
+      # that drops it below 80% fails (#56). The native job's table has no
+      # floor of its own in r-actions.
+      fail-under: 80
     permissions:
       contents: write

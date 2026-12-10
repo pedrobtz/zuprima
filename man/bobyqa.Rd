@@ -24,7 +24,11 @@ for every variable, or one per variable; \code{-Inf} and \code{Inf} are no bound
 
 \item{control}{A list of options by \code{minqa}'s names (see "Settings").}
 
-\item{...}{Further arguments to \code{fn}.}
+\item{...}{Further arguments to \code{fn}. As in \code{minqa}, an argument whose
+name begins one of the front end's own (\code{up} for \code{upper}, \code{con} for
+\code{control}) is taken by the front end: name it in full, or set
+\code{options(warnPartialMatchArgs = TRUE)} to be warned. The names of
+\code{\link[=prima_minimize]{prima_minimize()}}'s arguments reach \code{fn}.}
 }
 \value{
 A list, as \code{minqa} returns (but without its class):
@@ -62,7 +66,10 @@ of the smallest distance between them, as in \code{minqa}; with a
 \code{zuprima_control_adjusted} warning if \code{rhobeg} was given.
 \item \code{rhoend}: the final trust-region radius, \code{1e-6 * rhobeg} by default,
 of the \code{rhobeg} used.
-\item \code{maxfun}: the most evaluations of \code{fn}, 10000 by default.
+\item \code{maxfun}: the most evaluations of \code{fn}, 10000 by default, or the
+least the solver takes where that is more: \eqn{(n + 1)(n + 2) / 2 + 1}
+for \code{uobyqa()}, from 140 variables, and \code{npt + 1} for the others.
+\code{minqa} runs with 10000 there.
 \item \code{iprint}, \code{obstop} and \code{force.start} are accepted and ignored. Nothing
 is printed during a run (see \code{\link[=prima_minimize]{prima_minimize()}}'s \code{callback} to follow
 one); \code{par} outside the bounds is always an error, as with \code{minqa}'s

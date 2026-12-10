@@ -12,6 +12,12 @@ First release.
   constraints (`A_ineq`, `b_ineq`, `A_eq`, `b_eq`) and COBYLA with
   nonlinear ones (`nonlinear`, `m_nonlinear`). Options come from
   `prima_control()`.
+* Arguments for `fn` and `nonlinear` follow `x0`, before
+  `prima_minimize()`'s own, which must be named in full, as in `optim()`:
+  an argument for `fn` such as `up = 3` is no longer taken for `upper` by
+  partial matching, which silently ran BOBYQA to the wrong point (#54).
+  The `minqa` front ends keep `minqa`'s signatures, and its partial
+  matching.
 * The result reports the best point, its value, the `status` of the run,
   the `constraint_violation` and the `nonlinear` constraint values there,
   and prints as a short summary. `value` is `fn` at the best point PRIMA
@@ -48,7 +54,7 @@ First release.
   overflow (entries above about `1e154`), which LINCOA would silently
   lose, is refused (#43, #44). A refusal or warning names the call as
   written, or the function's name when it was called through `do.call()`,
-  as `lme4` calls its optimizer (#28).
+  as `lme4` calls its optimiser (#28).
 * Before PRIMA starts, `prima_minimize()` checks that the memory the
   solver may need can be allocated, and refuses a run that cannot have it
   with a `zuprima_cannot_allocate` error (fields `solver` and `bytes`),
@@ -60,8 +66,11 @@ First release.
   unchanged; `?bobyqa` maps each status to an `ierr`. A `control` name
   `minqa` does not know is ignored with a `zuprima_unused_control`
   warning, and a `rhobeg` too wide for the bounds is cut as `minqa` cuts
-  it, with a `zuprima_control_adjusted` warning.
-* `prima_lme4_bobyqa()` is an optimizer for `lme4`:
+  it, with a `zuprima_control_adjusted` warning. The default `maxfun`,
+  `minqa`'s 10000, is raised to the least the solver takes where that is
+  more, so `uobyqa()` runs from 140 variables instead of refusing a
+  `maxfun` nobody gave (#55).
+* `prima_lme4_bobyqa()` is an optimiser for `lme4`:
   `lmerControl(optimizer = "prima_lme4_bobyqa")`, with zuprima attached,
   fits with PRIMA's BOBYQA, and `refit()` and `summary()` work on the fit.
 * `zuprima_info()` reports the zuprima version, the PRIMA commit, release

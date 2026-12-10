@@ -33,3 +33,5 @@
 ^tools/run-benchmarks$
 ^tools/test-times\.R$
 ^README\.Rmd$
+^tools/rchk\.baseline$
+^air\.toml$

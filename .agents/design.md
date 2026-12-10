@@ -182,12 +182,12 @@ Two R-specific problems drive the design:
 ## 5. Public R API (complete v0.1.0 surface)
 
 ```r
-prima_minimize(fn, x0, method = NULL,
+prima_minimize(fn, x0, ..., method = NULL,
                lower = NULL, upper = NULL,
                A_ineq = NULL, b_ineq = NULL,        # A_ineq %*% x <= b_ineq
                A_eq = NULL, b_eq = NULL,
                nonlinear = NULL, m_nonlinear = NULL, # nonlinear(x) <= 0
-               control = prima_control(), callback = NULL, ...)
+               control = prima_control(), callback = NULL)
 
 prima_control(rhobeg = NULL, rhoend = NULL, maxfun = NULL,
               ftarget = -Inf, npt = NULL, ctol = NULL, history = FALSE)
@@ -290,6 +290,11 @@ table):
 | 6, 7, 8 | `nan_inf_x`, `nan_inf_f` (set by zuprima, D29), `nan_inf_model` | (none) |
 | 9 | `terminated` | (none) |
 
+Amended 2026-12-10 (#55): `maxfun`'s default is 10000 or the least the
+solver takes, where that is more: UOBYQA's `(n + 1)(n + 2) / 2 + 1` from
+`n = 140`, and `npt + 1` for an `npt` of 10000 or more; `minqa` runs with
+10000 there, and a refusal naming a `maxfun` nobody gave helped no one.
+
 `msg` is PRIMA's message. Done 2026-12-10 (Stage 5, D24):
 `prima_lme4_bobyqa()` is `bobyqa()` with `ierr` returned as `conv` and
 `msg` as `message`.
@@ -319,7 +324,8 @@ when every value the solver saw was capped.
 - `nonlinear(x)` returns `m_nonlinear` values; when `m_nonlinear` is not
   given, it is learned from one evaluation at `x0`, as PRIMA's interfaces
   do, and that evaluation counts.
-- `...` is passed to `fn` and `nonlinear`.
+- `...` is passed to `fn` and `nonlinear`. Amended 2026-12-10 (#54,
+  D30): it comes after `x0` in `prima_minimize()`.
 - Evaluations are never cached; PRIMA does not re-evaluate points.
 
 Done 2026-12-09 (Stage 3, D18): for COBYLA with `nonlinear`, the first
@@ -917,6 +923,7 @@ only, see D25):
 | D27 | The CRAN suite's time | measured per file; costly cases move behind `skip_heavy()` only where another keeps the oracle; wall time is not the budget's only measure (§13) |
 | D28 | The returned point | PRIMA's `x` and `f` unchanged; `value` is the objective at the point PRIMA evaluated, and `x` may differ from it by rounding (NEWUOA, UOBYQA, BOBYQA: `xbase + xopt`, clipped to the bounds for BOBYQA); exact for LINCOA and COBYLA; the cap when every value was capped (D29) (§5, §13) |
 | D29 | Capped objective | a run whose every value PRIMA saw was capped at `1e30` is `"nan_inf_f"`, `success = FALSE`, with zuprima's message, not PRIMA's convergence (§5, §6, §7) |
+| D30 | `...` of `prima_minimize()` | after `x0`, as `optim()`'s, so no argument for `fn` is partially matched to one of its own; the front ends keep `minqa`'s signatures and its partial matching (§5, §7) |
 
 Reasons where they are not in the section cited:
 
@@ -1160,8 +1167,9 @@ Reasons where they are not in the section cited:
     `minqa` runs without a warning, so the front ends do not signal
     `zuprima_x0_adjusted`.
   - `...` is bound to `fn` in the front end, not passed through
-    `prima_minimize()`, whose arguments before `...` would take `n`,
-    `m`, `A` or `meth` by partial matching.
+    `prima_minimize()`, whose arguments would take `f`, `x` or `method`,
+    `lower` and the rest by name (D30; before D30, `n`, `m`, `A` or
+    `meth` by partial matching).
   - Result: `minqa` returns class `c("bobyqa", "minqa")`, printed by
     `minqa`'s `print.minqa()` when `minqa` is loaded and as a list with
     its class attribute when not; zuprima cannot register that method
@@ -1299,6 +1307,19 @@ Reasons where they are not in the section cited:
   against PRIMA's own result for an `fn` that is always `NaN`, `Inf` or
   `1e300`. Decided by an expert review: a design gap and a silent wrong
   success, so blocking.
+- D30 (2026-12-10, #54): `prima_minimize()` takes `...` after `x0`, as
+  `optim()` does, so an argument meant for `fn` or `nonlinear` is never
+  partially matched to one of its own: R matches no formal after `...`
+  partially, and `up = 3` had become `upper = 3`, BOBYQA and the wrong
+  point, a silent wrong result. Unnamed extras still go to `fn`, as in
+  `optim()` and `minqa`. Only `f`, `x` and the exact names of its
+  arguments are still taken; `?prima_minimize` says to wrap `fn`. The
+  `minqa` front ends and `prima_lme4_bobyqa()` keep `minqa`'s signatures
+  and its partial matching (D23): code written for `minqa` passes bounds
+  by position, `minqa` itself reads `up =` as `upper`, and `lme4` names
+  every argument in full. Their `...` stays bound to `fn` in the front
+  end. `format()` and `print()` take `...` last, as their generics do.
+  Decided by an expert review.
 
 ## 16. Open questions
 

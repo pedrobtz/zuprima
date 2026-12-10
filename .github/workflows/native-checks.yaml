@@ -28,6 +28,15 @@ jobs:
     with:
       asan: true
       profile: auto
+      # The gcc-asan container (Fedora's gfortran, no fused multiply-add) is
+      # the leg where the R tests reproduce the upstream fixtures bit for
+      # bit. There a build fixtures_exact() calls inexact fails those tests
+      # instead of skipping them, so a broken probe or guard cannot skip
+      # them on every leg (#57, helper-fixtures.R). The regular expression
+      # is matched against "<sysname> <platform> <Fortran compiler>"; the
+      # ubsan legs (Ubuntu's gfortran) and clang-asan (flang) do not match.
+      env: |
+        ZUPRIMA_FIXTURES_EXACT_ON=^Linux x86_64-.* GCC .*Red Hat
 
   valgrind:
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
@@ -50,6 +59,10 @@ jobs:
       exclude-objects: |
         prima/*
         zpr/*
+      # A finding not in the baseline fails the job (#56). The baseline
+      # holds one false positive, with its reason.
+      fail-on-findings: true
+      baseline: tools/rchk.baseline
 
   analyzers:
     uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
@@ -57,6 +70,8 @@ jobs:
       # PRIMA's C interface: reported, not gated on (upstream's code).
       exclude: |
         src/prima
+      # zuprima's own C has no finding, so any new one fails (#56).
+      fail-on-findings: true
 
   cran-special:
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
