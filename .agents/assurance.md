@@ -62,8 +62,8 @@ One row per boundary the package crosses. An oracle knows the answer:
 | R callback called from Fortran    | a logging `fn` and `nonlinear`: the callback's `evaluations` are the calls so far, its `value` one `fn` returned (the least, without constraints) at its `x`, its `nonlinear` and `constraint_violation` recomputed there; no evaluation after `TRUE`; the condition it raised, raised again unchanged; the outer run of a nested one as without it | `test-callback.R`; `ctest/run-test.c` (progress) |
 | history of evaluations            | the logged points and values, and `fn` and the constraint violation recomputed in R at each row's `x` | `test-history.R` |
 | PRIMA's automatic solver choice   | the rule in upstream `python/prima/__init__.py`, one case per branch      | `test-method.R` |
-| `minqa` interface                 | `minqa`'s own examples, same optimum and fields                           | gap #7     |
-| `lme4` optimizer interface        | `lmer`/`glmer` fits matching `minqa::bobyqa` and lme4's default optimizer | gap #7     |
+| `minqa` interface                 | `minqa`'s own examples (all of them) against `minqa` and the known minimum: same fields, optimum to `rhoend`, `ierr`; `minqa`'s own `commonArgs()` for the settings, each front end's run identical to `prima_minimize()`'s with them given; the `ierr` table one row per status (normal, `maxfun` and model rows from real runs, the rest from a stand-in run) | `test-minqa.R` |
+| `lme4` optimizer interface        | `lmer()` on `sleepstudy` against `minqa::bobyqa` (REML criterion to 1e-8); `glmer()` on `cbpp` against the default optimizer (fixed effects to 1e-4) and `minqa::bobyqa` (deviance to 1e-7); `refit()`, `summary()`, and lme4's own convergence warning naming `conv` | `test-lme4.R` |
 <!-- markdownlint-enable MD013 -->
 
 ## Limits

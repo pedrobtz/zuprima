@@ -44,8 +44,9 @@ the other four solvers, `method = NULL` and every constraint kind.
 #18 and #19 (2026-12-09) gave flang its heap flag (D19) and every run a
 memory check before PRIMA starts (D20). Stage 4 added `callback` (D21),
 `prima_control(history = TRUE)` (D22) and the result's `format()` and
-`print()` methods; the minqa front ends and the lme4 adapter are Stage
-5's. The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
+`print()` methods. Stage 5 added the `minqa` front ends (`bobyqa()`,
+`newuoa()`, `uobyqa()`, D23) and `prima_lme4_bobyqa()` for `lme4` (D24).
+The roadmap in `.agents/roadmap.md` takes it to v0.1.0.
 
 ## Versions and dependents
 
@@ -146,7 +147,16 @@ To be written as stages land; see `.agents/design.md` §4.
 - `R/result.R`: `format()` and `print()` for `zuprima_result`: the solver
   and status, then one labelled line per field (numbers through
   `format()`, one at a time, at most 8 of them).
-- `R/prima.R`: `prima_minimize()`, `prima_control()`, the solver choice
+- `R/minqa.R`: the `minqa` front ends and the `lme4` adapter, all through
+  `zpr_minqa()`: `minqa`'s control names and defaults
+  (`zpr_minqa_control()`, `zpr_minqa_settings()`, run once `par` and the
+  bounds are valid), `...` bound to `fn` there (never passed through
+  `prima_minimize()`'s arguments), then `zpr_solve()` with `x0_name =
+  "par"` and `zuprima_x0_adjusted` unsignalled, and `ierr` from
+  `zpr_minqa_ierr`, the table in `?bobyqa`. A plain list, no class.
+- `R/prima.R`: `prima_minimize()` checks `fn` and `nonlinear`, binds
+  `...` and calls `zpr_solve()`, which does the run for it and the front
+  ends; `prima_control()`, the solver choice
   (`zpr_method()`, PRIMA's Python rule), validation (every default made
   explicit, per solver; linear constraints passed as `t(A)`, row-major;
   `x0` moved where BOBYQA would start, with `zuprima_x0_adjusted`), and
@@ -280,6 +290,16 @@ These are fixed by the design before any code exists:
   (`history_buffers()`). `test-result.R`: `zuqp`'s shared fields and
   section 5's (`helper-result.R`), and print snapshots
   (`_snaps/result.md`) of results made by hand.
+- `test-minqa.R`: `minqa`'s own examples against `minqa` and the known
+  minimum; the settings against `minqa`'s own `commonArgs()`
+  (`minqa_settings()`) through runs identical to `prima_minimize()`'s
+  (`explicit_run()`, `helper-minqa.R`); the `ierr` table one row per
+  status (`ierr_table`, transcribed; rows no run reaches through a mocked
+  `zpr_solve()`); refusals, `...`, names. `test-lme4.R`: `lmer()` on
+  `sleepstudy` and `glmer()` on `cbpp` (`helper-lme4.R`) against
+  `minqa::bobyqa` and lme4's default optimizer, `refit()`, `summary()`,
+  lme4's convergence warning. It relies on zuprima being attached, as
+  every test runner attaches it.
 - `ctest/run-test.c`: the run layer without R (stop, progress, nesting, records),
   PRIMA's warning sites and the inputs just inside them (each solver's
   `MAXFUN`, LINCOA's zero rows and infeasible start, COBYLA's filter),

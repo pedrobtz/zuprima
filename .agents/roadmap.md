@@ -15,7 +15,7 @@ one sub-issue per stage.
 | 2 | [Trampoline and BOBYQA](#stage-2--trampoline-and-bobyqa) | full | [#4](https://github.com/pedrobtz/zuprima/issues/4) | [#17](https://github.com/pedrobtz/zuprima/pull/17) | 2026-12-09 |
 | 3 | [All five solvers](#stage-3--all-five-solvers) | quick | [#5](https://github.com/pedrobtz/zuprima/issues/5) | [#20](https://github.com/pedrobtz/zuprima/pull/20) | 2026-12-09 |
 | 4 | [Callback and history](#stage-4--callback-and-history) | full | [#6](https://github.com/pedrobtz/zuprima/issues/6) | [#26](https://github.com/pedrobtz/zuprima/pull/26) | 2026-12-09 |
-| 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | |
+| 5 | [minqa front ends and lme4 adapter](#stage-5--minqa-front-ends-and-lme4-adapter) | quick | [#7](https://github.com/pedrobtz/zuprima/issues/7) | | 2026-12-10 |
 | 6 | [Problem sets and benchmarks](#stage-6--problem-sets-and-benchmarks) | quick | [#8](https://github.com/pedrobtz/zuprima/issues/8) | | |
 | 7 | [Documentation](#stage-7--documentation) | quick | [#9](https://github.com/pedrobtz/zuprima/issues/9) | | |
 | 8 | [Assurance](#stage-8--assurance) | quick | [#10](https://github.com/pedrobtz/zuprima/issues/10) | | |
@@ -423,6 +423,13 @@ zuprima unchanged.
 
 **Design.** [§5](design.md#5-public-r-api-complete-v010-surface),
 [§18](design.md#18-acceptance-criteria-for-v010) item 5.
+
+Done 2026-12-10: the settings, refusals, warnings, result shape and `ierr`
+codes the design left open are D23; the adapter's details D24. The
+CRAN-visible suite took about 19 s on macOS x86_64 before this stage and
+23 s after it (`test-minqa.R` 2.4 s, `test-lme4.R` 1.7 s); `R CMD check`
+reported 10 to 11 s on the Linux and macOS legs and 19 to 21 s on Windows
+before it. Stage 6 records it and brings it under 15 s.
 
 ## Stage 6 — Problem sets and benchmarks
 
