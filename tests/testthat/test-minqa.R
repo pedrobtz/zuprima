@@ -266,6 +266,25 @@ test_that(
 )
 
 test_that(
+  "minqa_settings() fails, not skips, without minqa's commonArgs() (#57)",
+  {
+    expect_error(
+      minqa_settings(c(1, 2), ns = new.env()),
+      "minqa has no commonArgs()",
+      fixed = TRUE
+    )
+    ns <- new.env()
+    ns$commonArgs <- function(par, fn, ctrl, rho) {
+      list(npt = 4L, rhobeg = 0.4, rhoend = 4e-7, maxfun = 10000L)
+    }
+    expect_identical(
+      minqa_settings(c(1, 2), ns = ns),
+      list(npt = 4L, rhobeg = 0.4, rhoend = 4e-7, maxfun = 10000L)
+    )
+  }
+)
+
+test_that(
   "npt, rhobeg, rhoend and maxfun reach prima_control()",
   quick_expectations({
     control <- list(npt = 6, rhobeg = 0.3, rhoend = 1e-5, maxfun = 300)

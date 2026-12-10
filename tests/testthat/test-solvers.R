@@ -8,10 +8,7 @@ for (solver in c("newuoa", "uobyqa", "lincoa", "cobyla")) {
   test_that(
     paste(solver, "reproduces the upstream fixtures bit for bit"),
     quick_expectations({
-      skip_if_not(
-        fixtures_exact(),
-        "this build is not Linux x86_64 gfortran without fused multiply-add"
-      )
+      skip_unless_fixtures_exact()
       for (run in read_fixtures(solver)) {
         expect_fixture_exact(run)
       }

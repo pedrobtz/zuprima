@@ -4,10 +4,7 @@
 test_that(
   "BOBYQA reproduces the upstream fixtures bit for bit",
   quick_expectations({
-    skip_if_not(
-      fixtures_exact(),
-      "this build is not Linux x86_64 gfortran without fused multiply-add"
-    )
+    skip_unless_fixtures_exact()
     for (run in read_fixtures("bobyqa")) {
       result <- run_fixture(run)
       expect_identical(result$x, run$x, label = run$problem)
@@ -100,6 +97,25 @@ test_that(
     expect_false(do.call(
       fixtures_exact_for,
       modifyList(ok, list(platform = "x86_64-pc-linux-musl"))
+    ))
+  })
+)
+
+test_that(
+  "the fixtures' guard fails where the build is required to be exact (#57)",
+  quick_expectations({
+    facts <- "Linux x86_64-pc-linux-gnu GCC version 16.2.1 (Red Hat 16.2.1-3)"
+    required <- "^Linux x86_64-.* GCC .*Red Hat"
+    expect_identical(fixtures_guard(TRUE, facts, ""), "run")
+    expect_identical(fixtures_guard(TRUE, facts, required), "run")
+    expect_identical(fixtures_guard(FALSE, facts, ""), "skip")
+    expect_identical(fixtures_guard(FALSE, facts, required), "fail")
+    ubuntu <- "Linux x86_64-pc-linux-gnu GCC version 15.2.0 (Ubuntu 15.2.0-4)"
+    expect_identical(fixtures_guard(FALSE, ubuntu, required), "skip")
+    # This build's facts name its system, platform and compiler.
+    expect_true(startsWith(
+      fixtures_facts(),
+      paste(Sys.info()[["sysname"]], R.version$platform, zpr_build()$fortran)
     ))
   })
 )

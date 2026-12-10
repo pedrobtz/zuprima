@@ -84,6 +84,45 @@ fixtures_exact <- function() {
   )
 }
 
+# Skips a bit-for-bit test where this build cannot reproduce the fixtures,
+# unless ZUPRIMA_FIXTURES_EXACT_ON, a regular expression, matches the
+# build's facts (fixtures_facts()): there it fails instead (#57). CI sets it
+# on a leg known to reproduce them (native-checks.yaml, the sanitizers'
+# gcc-asan container), so that a probe or guard broken everywhere, which
+# would skip these tests on every leg, fails there.
+skip_unless_fixtures_exact <- function() {
+  verdict <- fixtures_guard(
+    exact = fixtures_exact(),
+    facts = fixtures_facts(),
+    required = Sys.getenv("ZUPRIMA_FIXTURES_EXACT_ON")
+  )
+  if (verdict == "fail") {
+    stop(paste0(
+      "ZUPRIMA_FIXTURES_EXACT_ON matches this build (",
+      fixtures_facts(),
+      "), but fixtures_exact() says it cannot reproduce the fixtures"
+    ))
+  }
+  if (verdict == "skip") {
+    skip("this build is not Linux x86_64 gfortran without fused multiply-add")
+  }
+  invisible(TRUE)
+}
+
+fixtures_facts <- function() {
+  paste(Sys.info()[["sysname"]], R.version$platform, zpr_build()$fortran)
+}
+
+fixtures_guard <- function(exact, facts, required) {
+  if (exact) {
+    "run"
+  } else if (nzchar(required) && grepl(required, facts)) {
+    "fail"
+  } else {
+    "skip"
+  }
+}
+
 fixtures_exact_for <- function(sysname, platform, fortran, fma_probe) {
   identical(sysname, "Linux") &&
     grepl("^x86_64-.*-linux-gnu", platform) &&
