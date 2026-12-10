@@ -32,6 +32,11 @@ jobs:
       # schedule, on a manual dispatch, and on a pull request labelled
       # `full-ci`.
       profile: auto
+      # CRAN's noSuggests and noLD flavours, in the full profile only
+      # (roadmap, Stage 9): the package checked with no Suggests installed,
+      # and on an R built without long doubles.
+      nosuggests: true
+      nold: true
       # The default four legs (macOS, Windows and Ubuntu on release, Ubuntu
       # on oldrel-1) plus Windows on R-devel: without it nothing here checks
       # the combination CRAN's own Windows R-devel check runs. The runner
