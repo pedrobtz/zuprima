@@ -7,7 +7,7 @@ Options for prima_minimize()
 ``` r
 prima_control(
   rhobeg = NULL,
-  rhoend = 1e-06,
+  rhoend = NULL,
   maxfun = NULL,
   ftarget = -Inf,
   npt = NULL,
@@ -30,7 +30,9 @@ prima_control(
 
   The final trust-region radius: the run ends when the radius would
   shrink below it, so it sets the accuracy of the result. At least 0 and
-  at most `rhobeg`.
+  at most `rhobeg`. `NULL` takes PRIMA's default, `1e-6 * rhobeg` of the
+  `rhobeg` used, at most `1e-6` and at least `.Machine$double.eps` (but
+  never above `rhobeg`): `1e-6` for the default `rhobeg` of 1.
 
 - maxfun:
 

@@ -122,7 +122,7 @@ to <code>.Machine$integer.max</code>.</p></dd>
 
 <dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>
 <dd><p>Options, from <code><a href="prima_control.html">prima_control()</a></code> or a list of its
-arguments.</p></dd>
+arguments, checked again however they were made.</p></dd>
 
 
 <dt id="arg-callback">callback<a class="anchor" aria-label="anchor" href="#arg-callback"></a></dt>
@@ -142,9 +142,10 @@ the best of those within <code>ctol</code> of the constraints, if there are any.
 NEWUOA, UOBYQA and BOBYQA rebuild it from their own base point, so it
 can differ in its last bits from the point <code>fn</code> was called at, which
 <code>history</code> keeps;</p></li>
-<li><p><code>value</code>: <code>fn</code> at that best point, as PRIMA kept it (see Details), or
-<code>NA</code> if no evaluation completed; <code>fn(x)</code> can differ from it by
-rounding, for the reason above;</p></li>
+<li><p><code>value</code>: <code>fn</code> at that best point, as PRIMA kept it (see Details:
+\(10^{30}\) if every value was capped), or <code>NA</code> if no evaluation
+completed; <code>fn(x)</code> can differ from it by rounding, for the reason
+above;</p></li>
 <li><p><code>status</code>: why the run ended, a name from the table in "Status";</p></li>
 <li><p><code>success</code>: <code>TRUE</code> when the status is <code>"small_trust_region"</code> and <code>x</code>
 violates the constraints by at most <code>ctol</code>, or <code>"ftarget_reached"</code>;</p></li>
@@ -166,9 +167,13 @@ every evaluation (see "History"); otherwise <code>NULL</code>.</p></li>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Each evaluation calls <code>fn(x, ...)</code> with <code>x</code> a double vector, named as
 <code>x0</code> is. <code>fn</code> returns one number. <code>NaN</code>, <code>NA</code> and infinite values are
-allowed: PRIMA replaces <code>NaN</code> with \(10^{30}\) and caps larger values
-there, so the run steers away from them. Any other value stops the run
-with a <code>zuprima_invalid_value</code> error.</p>
+allowed: PRIMA replaces <code>NaN</code> and <code>NA</code> with \(10^{30}\) and caps
+larger values there, so the run steers away from them (unlike <code>minqa</code>,
+which passes them on). A run in which every value was capped found no
+point better than another: its status is <code>"nan_inf_f"</code>, <code>success</code> is
+<code>FALSE</code>, and <code>value</code> is the cap, \(10^{30}\), while <code>history</code> keeps
+what <code>fn</code> returned. Rescale an <code>fn</code> whose values are that large. Any
+other value stops the run with a <code>zuprima_invalid_value</code> error.</p>
 <p>An error in <code>fn</code> stops the run, and the same error is raised again once
 PRIMA has returned, with the result so far in its <code>result</code> field. An
 interrupt does the same: the run stops with status <code>"terminated"</code>, and
@@ -240,7 +245,10 @@ each <code>A</code> a numeric matrix with one column per variable and one row pe
 constraint, each <code>b</code> one finite number per row. A row of zeros is
 refused: it is either always or never satisfied. So is a row whose
 entries are all so small that their squares are 0 (below about
-<code>1e-162</code>). Nonlinear constraints are <code>nonlinear(x, ...) &lt;= 0</code>, where
+<code>1e-162</code>), and a row whose squares sum past the largest double (entries
+above about <code>1e154</code>), which LINCOA would lose without a warning; divide
+such a row and its right-hand side by a common factor. Nonlinear
+constraints are <code>nonlinear(x, ...) &lt;= 0</code>, where
 <code>nonlinear</code> returns <code>m_nonlinear</code> numbers; <code>NaN</code>, <code>NA</code> and infinite
 values are allowed, as for <code>fn</code>.</p>
 <p>COBYLA evaluates <code>fn</code> and <code>nonlinear</code> together, at the same points, and
@@ -249,13 +257,23 @@ returns, when <code>m_nonlinear</code> is not given, and it is the first of the
 run's evaluations. A run whose <code>nonlinear</code> returns another number of
 values, at <code>x0</code> or later, stops with a <code>zuprima_invalid_value</code> error;
 an error in <code>nonlinear</code> stops it as one in <code>fn</code> does.</p>
-<p>LINCOA keeps every point it evaluates inside the linear constraints and
-bounds; COBYLA may evaluate points outside them. Both start at <code>x0</code> as
-given, which must be inside the bounds (to rounding error), but need not
-satisfy the other constraints. If it does not, LINCOA loosens the
-constraints it violates until <code>x0</code> satisfies them, and says so with a
-<code>zuprima_solver_warning</code>; its result may then violate the constraints as
-given, which <code>constraint_violation</code> and <code>success</code> report.</p>
+<p>Only BOBYQA never evaluates <code>fn</code> outside the bounds. LINCOA's
+trust-region steps keep to its linear constraints and bounds, to
+rounding error, but its first points (up to <code>rhobeg</code> from <code>x0</code> along
+each axis, and <code>rhobeg</code> is 1 by default, whatever the bounds) and its
+geometry steps may not; COBYLA's points may be anywhere. So with LINCOA
+and COBYLA <code>fn</code> must be defined outside the constraints, or return
+<code>NaN</code> or <code>Inf</code> there.</p>
+<p>LINCOA and COBYLA start at <code>x0</code> as given, which must be inside the
+bounds (to rounding error), but need not satisfy the other
+constraints. If it does not, LINCOA loosens the constraints it violates
+until <code>x0</code> satisfies them, says so with a <code>zuprima_solver_warning</code>, and
+minimises over the looser set. Its result may then violate the
+constraints as given, which <code>constraint_violation</code> and <code>success</code>
+report; or it may satisfy them, as a <code>success</code>, and yet be far from
+their minimum, the best of the few feasible points LINCOA evaluated.
+<code>success</code> says the point is feasible, not that it is optimal: start
+LINCOA from a feasible <code>x0</code>, or use COBYLA.</p>
     </div>
     <div class="section level2">
     <h2 id="where-bobyqa-starts">Where BOBYQA starts<a class="anchor" aria-label="anchor" href="#where-bobyqa-starts"></a></h2>
@@ -296,7 +314,7 @@ defect the estimate does not count.</p>
     <h2 id="status">Status<a class="anchor" aria-label="anchor" href="#status"></a></h2>
 
 
-<p><code>status</code> names PRIMA's return code:</p><table class="table table"><tr><td><code>status</code></td><td>Meaning</td></tr><tr><td><code>"small_trust_region"</code></td><td>The trust region shrank to <code>rhoend</code>: the normal end.</td></tr><tr><td><code>"ftarget_reached"</code></td><td><code>fn</code> reached <code>ftarget</code>.</td></tr><tr><td><code>"maxfun_reached"</code></td><td><code>maxfun</code> evaluations were made.</td></tr><tr><td><code>"maxtr_reached"</code></td><td>The most trust-region iterations were made.</td></tr><tr><td><code>"trust_region_subproblem_failed"</code></td><td>A trust-region step failed to reduce the model.</td></tr><tr><td><code>"nan_inf_x"</code></td><td><code>x</code> became <code>NaN</code> or infinite.</td></tr><tr><td><code>"nan_inf_f"</code></td><td><code>fn</code> became <code>NaN</code> or <code>+Inf</code>.</td></tr><tr><td><code>"nan_inf_model"</code></td><td>The quadratic model became <code>NaN</code> or infinite.</td></tr><tr><td><code>"damaging_rounding"</code></td><td>Cancellation in a denominator damaged the run.</td></tr><tr><td><code>"terminated"</code></td><td>A callback returned <code>TRUE</code>, or <code>fn</code>, <code>nonlinear</code> or the callback failed or was interrupted.</td></tr></table><p>PRIMA has three more codes that a run does not end with.
+<p><code>status</code> names PRIMA's return code:</p><table class="table table"><tr><td><code>status</code></td><td>Meaning</td></tr><tr><td><code>"small_trust_region"</code></td><td>The trust region shrank to <code>rhoend</code>: the normal end.</td></tr><tr><td><code>"ftarget_reached"</code></td><td><code>fn</code> reached <code>ftarget</code>.</td></tr><tr><td><code>"maxfun_reached"</code></td><td><code>maxfun</code> evaluations were made.</td></tr><tr><td><code>"maxtr_reached"</code></td><td>The most trust-region iterations were made.</td></tr><tr><td><code>"trust_region_subproblem_failed"</code></td><td>A trust-region step failed to reduce the model.</td></tr><tr><td><code>"nan_inf_x"</code></td><td><code>x</code> became <code>NaN</code> or infinite.</td></tr><tr><td><code>"nan_inf_f"</code></td><td>Every value of <code>fn</code> was <code>NaN</code>, <code>NA</code>, <code>+Inf</code> or at least \(10^{30}\), PRIMA's cap: set by zuprima, see Details.</td></tr><tr><td><code>"nan_inf_model"</code></td><td>The quadratic model became <code>NaN</code> or infinite.</td></tr><tr><td><code>"damaging_rounding"</code></td><td>Cancellation in a denominator damaged the run.</td></tr><tr><td><code>"terminated"</code></td><td>A callback returned <code>TRUE</code>, or <code>fn</code>, <code>nonlinear</code> or the callback failed or was interrupted.</td></tr></table><p>PRIMA has three more codes that a run does not end with.
 <code>"no_space_between_bounds"</code> and <code>"zero_linear_constraint"</code> are refused
 before the run, with a <code>zuprima_invalid_argument</code> error (a row of zeros
 in a linear constraint, bounds of one variable closer than

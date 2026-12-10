@@ -42,7 +42,7 @@
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">prima_control</span><span class="op">(</span></span>
 <span>  rhobeg <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  rhoend <span class="op">=</span> <span class="fl">1e-06</span>,</span>
+<span>  rhoend <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  maxfun <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  ftarget <span class="op">=</span> <span class="op">-</span><span class="cn">Inf</span>,</span>
 <span>  npt <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -66,7 +66,10 @@ requires it to be at most half that distance.</p></dd>
 <dt id="arg-rhoend">rhoend<a class="anchor" aria-label="anchor" href="#arg-rhoend"></a></dt>
 <dd><p>The final trust-region radius: the run ends when the
 radius would shrink below it, so it sets the accuracy of the result.
-At least 0 and at most <code>rhobeg</code>.</p></dd>
+At least 0 and at most <code>rhobeg</code>. <code>NULL</code> takes PRIMA's default,
+<code>1e-6 * rhobeg</code> of the <code>rhobeg</code> used, at most <code>1e-6</code> and at least
+<code>.Machine$double.eps</code> (but never above <code>rhobeg</code>): <code>1e-6</code> for the
+default <code>rhobeg</code> of 1.</p></dd>
 
 
 <dt id="arg-maxfun">maxfun<a class="anchor" aria-label="anchor" href="#arg-maxfun"></a></dt>

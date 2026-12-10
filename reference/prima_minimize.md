@@ -77,7 +77,7 @@ prima_minimize(
 
   Options, from
   [`prima_control()`](https://pedrobtz.github.io/zuprima/reference/prima_control.md)
-  or a list of its arguments.
+  or a list of its arguments, checked again however they were made.
 
 - callback:
 
@@ -98,9 +98,10 @@ A `zuprima_result`, a list with
   can differ in its last bits from the point `fn` was called at, which
   `history` keeps;
 
-- `value`: `fn` at that best point, as PRIMA kept it (see Details), or
-  `NA` if no evaluation completed; `fn(x)` can differ from it by
-  rounding, for the reason above;
+- `value`: `fn` at that best point, as PRIMA kept it (see Details:
+  \\10^{30}\\ if every value was capped), or `NA` if no evaluation
+  completed; `fn(x)` can differ from it by rounding, for the reason
+  above;
 
 - `status`: why the run ended, a name from the table in "Status";
 
@@ -132,9 +133,13 @@ It prints as a summary; see
 
 Each evaluation calls `fn(x, ...)` with `x` a double vector, named as
 `x0` is. `fn` returns one number. `NaN`, `NA` and infinite values are
-allowed: PRIMA replaces `NaN` with \\10^{30}\\ and caps larger values
-there, so the run steers away from them. Any other value stops the run
-with a `zuprima_invalid_value` error.
+allowed: PRIMA replaces `NaN` and `NA` with \\10^{30}\\ and caps larger
+values there, so the run steers away from them (unlike `minqa`, which
+passes them on). A run in which every value was capped found no point
+better than another: its status is `"nan_inf_f"`, `success` is `FALSE`,
+and `value` is the cap, \\10^{30}\\, while `history` keeps what `fn`
+returned. Rescale an `fn` whose values are that large. Any other value
+stops the run with a `zuprima_invalid_value` error.
 
 An error in `fn` stops the run, and the same error is raised again once
 PRIMA has returned, with the result so far in its `result` field. An
@@ -208,9 +213,12 @@ Linear constraints are `A_ineq %*% x <= b_ineq` and
 variable and one row per constraint, each `b` one finite number per row.
 A row of zeros is refused: it is either always or never satisfied. So is
 a row whose entries are all so small that their squares are 0 (below
-about `1e-162`). Nonlinear constraints are `nonlinear(x, ...) <= 0`,
-where `nonlinear` returns `m_nonlinear` numbers; `NaN`, `NA` and
-infinite values are allowed, as for `fn`.
+about `1e-162`), and a row whose squares sum past the largest double
+(entries above about `1e154`), which LINCOA would lose without a
+warning; divide such a row and its right-hand side by a common factor.
+Nonlinear constraints are `nonlinear(x, ...) <= 0`, where `nonlinear`
+returns `m_nonlinear` numbers; `NaN`, `NA` and infinite values are
+allowed, as for `fn`.
 
 COBYLA evaluates `fn` and `nonlinear` together, at the same points, and
 first at `x0`: that evaluation tells it how many values `nonlinear`
@@ -219,13 +227,24 @@ run's evaluations. A run whose `nonlinear` returns another number of
 values, at `x0` or later, stops with a `zuprima_invalid_value` error; an
 error in `nonlinear` stops it as one in `fn` does.
 
-LINCOA keeps every point it evaluates inside the linear constraints and
-bounds; COBYLA may evaluate points outside them. Both start at `x0` as
-given, which must be inside the bounds (to rounding error), but need not
-satisfy the other constraints. If it does not, LINCOA loosens the
-constraints it violates until `x0` satisfies them, and says so with a
-`zuprima_solver_warning`; its result may then violate the constraints as
-given, which `constraint_violation` and `success` report.
+Only BOBYQA never evaluates `fn` outside the bounds. LINCOA's
+trust-region steps keep to its linear constraints and bounds, to
+rounding error, but its first points (up to `rhobeg` from `x0` along
+each axis, and `rhobeg` is 1 by default, whatever the bounds) and its
+geometry steps may not; COBYLA's points may be anywhere. So with LINCOA
+and COBYLA `fn` must be defined outside the constraints, or return `NaN`
+or `Inf` there.
+
+LINCOA and COBYLA start at `x0` as given, which must be inside the
+bounds (to rounding error), but need not satisfy the other constraints.
+If it does not, LINCOA loosens the constraints it violates until `x0`
+satisfies them, says so with a `zuprima_solver_warning`, and minimises
+over the looser set. Its result may then violate the constraints as
+given, which `constraint_violation` and `success` report; or it may
+satisfy them, as a `success`, and yet be far from their minimum, the
+best of the few feasible points LINCOA evaluated. `success` says the
+point is feasible, not that it is optimal: start LINCOA from a feasible
+`x0`, or use COBYLA.
 
 ## Where BOBYQA starts
 
@@ -274,7 +293,7 @@ defect the estimate does not count.
 | `"maxtr_reached"` | The most trust-region iterations were made. |
 | `"trust_region_subproblem_failed"` | A trust-region step failed to reduce the model. |
 | `"nan_inf_x"` | `x` became `NaN` or infinite. |
-| `"nan_inf_f"` | `fn` became `NaN` or `+Inf`. |
+| `"nan_inf_f"` | Every value of `fn` was `NaN`, `NA`, `+Inf` or at least \\10^{30}\\, PRIMA's cap: set by zuprima, see Details. |
 | `"nan_inf_model"` | The quadratic model became `NaN` or infinite. |
 | `"damaging_rounding"` | Cancellation in a denominator damaged the run. |
 | `"terminated"` | A callback returned `TRUE`, or `fn`, `nonlinear` or the callback failed or was interrupted. |

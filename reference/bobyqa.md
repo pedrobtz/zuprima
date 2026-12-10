@@ -115,9 +115,15 @@ would refuse them as `x0`, `fn`, `lower` and `upper`.
 | 4 | `"no_space_between_bounds"`, never | bounds closer than `2 * rhobeg`: `rhobeg` is cut to fit |
 | 5 | `"damaging_rounding"` | too much cancellation in a denominator |
 | 6 | `"nan_inf_x"` | (none) `x` became `NaN` or infinite |
-| 7 | `"nan_inf_f"` | (none) `fn` became `NaN` or `+Inf` |
+| 7 | `"nan_inf_f"` | (none) every value of `fn` was `NaN`, `NA`, `+Inf` or at least \\10^{30}\\, PRIMA's cap; `minqa`, which caps nothing, minimises such an `fn` |
 | 8 | `"nan_inf_model"` | (none) the quadratic model became `NaN` or infinite |
 | 9 | `"terminated"` | (none) the run was stopped |
+
+PRIMA caps `fn`'s values at \\10^{30}\\ and takes `NaN` and `NA` as that
+cap (see
+[`prima_minimize()`](https://pedrobtz.github.io/zuprima/reference/prima_minimize.md)):
+`fval` is then the cap, and an `fn` that is never below it gives `ierr`
+7.
 
 `"ftarget_reached"` and `"terminated"` are not returned by these
 functions, which set no target and take no callback; and an error or
