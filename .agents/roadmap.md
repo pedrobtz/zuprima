@@ -466,8 +466,8 @@ Done 2026-12-10: the problem sets are D25, the benchmark's interface D26,
 the suite's time D27 (all in design §15). 40 instances of the 35 MGH
 functions and 11 of Powell's, from their sources, with the minimum each
 publishes; the results against design §14's targets are in §14: the
-evaluations target is met, the wall-time target is not (5.6 to 14 times
-`minqa` on objectives of 20 microseconds, 1.4 at 230;
+evaluations target is met, the wall-time target is not (5.7 to 18 times
+`minqa` on objectives of 20 microseconds, 1.4 to 1.55 at 230;
 [#29](https://github.com/pedrobtz/zuprima/issues/29)). Deviations from the
 work list: `nloptr` is in `tools/run-benchmarks` but not in
 `test-problems.R`, where it applies to no instance of the MGH set (its
