@@ -1,9 +1,9 @@
 # Reading the built shared object's symbol tables, for test-symbols.R.
 #
-# The only reason to skip is a missing tool: nm, or objdump on Windows,
-# where a DLL's exports are in its export table rather than its symbol
-# table. Every CI leg has binutils or LLVM's equivalent, so there the check
-# runs.
+# The only reason to skip is a missing tool: nm, or on Windows the tool
+# that reads a DLL's export table, where its exports are rather than in its
+# symbol table. Every CI leg has binutils or LLVM's equivalent, so there the
+# check runs.
 
 zuprima_shared_object <- function() {
   dll <- getLoadedDLLs()[["zuprima"]]
@@ -51,7 +51,14 @@ coverage_instrumented <- function(path) {
 
 # Names of the symbols the shared object at `path` exports.
 exported_symbols <- function(path) {
-  if (.Platform$OS.type == "windows") {
+  if (.Platform$OS.type == "windows" && R.version$arch == "aarch64") {
+    # Rtools' aarch64 toolchain is LLVM's and has no objdump.exe, so
+    # "objdump" on the PATH is some other toolchain's, x86_64 binutils on
+    # GitHub's runners, which cannot read an arm64 DLL (#77).
+    names <- readobj_exports(
+      symbol_tool("llvm-readobj", c("--coff-exports", shQuote(path)))
+    )
+  } else if (.Platform$OS.type == "windows") {
     names <- windows_exports(symbol_tool("objdump", c("-p", shQuote(path))))
   } else {
     darwin <- Sys.info()[["sysname"]] == "Darwin"
@@ -91,4 +98,12 @@ windows_exports <- function(out) {
   }
   rows <- rows[grepl("\\[\\s*[0-9]+\\]", rows)]
   sub("^.*\\s", "", trimws(rows))
+}
+
+# The names in `llvm-readobj --coff-exports`: one "Export {" block per
+# export, its name on a "Name: <symbol>" line.
+readobj_exports <- function(out) {
+  rows <- trimws(out)
+  rows <- rows[startsWith(rows, "Name:")]
+  trimws(sub("^Name:", "", rows))
 }
