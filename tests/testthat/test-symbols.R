@@ -13,6 +13,30 @@ test_that("the shared object exports only R_init_zuprima", {
   )
 })
 
+test_that("readobj_exports() reads llvm-readobj's export listing (#77)", {
+  # llvm-readobj 19.1.7's --coff-exports output for a DLL exporting two
+  # functions, as Rtools45-aarch64 printed it on a windows-11-arm runner.
+  out <- c(
+    "",
+    "File: t.dll",
+    "Format: COFF-ARM64",
+    "Arch: aarch64",
+    "AddressSize: 64bit",
+    "Export {",
+    "  Ordinal: 1",
+    "  Name: R_init_t",
+    "  RVA: 0x14B8",
+    "}",
+    "Export {",
+    "  Ordinal: 2",
+    "  Name: probe_one",
+    "  RVA: 0x14A8",
+    "}"
+  )
+  expect_identical(readobj_exports(out), c("R_init_t", "probe_one"))
+  expect_identical(readobj_exports(character()), character())
+})
+
 test_that("routines are reached through registration only", {
   # R's own record of the DLL, set by R_useDynamicSymbols(dll, FALSE) and
   # R_forceSymbols(dll, TRUE) in R_init_zuprima.
