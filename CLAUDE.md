@@ -429,7 +429,7 @@ workflow on `r-lib/actions`. No workflow of its own.
   Saturday 14:47 UTC.
 - `gctorture.yaml`: quick step on pull requests (`quick-step: 1000`,
   widened in Stage 5 when loading lme4 took the run past its 10-minute
-  budget), step 100 daily (03:17 UTC) and on dispatch; a scheduled
+  budget), step 100 weekly (Saturday 15:07 UTC) and on dispatch; a scheduled
   failure keeps one `gctorture` issue.
 - `platforms.yaml`: Ubuntu only, `tools/ci/platform.sh ubuntu`: `ctest/`
   with gfortran (`-Wall -pedantic`) and apt.llvm.org's `flang-new-23`
