@@ -9,7 +9,12 @@ on:
   # push after merge would check the same tree again, in every package at
   # once. Main is checked by the schedule below, which skips a commit it has
   # already checked (README, "Pushes to main").
+  # On a pull request, only `full-ci` runs this, once; the next push does
+  # not (ci.md, Lean PRs). A push still starts the workflow, with every job
+  # skipped and no runner taken, so that it cancels a full run of the commit
+  # it replaces.
   pull_request:
+    types: [synchronize, labeled]
   workflow_dispatch:
   # zuprima's slot in the portfolio's weekend window (ci.md): Saturday 14:xx UTC.
   schedule:
@@ -26,6 +31,10 @@ permissions:
 
 jobs:
   platforms:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/platforms.yml@v1
     with:
       profile: auto

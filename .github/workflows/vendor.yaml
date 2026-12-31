@@ -6,7 +6,10 @@
 on:
   # No `push:`: a pull request already checks its merge with main, and a
   # dispatch checks main's head (r-actions README, "Pushes to main").
+  # On a pull request, only `full-ci` runs this, once; a push does not
+  # (ci.md, Lean PRs).
   pull_request:
+    types: [labeled]
   workflow_dispatch:
 
 name: vendor
@@ -16,6 +19,10 @@ permissions:
 
 jobs:
   vendor:
+    if: >-
+      github.event_name != 'pull_request'
+      || (github.event.action != 'synchronize'
+        && contains(github.event.pull_request.labels.*.name, 'full-ci'))
     uses: pedrobtz/r-actions/.github/workflows/vendor.yml@v1
     with:
       vendor-dir: src/prima
